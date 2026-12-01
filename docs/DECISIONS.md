@@ -1,0 +1,105 @@
+# DECISIONS.md — Registro de decisiones (ADR)
+
+Estados: **Aceptada** (aprobada por el propietario), **Propuesta** (pendiente de aprobación) y **Sustituida**.
+Las decisiones se escriben aquí antes de implementarse.
+
+---
+
+## ADR-001 — Nuxt como aplicación única
+- **Estado:** Aceptada (2026-12-01)
+- **Contexto:** aplicación pequeña, pocos administradores, propietario con experiencia en Vue.
+- **Decisión:** una sola aplicación Nuxt (Vue 3 + TypeScript) sobre Node.js, con rutas de servidor para la API.
+- **Alternativas:** Laravel + MySQL (descartada), Vue + Express separados.
+- **Consecuencias:** un único proyecto que mantener y desplegar.
+
+## ADR-002 — Modo cliente (sin renderizado en servidor)
+- **Estado:** Aceptada (2026-12-01)
+- **Contexto:** todas las pantallas son dinámicas, con datos refrescados por polling; no hace falta posicionamiento en buscadores.
+- **Decisión:** `ssr: false`; el navegador construye las páginas.
+- **Consecuencias:** menos errores de hidratación y menos complejidad.
+
+## ADR-003 — SQLite
+- **Estado:** Aceptada (2026-12-01)
+- **Contexto:** poca escritura, pocos administradores, sin servidor de base de datos que mantener.
+- **Decisión:** SQLite con WAL, claves foráneas, transacciones y copia de seguridad del archivo, fuera del directorio de despliegue.
+- **Consecuencias:** el driver nativo debe funcionar en Windows y en la VM (a verificar con las versiones reales).
+
+## ADR-004 — Drizzle ORM
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** Drizzle ORM con `drizzle-kit` para las migraciones.
+- **Alternativas:** Prisma (más pesado, binarios problemáticos en la VM); Kysely (sin migraciones).
+- **Consecuencias:** esquema en TypeScript, tipos inferidos, migraciones SQL versionadas en Git.
+
+## ADR-005 — Tailwind CSS, sin librería de componentes
+- **Estado:** Aceptada (2026-12-01)
+- **Contexto:** el Figma tiene identidad visual propia.
+- **Decisión:** Tailwind con variables de diseño tomadas del Figma. Sin Vuetify, Nuxt UI ni similares.
+- **Alternativas:** CSS a mano; librerías de componentes (imponen su aspecto).
+
+## ADR-006 — Vitest
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** Vitest para tests unitarios (clasificación, desempates, calendario) y de integración (base de datos y API).
+
+## ADR-007 — Torneo como raíz, sin relación de equipos entre ediciones
+- **Estado:** Aceptada (2026-12-01)
+- **Sustituye a:** la separación `Teams` / `TournamentTeams` / `TournamentPlayers` del briefing inicial.
+- **Contexto:** el propietario no quiere relación entre equipos de distintas ediciones.
+- **Decisión:** equipos y jugadores pertenecen a un solo torneo, con borrado en cascada. Se conserva el principio histórico: nada de lo que se edite en un torneo afecta a otro.
+- **Consecuencias:** modelo más simple; no hay "historial de un equipo" entre ediciones.
+
+## ADR-008 — Clasificación derivada
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** nunca se guarda; se calcula desde los partidos con los criterios configurados por torneo. El modo provisional suma el partido en directo.
+
+## ADR-009 — Goles y faltas como contadores por equipo
+- **Estado:** Aceptada (2026-12-01)
+- **Contexto:** no se registran jugador ni minuto.
+- **Decisión:** contadores en `matches`, modificados con sumas atómicas. La alternativa de eventos individuales se descarta porque no aporta nada sin jugador ni minuto.
+- **Consecuencias:** no hay línea temporal de goles; si se quisiera, habría que migrar a eventos.
+
+## ADR-010 — Sin cronómetro de partido
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** el árbitro controla el tiempo. Los estados son `scheduled`, `live` y `finished`. La duración configurada por fase y la pausa entre partidos solo sirven para estimar el horario.
+
+## ADR-011 — Polling HTTP
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** polling cada ~2 s en la pantalla de directo y el panel de administración; cada 10-15 s en el resto de pantallas públicas. Se apoya en `tournaments.revision` para devolver respuestas ligeras.
+- **Alternativas:** SSE o WebSockets, solo si el polling resulta insuficiente.
+
+## ADR-012 — Reglas de competición por defecto
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** 3 puntos por victoria, 1 por empate, 0 por derrota. Desempates: puntos → enfrentamiento directo → diferencia de goles → goles a favor → fair play (menos faltas) → decisión manual del administrador. Todo es configurable por torneo. Los empates en semifinales y final se resuelven por penaltis, anotados como resultado normal.
+
+## ADR-013 — Despliegue en la VM del instituto
+- **Estado:** Propuesta (detalles pendientes)
+- **Contexto:** el administrador TIC ofrece una VM con Node.js y nginx o Apache, en `champions.elpuig.xeill.net`.
+- **Decisión propuesta:** Node con systemd detrás de un proxy inverso, HTTPS, base de datos y subidas en directorios persistentes con copias de seguridad.
+- **Pendiente:** sudo, versión de Node, HTTPS, copias de seguridad y espacio en disco (cuestionario al administrador). Plan B: ejecución local en el portátil con copia de la base de datos.
+
+## ADR-014 — Acceso de administración con contraseña única
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** hash de la contraseña en una variable de entorno, sesión en cookie firmada (HttpOnly, Secure, SameSite), comprobación de `Origin`, límite de intentos y protección de todas las rutas de API del administrador. Sin tablas de usuarios.
+- **Consecuencias:** no se muestra ninguna contraseña en la interfaz (el Figma enseña una de demostración que debe retirarse).
+
+## ADR-015 — Fase eliminatoria configurable
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** cada torneo configura si la eliminatoria empieza en cuartos o en semifinales (por defecto semifinales), si hay partido por el tercer puesto, cuántos equipos pasan por grupo (por defecto 1) y la duración de cada fase.
+
+## ADR-016 — Versiones de las dependencias
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** Node 26 (LTS desde octubre de 2026), Nuxt 4.7.1, Drizzle ORM 0.45.4 con drizzle-kit 0.31.x, better-sqlite3 13.x y Tailwind 4. Se evita Drizzle 1.0 mientras solo exista como candidata (rc).
+- **Pendiente:** confirmar que la VM ofrece una versión de Node compatible (22.21 o superior, 24.11 o superior, o 26) y que better-sqlite3 13 funciona con Drizzle 0.45 en el primer test; si no, usar better-sqlite3 12.11 o superior.
+
+## ADR-017 — Validación de entradas con esquemas
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** un esquema de validación por endpoint (Zod), aplicado siempre en el servidor.
+- **Alternativas:** Valibot (más ligero), validación manual (más propensa a errores).
+
+## ADR-018 — Cruces de eliminatoria manuales, aleatorios o por clasificación
+- **Estado:** Aceptada (2026-12-01)
+- **Contexto:** los cruces de semifinales se suelen decidir por sorteo durante el torneo.
+- **Decisión:** el administrador puede definir los cruces de cada ronda eliminatoria de forma manual (elige los equipos de cada partido), por sorteo aleatorio entre los equipos clasificados (con vista previa y repetible hasta confirmar) o autocompletando según la clasificación. Cualquier cruce se puede corregir mientras el partido no esté en directo.
+
+## ADR-019 — Los torneos se crean desde cero
+- **Estado:** Aceptada (2026-12-01)
+- **Decisión:** la aplicación no incluye ninguna edición fija. Cada torneo, con su fecha y configuración, se crea desde administración. Las fechas del Figma son solo de diseño.

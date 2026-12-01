@@ -1,0 +1,40 @@
+# DEVELOPMENT.md — Entorno y convenciones
+
+## 1. Entorno local
+
+- Windows 11, PowerShell. Node 26, npm, Git 2.56+, OpenCode.
+- Repositorio: `C:\proyectos\el-puig-champions-league` (fuera de OneDrive).
+- No hace falta servidor web ni de base de datos: `npm run dev` arranca la aplicación en `http://localhost:3000` y SQLite es un archivo local.
+
+## 2. Versiones (propuesta, ver ADR-016)
+
+Nuxt 4.7.1 · Drizzle ORM 0.45.4 + drizzle-kit 0.31.x · better-sqlite3 13.x · Tailwind 4 · Vitest. Se fijan en `package.json`, y la versión de Node en `engines` y `.nvmrc`.
+
+## 3. Comandos
+
+Se definirán en la Fase 1. Nombres previstos (no asumir que existen hasta entonces):
+
+| Comando | Función |
+|---|---|
+| `npm run dev` | Servidor de desarrollo |
+| `npm run build` / `npm run preview` | Compilar y probar la versión de producción |
+| `npm run test` | Ejecutar tests con Vitest |
+| `npm run db:generate` | Generar una migración a partir del esquema |
+| `npm run db:migrate` | Aplicar las migraciones |
+
+## 4. Base de datos en local
+
+El archivo SQLite se crea en una carpeta ignorada por Git (por defecto `data/`). Se recrea con las migraciones y un script de datos de ejemplo (a definir en las fases 2 y 5).
+
+## 5. Git
+
+- `main` siempre debe compilar y pasar los tests.
+- Cada fase se desarrolla en una rama `fase-N-nombre` y se integra en `main` cuando cumple sus criterios de aceptación.
+- Commits pequeños en inglés (`feat:`, `fix:`, `docs:`, `test:`). `.gitattributes` fuerza finales de línea LF.
+- Nunca se suben: `.env`, la base de datos, archivos subidos, `node_modules`.
+
+## 6. Pruebas
+
+- **Unitarias (obligatorias):** clasificación, desempates, calendario, sorteo y validaciones.
+- **Integración:** operaciones críticas de base de datos y API (restricciones, cascadas, sumas atómicas, un solo partido en directo).
+- Antes del torneo: ensayo completo con datos simulados de 16 equipos.
