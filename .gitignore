@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Nuxt build output and caches
+.nuxt/
+.output/
+.nitro/
+.cache/
+dist/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# SQLite database
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Uploaded files
+uploads/
+
+# Logs
+*.log
+
+# OS and editor files
+.DS_Store
+Thumbs.db
