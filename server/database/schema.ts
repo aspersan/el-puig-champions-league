@@ -76,6 +76,10 @@ export const tournaments = sqliteTable(
       'tournaments_knockout_start_check',
       sql`${table.knockoutStart} IN ('quarterfinal', 'semifinal')`,
     ),
+    check(
+      'tournaments_third_place_match_check',
+      sql`${table.thirdPlaceMatch} IN (0, 1)`,
+    ),
   ],
 )
 
