@@ -29,6 +29,15 @@ La ruta del archivo SQLite se configura con `DATABASE_PATH`; su valor por defect
 
 Las migraciones se guardan en `server/database/migrations`. `npm run db:migrate` necesita que el journal `server/database/migrations/meta/_journal.json` esté commiteado, aunque todavía esté vacío; drizzle-kit lo usa para localizar y aplicar las migraciones generadas.
 
+Flujo de migraciones:
+
+1. Editar `server/database/schema.ts`.
+2. Generar la migración con `npm run db:generate`.
+3. Revisar el SQL generado en `server/database/migrations`.
+4. Aplicar las migraciones pendientes con `npm run db:migrate`.
+
+Los archivos SQL y la carpeta `meta/` (journal y snapshot) se commitean. Nunca se edita una migración ya commiteada: los cambios se hacen en una migración nueva.
+
 ## 5. Git
 
 - `main` siempre debe compilar y pasar los tests.

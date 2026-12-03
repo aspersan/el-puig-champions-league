@@ -26,6 +26,8 @@ La ruta del archivo viene de la variable de entorno `DATABASE_PATH`, fuera del d
 
 Fechas y horas: texto ISO 8601 (`YYYY-MM-DD`, `HH:MM`, o instante UTC completo para `scheduled_at`, `started_at`, `finished_at`, `created_at`, `updated_at`).
 
+`created_at` y `updated_at` los genera la aplicación al insertar; la migración no define `DEFAULT` SQL para esas columnas y `updated_at` no se actualiza automáticamente.
+
 ## 3. Tablas
 
 ### 3.1 `tournaments`
@@ -48,7 +50,7 @@ Fechas y horas: texto ISO 8601 (`YYYY-MM-DD`, `HH:MM`, o instante UTC completo p
 | `points_win` / `points_draw` / `points_loss` | INTEGER NOT NULL | por defecto 3 / 1 / 0 |
 | `tiebreakers` | TEXT NOT NULL | lista JSON ordenada de criterios (ver §5), validada en el servidor |
 | `qualifiers_per_group` | INTEGER NOT NULL | por defecto 1 |
-| `third_place_match` | INTEGER NOT NULL | 0/1, por defecto 0 |
+| `third_place_match` | INTEGER NOT NULL | CHECK 0/1, por defecto 0 |
 | `knockout_start` | TEXT NOT NULL | CHECK `quarterfinal` \| `semifinal`; primera ronda eliminatoria, por defecto `semifinal` |
 | `duration_group_min`, `duration_quarterfinal_min`, `duration_semifinal_min`, `duration_third_place_min`, `duration_final_min` | INTEGER | minutos orientativos; las de cuartos y tercer puesto solo se usan si esas fases existen |
 | `break_between_min` | INTEGER NOT NULL | pausa entre partidos, por defecto 0 |
@@ -89,7 +91,7 @@ Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)`, FK 
 | `id` | INTEGER PK | |
 | `team_id` | INTEGER NOT NULL | FK → `teams.id` **ON DELETE CASCADE** |
 | `name` | TEXT NOT NULL | solo nombre de pila o pseudónimo |
-| `is_captain` | INTEGER NOT NULL | 0/1 |
+| `is_captain` | INTEGER NOT NULL | CHECK 0/1 |
 | `sort_order` | INTEGER NOT NULL | el capitán se muestra primero |
 
 Restricciones: índice único parcial `UNIQUE (team_id) WHERE is_captain = 1` (un solo capitán por equipo). El máximo de 12 jugadores por equipo (incluido el capitán) se valida en la aplicación.
@@ -108,7 +110,7 @@ Restricciones: índice único parcial `UNIQUE (team_id) WHERE is_captain = 1` (u
 | `home_label`, `away_label` | TEXT NULL | etiqueta provisional, p. ej. "1.º Grupo A" |
 | `scheduled_at`, `started_at`, `finished_at` | TEXT NULL | |
 | `status` | TEXT NOT NULL | CHECK `scheduled` \| `live` \| `finished`; por defecto `scheduled` |
-| `home_goals`, `away_goals`, `home_fouls`, `away_fouls` | INTEGER NOT NULL | por defecto 0, CHECK `>= 0` |
+| `home_goals`, `away_goals`, `home_fouls`, `away_fouls` | INTEGER NOT NULL | por defecto 0; cada uno con CHECK `>= 0` |
 
 Restricciones:
 
