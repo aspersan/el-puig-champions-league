@@ -11,6 +11,7 @@
     "build": "nuxt build",
     "preview": "nuxt preview",
     "test": "vitest run",
+    "typecheck": "nuxt typecheck",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
   },
@@ -23,7 +24,10 @@
     "vue": "^3.5.46"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
     "drizzle-kit": "^0.31.11",
-    "vitest": "^5.1.2"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.3.14"
   }
 }
