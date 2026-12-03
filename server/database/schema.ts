@@ -7,6 +7,7 @@ import {
   sqliteTable,
   text,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
 
 const DEFAULT_TIEBREAKERS =
@@ -129,9 +130,110 @@ export const teams = sqliteTable(
   ],
 )
 
+export const players = sqliteTable(
+  'players',
+  {
+    id: integer('id').primaryKey(),
+    teamId: integer('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    isCaptain: integer('is_captain').notNull().default(0),
+    sortOrder: integer('sort_order').notNull(),
+  },
+  (table) => [
+    uniqueIndex('players_team_id_captain_unique')
+      .on(table.teamId)
+      .where(sql`${table.isCaptain} = 1`),
+    check('players_is_captain_check', sql`${table.isCaptain} IN (0, 1)`),
+    index('players_team_id_idx').on(table.teamId),
+  ],
+)
+
+export const matches = sqliteTable(
+  'matches',
+  {
+    id: integer('id').primaryKey(),
+    tournamentId: integer('tournament_id')
+      .notNull()
+      .references(() => tournaments.id, { onDelete: 'cascade' }),
+    stage: text('stage', {
+      enum: ['group', 'quarterfinal', 'semifinal', 'third_place', 'final'],
+    }).notNull(),
+    groupId: integer('group_id'),
+    roundNumber: integer('round_number'),
+    matchOrder: integer('match_order').notNull(),
+    homeTeamId: integer('home_team_id'),
+    awayTeamId: integer('away_team_id'),
+    homeLabel: text('home_label'),
+    awayLabel: text('away_label'),
+    scheduledAt: text('scheduled_at'),
+    startedAt: text('started_at'),
+    finishedAt: text('finished_at'),
+    status: text('status', {
+      enum: ['scheduled', 'live', 'finished'],
+    })
+      .notNull()
+      .default('scheduled'),
+    homeGoals: integer('home_goals').notNull().default(0),
+    awayGoals: integer('away_goals').notNull().default(0),
+    homeFouls: integer('home_fouls').notNull().default(0),
+    awayFouls: integer('away_fouls').notNull().default(0),
+  },
+  (table) => [
+    unique('matches_tournament_id_match_order_unique').on(
+      table.tournamentId,
+      table.matchOrder,
+    ),
+    check(
+      'matches_stage_check',
+      sql`${table.stage} IN ('group', 'quarterfinal', 'semifinal', 'third_place', 'final')`,
+    ),
+    check(
+      'matches_status_check',
+      sql`${table.status} IN ('scheduled', 'live', 'finished')`,
+    ),
+    check(
+      'matches_home_away_teams_check',
+      sql`${table.homeTeamId} <> ${table.awayTeamId}`,
+    ),
+    check('matches_home_goals_check', sql`${table.homeGoals} >= 0`),
+    check('matches_away_goals_check', sql`${table.awayGoals} >= 0`),
+    check('matches_home_fouls_check', sql`${table.homeFouls} >= 0`),
+    check('matches_away_fouls_check', sql`${table.awayFouls} >= 0`),
+    foreignKey({
+      name: 'matches_tournament_id_home_team_id_teams_tournament_id_id_fk',
+      columns: [table.tournamentId, table.homeTeamId],
+      foreignColumns: [teams.tournamentId, teams.id],
+    }).onDelete('no action'),
+    foreignKey({
+      name: 'matches_tournament_id_away_team_id_teams_tournament_id_id_fk',
+      columns: [table.tournamentId, table.awayTeamId],
+      foreignColumns: [teams.tournamentId, teams.id],
+    }).onDelete('no action'),
+    foreignKey({
+      name: 'matches_tournament_id_group_id_groups_tournament_id_id_fk',
+      columns: [table.tournamentId, table.groupId],
+      foreignColumns: [groups.tournamentId, groups.id],
+    }).onDelete('no action'),
+    index('matches_tournament_id_stage_round_number_idx').on(
+      table.tournamentId,
+      table.stage,
+      table.roundNumber,
+    ),
+    uniqueIndex('matches_tournament_id_live_unique')
+      .on(table.tournamentId)
+      .where(sql`${table.status} = 'live'`),
+  ],
+)
+
 export type Tournament = typeof tournaments.$inferSelect
 export type NewTournament = typeof tournaments.$inferInsert
 export type Group = typeof groups.$inferSelect
 export type NewGroup = typeof groups.$inferInsert
 export type Team = typeof teams.$inferSelect
 export type NewTeam = typeof teams.$inferInsert
+export type Player = typeof players.$inferSelect
+export type NewPlayer = typeof players.$inferInsert
+export type Match = typeof matches.$inferSelect
+export type NewMatch = typeof matches.$inferInsert
