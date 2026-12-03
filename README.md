@@ -29,4 +29,12 @@ Documentos previstos más adelante: `docs/UI_DESIGN.md` (tras revisar el Figma) 
 
 ## Inicio rápido
 
-Disponible tras la Fase 1. Los comandos estarán en `docs/DEVELOPMENT.md`.
+Requisitos: Node.js 26 y npm.
+
+```bash
+npm install
+cp .env.example .env
+npm run dev
+```
+
+En PowerShell, copia el archivo con `Copy-Item .env.example .env`. La aplicación estará disponible en `http://localhost:3000`; el resto de comandos está en `docs/DEVELOPMENT.md`.
