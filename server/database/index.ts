@@ -1,10 +1,11 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
+import * as schema from './schema'
 
 const DEFAULT_DATABASE_PATH = './data/puig.db'
 
-type Database = ReturnType<typeof drizzle>
+type Database = ReturnType<typeof drizzle<typeof schema>>
 
 let database: Database | null = null
 
@@ -26,6 +27,7 @@ export function getDatabase(): Database {
     connection: {
       source: databasePath,
     },
+    schema,
   })
 
   database.$client.pragma('foreign_keys = ON')
