@@ -117,3 +117,17 @@ export class LoginRateLimiter {
     }
   }
 }
+
+let loginRateLimiter: LoginRateLimiter | undefined
+
+export function getLoginRateLimiter(): LoginRateLimiter {
+  if (loginRateLimiter === undefined) {
+    loginRateLimiter = new LoginRateLimiter()
+  }
+
+  return loginRateLimiter
+}
+
+export function resetLoginRateLimiterForTests(): void {
+  loginRateLimiter = undefined
+}
