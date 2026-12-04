@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http'
+import { createServer, request as httpRequest, type IncomingHttpHeaders, type Server } from 'node:http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, createRouter, toNodeListener } from 'h3'
 import loginHandler from '../server/api/admin/login.post'
@@ -63,6 +63,59 @@ async function request(path: string, options: RequestOptions = {}): Promise<Resp
     headers,
     body: options.body,
     redirect: 'manual',
+  })
+}
+
+interface RawRequestOptions {
+  method?: string
+  body?: string
+  headers?: Record<string, string>
+}
+
+interface RawResponse {
+  status: number
+  headers: IncomingHttpHeaders
+  body: string
+}
+
+// fetch normalizes dot segments before sending, so guard tests need to send
+// the path exactly as written.
+function rawRequest(path: string, options: RawRequestOptions = {}): Promise<RawResponse> {
+  const { port } = new URL(baseUrl)
+
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        host: '127.0.0.1',
+        port: Number(port),
+        path,
+        method: options.method ?? 'GET',
+        headers: options.headers,
+      },
+      (response) => {
+        let body = ''
+
+        response.setEncoding('utf8')
+        response.on('data', (chunk: string) => {
+          body += chunk
+        })
+        response.on('end', () => {
+          resolve({
+            status: response.statusCode ?? 0,
+            headers: response.headers,
+            body,
+          })
+        })
+      },
+    )
+
+    req.on('error', reject)
+
+    if (options.body !== undefined) {
+      req.write(options.body)
+    }
+
+    req.end()
   })
 }
 
@@ -309,6 +362,68 @@ describe('admin session', () => {
       expect(response.status).toBe(401)
       expect(await response.json()).toEqual({ error: 'unauthorized' })
     }
+  })
+
+  it('rejects encoded, traversal and case-variant admin paths', async () => {
+    const unsafePaths = [
+      '/api/%61dmin/session',
+      '/api/admin%2Fsession',
+      '/api/./admin/session',
+      '/api/foo/../admin/session',
+      '/api/admin/%2e%2e/admin/session',
+      '/API/ADMIN/session',
+      '/api/admin/session%00',
+      '/api/admin/login%2F',
+      '/api/%2561dmin/session',
+      '/api/%252561dmin/session',
+      '/api/admin\\session',
+      '/api%5Cadmin/session',
+      '/api/admin/%2561dmin/../session',
+    ]
+
+    for (const path of unsafePaths) {
+      const response = await rawRequest(path)
+
+      expect([401, 403, 404]).toContain(response.status)
+      expect(response.status).not.toBe(200)
+      expect(response.body).not.toContain('authenticated')
+    }
+
+    const loginVariant = await rawRequest('/api/admin/login%2F', {
+      method: 'POST',
+      headers: {
+        origin: baseUrl,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ password: TEST_PASSWORD }),
+    })
+
+    expect([401, 403, 404]).toContain(loginVariant.status)
+    expect(loginVariant.status).not.toBe(200)
+  })
+
+  it('keeps legitimate admin session and login routes working', async () => {
+    const cookie = await loginSuccessfully()
+
+    const session = await rawRequest('/api/admin/session', {
+      headers: { cookie },
+    })
+
+    expect(session.status).toBe(200)
+    expect(JSON.parse(session.body)).toEqual({ authenticated: true })
+
+    const loginResponse = await rawRequest('/api/admin/login', {
+      method: 'POST',
+      headers: {
+        origin: baseUrl,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ password: TEST_PASSWORD }),
+    })
+
+    expect(loginResponse.status).toBe(200)
+    expect(JSON.parse(loginResponse.body)).toEqual({ ok: true })
+    expect(loginResponse.headers['set-cookie']).toBeDefined()
   })
 
   it('sets Cache-Control no-store on admin responses', async () => {
