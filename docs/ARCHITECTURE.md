@@ -52,10 +52,23 @@ docs/
 
 Validación de entradas con un esquema por endpoint (*propuesta: Zod*). El servidor nunca confía en la validación del cliente.
 
+### Límites de validación de torneos
+
+Los campos de la API usan camelCase, igual que las propiedades de `server/database/schema.ts`. Los esquemas Zod son estrictos y rechazan claves desconocidas: `id`, `revision`, `createdAt`, `updatedAt` y `coverImagePath` no se pueden establecer desde la API. Límites:
+
+- `name`: obligatorio, recortado, 1–100 caracteres.
+- `editionLabel`, `location`, `championName` y `runnerUpName`: hasta 100 caracteres; `notes`: hasta 2000. Son opcionales y anulables; una cadena vacía o solo espacios se guarda como `NULL`.
+- `year`: entero 1900–2200; `date`: `YYYY-MM-DD` con fecha real; `startTime`: `HH:MM` entre `00:00` y `23:59`; `articleUrl`: URL `http` o `https` de hasta 500 caracteres.
+- `pointsWin`, `pointsDraw` y `pointsLoss`: enteros 0–20 (por defecto 3, 1 y 0).
+- `tiebreakers`: lista no vacía, sin repetidos, con los criterios de `DATABASE.md` §5 (por defecto la lista completa en su orden).
+- `qualifiersPerGroup`: entero 1–16 (por defecto 1); `thirdPlaceMatch`: booleano (por defecto `false`); `knockoutStart`: `quarterfinal` o `semifinal` (por defecto `semifinal`).
+- Duraciones por fase: enteros 1–240 minutos o `NULL`; `breakBetweenMin`: entero 0–120 (por defecto 0).
+
 ## 4. Autenticación (ver ADR-014)
 
 - Una contraseña única. Se guarda solo su **hash** (scrypt de `node:crypto`, sin dependencias) en la variable `ADMIN_PASSWORD_HASH`, con el formato `scrypt:N:r:p:<salHex>:<hashHex>` (sin el carácter `$`). Parámetros: N=32768, r=8, p=1, clave de 64 bytes y sal aleatoria de 16 bytes.
 - Sesión en cookie firmada y cifrada (`useSession` de h3) con `SESSION_SECRET` (mínimo 32 caracteres), de 12 horas de duración; cookie `HttpOnly`, `Secure` en producción y `SameSite=Lax`.
+- La guardia valida la cookie existente con `unsealSession`, sin crear sesiones; `useSession` se usa solo para crear la sesión (login) y borrarla (logout).
 - Comprobación del encabezado `Origin` en peticiones que modifican datos (protección CSRF), y API solo con JSON.
 - Límite de 20 intentos de login fallidos por IP cada 5 minutos, en memoria (un solo proceso). Un login correcto reinicia el contador.
 - `TRUST_PROXY=true` solo cuando la aplicación esté detrás de un proxy inverso de confianza; permite usar `X-Forwarded-For` para identificar la IP del cliente. Por defecto es `false`.

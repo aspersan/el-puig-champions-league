@@ -196,4 +196,4 @@ Reglas propuestas:
 
 ## 10. Pendiente de confirmar
 
-- Ninguno por ahora.
+- ¿Son públicas las notas del torneo (`notes`)? Mientras tanto la API pública no las expone.
