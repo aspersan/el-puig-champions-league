@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest'
+import { TIEBREAKER_CRITERIA } from '../server/services/standings'
+import {
+  tournamentCreateSchema,
+  tournamentDeleteSchema,
+  tournamentUpdateSchema,
+} from '../server/validation/tournament'
+
+const DURATION_FIELDS = [
+  'durationGroupMin',
+  'durationQuarterfinalMin',
+  'durationSemifinalMin',
+  'durationThirdPlaceMin',
+  'durationFinalMin',
+] as const
+
+const UNKNOWN_TOURNAMENT_KEYS: Record<string, unknown> = {
+  id: 1,
+  revision: 1,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  coverImagePath: 'covers/tournament.webp',
+}
+
+function acceptsCreate(overrides: Record<string, unknown> = {}): boolean {
+  return tournamentCreateSchema.safeParse({
+    name: 'Torneo',
+    ...overrides,
+  }).success
+}
+
+describe('tournamentCreateSchema', () => {
+  it('applies every default when only the name is provided', () => {
+    const result = tournamentCreateSchema.parse({ name: '  IX Edición  ' })
+
+    expect(result.name).toBe('IX Edición')
+    expect(result.editionLabel).toBeNull()
+    expect(result.year).toBeNull()
+    expect(result.date).toBeNull()
+    expect(result.startTime).toBeNull()
+    expect(result.location).toBeNull()
+    expect(result.notes).toBeNull()
+    expect(result.articleUrl).toBeNull()
+    expect(result.status).toBe('draft')
+    expect(result.completeness).toBe('complete')
+    expect(result.championName).toBeNull()
+    expect(result.runnerUpName).toBeNull()
+    expect(result.pointsWin).toBe(3)
+    expect(result.pointsDraw).toBe(1)
+    expect(result.pointsLoss).toBe(0)
+    expect(result.tiebreakers).toEqual([...TIEBREAKER_CRITERIA])
+    expect(result.qualifiersPerGroup).toBe(1)
+    expect(result.thirdPlaceMatch).toBe(false)
+    expect(result.knockoutStart).toBe('semifinal')
+    expect(result.durationGroupMin).toBeNull()
+    expect(result.durationQuarterfinalMin).toBeNull()
+    expect(result.durationSemifinalMin).toBeNull()
+    expect(result.durationThirdPlaceMin).toBeNull()
+    expect(result.durationFinalMin).toBeNull()
+    expect(result.breakBetweenMin).toBe(0)
+  })
+
+  it('rejects an empty, whitespace-only or too long name', () => {
+    expect(acceptsCreate({ name: '' })).toBe(false)
+    expect(acceptsCreate({ name: '   ' })).toBe(false)
+    expect(acceptsCreate({ name: 'a'.repeat(101) })).toBe(false)
+    expect(acceptsCreate({ name: 'a'.repeat(100) })).toBe(true)
+  })
+
+  it('rejects unknown keys, including the database-managed ones', () => {
+    for (const [key, value] of Object.entries(UNKNOWN_TOURNAMENT_KEYS)) {
+      expect(acceptsCreate({ [key]: value })).toBe(false)
+      expect(
+        tournamentUpdateSchema.safeParse({ name: 'Torneo', [key]: value }).success,
+      ).toBe(false)
+    }
+  })
+
+  it('rejects impossible dates and accepts real YYYY-MM-DD dates', () => {
+    for (const date of ['2026-02-30', '2026-02-29', '2026-13-01', '18/12/2026']) {
+      expect(acceptsCreate({ date })).toBe(false)
+    }
+
+    expect(acceptsCreate({ date: '2024-02-29' })).toBe(true)
+    expect(acceptsCreate({ date: '2026-12-18' })).toBe(true)
+  })
+
+  it('rejects invalid times and accepts every valid HH:MM time', () => {
+    for (const startTime of ['24:00', '23:60', '9:00', '09:5']) {
+      expect(acceptsCreate({ startTime })).toBe(false)
+    }
+
+    expect(acceptsCreate({ startTime: '00:00' })).toBe(true)
+    expect(acceptsCreate({ startTime: '23:59' })).toBe(true)
+  })
+
+  it('accepts only http and https article URLs up to 500 characters', () => {
+    expect(acceptsCreate({ articleUrl: 'ftp://example.com/article' })).toBe(false)
+    expect(acceptsCreate({ articleUrl: 'javascript:alert(1)' })).toBe(false)
+    expect(acceptsCreate({ articleUrl: 'not a url' })).toBe(false)
+    expect(acceptsCreate({ articleUrl: `https://example.com/${'a'.repeat(481)}` })).toBe(false)
+    expect(acceptsCreate({ articleUrl: `https://example.com/${'a'.repeat(480)}` })).toBe(true)
+    expect(acceptsCreate({ articleUrl: 'http://example.com/article' })).toBe(true)
+    expect(acceptsCreate({ articleUrl: 'https://example.com/article' })).toBe(true)
+  })
+
+  it('rejects points outside 0-20 and accepts the boundaries', () => {
+    for (const field of ['pointsWin', 'pointsDraw', 'pointsLoss'] as const) {
+      expect(acceptsCreate({ [field]: -1 })).toBe(false)
+      expect(acceptsCreate({ [field]: 21 })).toBe(false)
+      expect(acceptsCreate({ [field]: 1.5 })).toBe(false)
+      expect(acceptsCreate({ [field]: 0 })).toBe(true)
+      expect(acceptsCreate({ [field]: 20 })).toBe(true)
+    }
+  })
+
+  it('requires a non-empty list of unique known tiebreakers', () => {
+    expect(acceptsCreate({ tiebreakers: [] })).toBe(false)
+    expect(acceptsCreate({ tiebreakers: ['points', 'points'] })).toBe(false)
+    expect(acceptsCreate({ tiebreakers: ['points', 'unknown'] })).toBe(false)
+    expect(acceptsCreate({ tiebreakers: ['manual', 'points'] })).toBe(true)
+    expect(acceptsCreate({ tiebreakers: [...TIEBREAKER_CRITERIA] })).toBe(true)
+  })
+
+  it('validates qualifiers per group between 1 and 16', () => {
+    expect(acceptsCreate({ qualifiersPerGroup: 0 })).toBe(false)
+    expect(acceptsCreate({ qualifiersPerGroup: 17 })).toBe(false)
+    expect(acceptsCreate({ qualifiersPerGroup: 1 })).toBe(true)
+    expect(acceptsCreate({ qualifiersPerGroup: 16 })).toBe(true)
+  })
+
+  it('validates every duration between 1 and 240 minutes', () => {
+    for (const field of DURATION_FIELDS) {
+      expect(acceptsCreate({ [field]: 0 })).toBe(false)
+      expect(acceptsCreate({ [field]: 241 })).toBe(false)
+      expect(acceptsCreate({ [field]: 1 })).toBe(true)
+      expect(acceptsCreate({ [field]: 240 })).toBe(true)
+    }
+  })
+
+  it('validates the break between matches between 0 and 120 minutes', () => {
+    expect(acceptsCreate({ breakBetweenMin: -1 })).toBe(false)
+    expect(acceptsCreate({ breakBetweenMin: 121 })).toBe(false)
+    expect(acceptsCreate({ breakBetweenMin: 0 })).toBe(true)
+    expect(acceptsCreate({ breakBetweenMin: 120 })).toBe(true)
+  })
+
+  it('validates the year between 1900 and 2200', () => {
+    expect(acceptsCreate({ year: 1899 })).toBe(false)
+    expect(acceptsCreate({ year: 2201 })).toBe(false)
+    expect(acceptsCreate({ year: 1900 })).toBe(true)
+    expect(acceptsCreate({ year: 2200 })).toBe(true)
+  })
+
+  it('accepts thirdPlaceMatch only as a boolean', () => {
+    expect(acceptsCreate({ thirdPlaceMatch: 1 })).toBe(false)
+    expect(acceptsCreate({ thirdPlaceMatch: 'true' })).toBe(false)
+    expect(acceptsCreate({ thirdPlaceMatch: true })).toBe(true)
+    expect(acceptsCreate({ thirdPlaceMatch: false })).toBe(true)
+  })
+
+  it('converts empty or whitespace-only optional text to null', () => {
+    const result = tournamentCreateSchema.parse({
+      name: 'Torneo',
+      editionLabel: '   ',
+      location: '',
+      notes: ' ',
+      articleUrl: ' ',
+      championName: ' ',
+      runnerUpName: '',
+    })
+
+    expect(result.editionLabel).toBeNull()
+    expect(result.location).toBeNull()
+    expect(result.notes).toBeNull()
+    expect(result.articleUrl).toBeNull()
+    expect(result.championName).toBeNull()
+    expect(result.runnerUpName).toBeNull()
+  })
+
+  it('accepts a complete configuration', () => {
+    const result = tournamentCreateSchema.safeParse({
+      name: 'IX Edición',
+      editionLabel: 'IX Edición',
+      year: 2026,
+      date: '2026-12-18',
+      startTime: '09:30',
+      location: 'Patio del instituto',
+      notes: 'Notas del torneo',
+      articleUrl: 'https://example.com/noticia',
+      status: 'in_progress',
+      completeness: 'partial',
+      championName: 'Campeón',
+      runnerUpName: 'Subcampeón',
+      pointsWin: 4,
+      pointsDraw: 2,
+      pointsLoss: 1,
+      tiebreakers: ['points', 'goal_difference', 'manual'],
+      qualifiersPerGroup: 2,
+      thirdPlaceMatch: true,
+      knockoutStart: 'quarterfinal',
+      durationGroupMin: 15,
+      durationQuarterfinalMin: 20,
+      durationSemifinalMin: 25,
+      durationThirdPlaceMin: 30,
+      durationFinalMin: 35,
+      breakBetweenMin: 5,
+    })
+
+    expect(result.success).toBe(true)
+  })
+})
+
+describe('tournamentUpdateSchema', () => {
+  it('accepts a partial update and rejects an empty object', () => {
+    expect(tournamentUpdateSchema.safeParse({ name: 'Nuevo nombre' }).success).toBe(true)
+    expect(tournamentUpdateSchema.safeParse({ status: 'finished' }).success).toBe(true)
+    expect(tournamentUpdateSchema.safeParse({}).success).toBe(false)
+  })
+
+  it('applies the same field rules when a field is present', () => {
+    expect(tournamentUpdateSchema.safeParse({ name: '   ' }).success).toBe(false)
+    expect(tournamentUpdateSchema.safeParse({ date: '2026-02-30' }).success).toBe(false)
+    expect(tournamentUpdateSchema.safeParse({ startTime: '24:00' }).success).toBe(false)
+    expect(tournamentUpdateSchema.safeParse({ tiebreakers: [] }).success).toBe(false)
+  })
+
+  it('converts empty optional text to null', () => {
+    const result = tournamentUpdateSchema.parse({ notes: '   ', location: '' })
+
+    expect(result.notes).toBeNull()
+    expect(result.location).toBeNull()
+  })
+})
+
+describe('tournamentDeleteSchema', () => {
+  it('requires a string confirmName', () => {
+    expect(tournamentDeleteSchema.safeParse({ confirmName: 'Torneo' }).success).toBe(true)
+    expect(tournamentDeleteSchema.safeParse({}).success).toBe(false)
+    expect(tournamentDeleteSchema.safeParse({ confirmName: 1 }).success).toBe(false)
+  })
+})
