@@ -52,12 +52,14 @@ docs/
 
 Validación de entradas con un esquema por endpoint (*propuesta: Zod*). El servidor nunca confía en la validación del cliente.
 
-## 4. Autenticación (propuesta, ver ADR-014)
+## 4. Autenticación (ver ADR-014)
 
-- Una contraseña única. Se guarda solo su **hash** (scrypt de `node:crypto`, sin dependencias) en la variable `ADMIN_PASSWORD_HASH`.
-- Sesión en cookie firmada y cifrada (`useSession` de h3) con `SESSION_SECRET`; cookie `HttpOnly`, `Secure` en producción y `SameSite=Lax`.
+- Una contraseña única. Se guarda solo su **hash** (scrypt de `node:crypto`, sin dependencias) en la variable `ADMIN_PASSWORD_HASH`, con el formato `scrypt:N:r:p:<salHex>:<hashHex>` (sin el carácter `$`). Parámetros: N=32768, r=8, p=1, clave de 64 bytes y sal aleatoria de 16 bytes.
+- Sesión en cookie firmada y cifrada (`useSession` de h3) con `SESSION_SECRET` (mínimo 32 caracteres), de 12 horas de duración; cookie `HttpOnly`, `Secure` en producción y `SameSite=Lax`.
 - Comprobación del encabezado `Origin` en peticiones que modifican datos (protección CSRF), y API solo con JSON.
-- Límite de intentos de login por IP, en memoria (un solo proceso).
+- Límite de 5 intentos de login fallidos por IP cada 15 minutos, en memoria (un solo proceso). Un login correcto reinicia el contador.
+- `TRUST_PROXY=true` solo cuando la aplicación esté detrás de un proxy inverso de confianza; permite usar `X-Forwarded-For` para identificar la IP del cliente. Por defecto es `false`.
+- El proxy inverso (nginx) debe reenviar el encabezado `Host` original para que la comprobación de `Origin` funcione.
 - Middleware de servidor que protege `/api/admin/**` y middleware de ruta para las páginas de administración. Ocultar el menú **no** cuenta como protección.
 
 ## 5. Actualización en directo
@@ -83,8 +85,9 @@ La lógica vive en `server/services` como **funciones puras** (entran datos, sal
 |---|---|
 | `DATABASE_PATH` | Ruta del archivo SQLite |
 | `UPLOADS_DIR` | Carpeta de archivos subidos |
-| `ADMIN_PASSWORD_HASH` | Hash de la contraseña de administración |
-| `SESSION_SECRET` | Secreto de la cookie de sesión |
+| `ADMIN_PASSWORD_HASH` | Hash scrypt de la contraseña de administración |
+| `SESSION_SECRET` | Secreto de la cookie de sesión (mínimo 32 caracteres) |
+| `TRUST_PROXY` | Confiar en las cabeceras del proxy inverso (`X-Forwarded-For`); `true` o `false` (por defecto) |
 
 Se documentan en `.env.example` (sin valores reales). `.env` nunca se sube a Git.
 
