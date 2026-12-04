@@ -299,6 +299,7 @@ describe('admin session', () => {
     expect(anonymous.status).toBe(401)
     expect(await anonymous.json()).toEqual({ error: 'unauthorized' })
     expect(anonymous.headers.get('cache-control')).toBe('no-store')
+    expect(anonymous.headers.getSetCookie()).toHaveLength(0)
 
     const cookie = await loginSuccessfully()
 
@@ -311,12 +312,14 @@ describe('admin session', () => {
     })
     expect(garbage.status).toBe(401)
     expect(await garbage.json()).toEqual({ error: 'unauthorized' })
+    expect(garbage.headers.getSetCookie()).toHaveLength(0)
 
     const tampered = await request('/api/admin/session', {
       cookie: tamperCookie(cookie),
     })
     expect(tampered.status).toBe(401)
     expect(await tampered.json()).toEqual({ error: 'unauthorized' })
+    expect(tampered.headers.getSetCookie()).toHaveLength(0)
   })
 
   it('rejects an expired session cookie', async () => {
@@ -331,6 +334,7 @@ describe('admin session', () => {
 
       expect(response.status).toBe(401)
       expect(await response.json()).toEqual({ error: 'unauthorized' })
+      expect(response.headers.getSetCookie()).toHaveLength(0)
     } finally {
       vi.useRealTimers()
     }

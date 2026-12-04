@@ -1,4 +1,4 @@
-import { useSession, type H3Event } from 'h3'
+import { getCookie, unsealSession, useSession, type H3Event } from 'h3'
 import { getAuthConfig } from './auth-config'
 
 const SESSION_COOKIE_NAME = 'puig_admin_session'
@@ -36,9 +36,15 @@ export async function clearAdminSession(event: H3Event): Promise<void> {
 }
 
 export async function isAdminAuthenticated(event: H3Event): Promise<boolean> {
+  const sealedSession = getCookie(event, SESSION_COOKIE_NAME)
+
+  if (!sealedSession) {
+    return false
+  }
+
   try {
-    const session = await useSession<AdminSessionData>(event, buildSessionConfig())
-    return session.data.authenticated === true
+    const session = await unsealSession(event, buildSessionConfig(), sealedSession)
+    return session.data?.authenticated === true
   } catch {
     return false
   }
