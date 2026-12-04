@@ -72,7 +72,7 @@ interface TeamStats {
   fouls: number
 }
 
-const TIEBREAKER_CRITERIA: readonly TiebreakerCriterion[] = [
+export const TIEBREAKER_CRITERIA: readonly TiebreakerCriterion[] = [
   'points',
   'head_to_head',
   'goal_difference',

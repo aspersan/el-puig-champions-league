@@ -5,7 +5,7 @@ import * as schema from './schema'
 
 const DEFAULT_DATABASE_PATH = './data/puig.db'
 
-type Database = ReturnType<typeof drizzle<typeof schema>>
+export type Database = ReturnType<typeof drizzle<typeof schema>>
 
 let database: Database | null = null
 
