@@ -62,6 +62,22 @@ Validación de entradas con un esquema por endpoint (*propuesta: Zod*). El servi
 - El proxy inverso (nginx) debe reenviar el encabezado `Host` original para que la comprobación de `Origin` funcione.
 - Middleware de servidor que protege `/api/admin/**` y middleware de ruta para las páginas de administración. Ocultar el menú **no** cuenta como protección.
 
+### Endpoints de autenticación
+
+| Método y ruta | Comportamiento |
+|---|---|
+| `POST /api/admin/login` | Cuerpo `{ password }`; valida con Zod, limita los intentos y crea la sesión. Responde `{ ok: true }` con la cookie `puig_admin_session` (12 h), o `400 invalid_request`, `401 invalid_credentials`, `429 too_many_attempts` (con `Retry-After`) o `500 server_misconfigured`. |
+| `POST /api/admin/logout` | Borra la cookie de sesión y responde `{ ok: true }`. |
+| `GET /api/admin/session` | Responde `{ authenticated: true }`; la guardia ya exige una sesión válida. |
+
+La guardia de `/api` aplica este orden:
+
+1. En métodos que modifican datos (`POST`, `PUT`, `PATCH`, `DELETE`) y rutas `/api/**`, exige que `Origin` coincida con `Host`; si no, responde `403 { error: 'forbidden_origin' }`. Esto incluye el login.
+2. En `/api/admin` y `/api/admin/**` exige una sesión válida, salvo en la ruta exacta `/api/admin/login`; si no, responde `401 { error: 'unauthorized' }`. Las variantes con barra final, doble barra o segmentos extra quedan protegidas.
+3. Toda respuesta bajo `/api/admin` lleva `Cache-Control: no-store`.
+
+**Limitación conocida:** la sesión es una cookie sin estado en el servidor, así que cerrar sesión solo borra la cookie en ese navegador; una cookie robada seguiría valiendo hasta que caduque (12 h).
+
 ## 5. Actualización en directo
 
 - Polling HTTP. Pantalla de directo y panel de administración: cada ~2 s. Resto de pantallas públicas: cada 10-15 s.
