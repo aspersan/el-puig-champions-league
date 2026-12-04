@@ -32,6 +32,7 @@ Genera el hash y el secreto y pégalos en `.env` (nunca se commitea):
 1. `npm run auth:secret` imprime una línea `SESSION_SECRET=<64 caracteres hex>`.
 2. `npm run auth:hash` pide la contraseña dos veces sin mostrar los caracteres e imprime una línea `ADMIN_PASSWORD_HASH=scrypt:...`.
 3. Copia ambas líneas en `.env`. En local deja `TRUST_PROXY=false`; en producción, detrás de nginx, usa `TRUST_PROXY=true` y asegúrate de que nginx reenvía el encabezado `Host`.
+4. Arranca `npm run dev` y abre `http://localhost:3000/admin/login` para entrar en el panel. Si ya hay una sesión activa, `/admin/login` redirige a `/admin`.
 
 `.env.example` contiene las claves vacías y los comentarios, sin valores reales.
 

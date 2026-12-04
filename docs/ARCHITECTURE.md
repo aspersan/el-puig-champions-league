@@ -60,7 +60,7 @@ Validación de entradas con un esquema por endpoint (*propuesta: Zod*). El servi
 - Límite de 5 intentos de login fallidos por IP cada 15 minutos, en memoria (un solo proceso). Un login correcto reinicia el contador.
 - `TRUST_PROXY=true` solo cuando la aplicación esté detrás de un proxy inverso de confianza; permite usar `X-Forwarded-For` para identificar la IP del cliente. Por defecto es `false`.
 - El proxy inverso (nginx) debe reenviar el encabezado `Host` original para que la comprobación de `Origin` funcione.
-- Middleware de servidor que protege `/api/admin/**` y middleware de ruta para las páginas de administración. Ocultar el menú **no** cuenta como protección.
+- Middleware de servidor que protege `/api/admin/**` y middleware de ruta para las páginas de administración. El middleware de ruta es solo comodidad de interfaz; la protección real está en la API. La guardia normaliza el pathname (decodificación iterativa, barras, segmentos `.` y `..` y mayúsculas) y falla cerrada ante codificaciones sospechosas. Ocultar el menú **no** cuenta como protección.
 
 ### Endpoints de autenticación
 
@@ -72,8 +72,8 @@ Validación de entradas con un esquema por endpoint (*propuesta: Zod*). El servi
 
 La guardia de `/api` aplica este orden:
 
-1. En métodos que modifican datos (`POST`, `PUT`, `PATCH`, `DELETE`) y rutas `/api/**`, exige que `Origin` coincida con `Host`; si no, responde `403 { error: 'forbidden_origin' }`. Esto incluye el login.
-2. En `/api/admin` y `/api/admin/**` exige una sesión válida, salvo en la ruta exacta `/api/admin/login`; si no, responde `401 { error: 'unauthorized' }`. Las variantes con barra final, doble barra o segmentos extra quedan protegidas.
+1. En métodos que modifican datos (`POST`, `PUT`, `PATCH`, `DELETE`) y rutas cuyo pathname crudo o normalizado empieza por `/api/`, exige que `Origin` coincida con `Host`; si no, responde `403 { error: 'forbidden_origin' }`. Esto incluye el login.
+2. En rutas cuyo pathname crudo o normalizado es `/api/admin` o `/api/admin/**` exige una sesión válida, salvo cuando el pathname crudo y todas las versiones decodificadas son exactamente `/api/admin/login`; si no, responde `401 { error: 'unauthorized' }`. Las variantes con varias capas de codificación, barras invertidas, barra final, doble barra, mayúsculas o segmentos extra quedan protegidas. Si la decodificación falla o quedan capas por resolver, la ruta se trata como sospechosa y se protege.
 3. Toda respuesta bajo `/api/admin` lleva `Cache-Control: no-store`.
 
 **Limitación conocida:** la sesión es una cookie sin estado en el servidor, así que cerrar sesión solo borra la cookie en ese navegador; una cookie robada seguiría valiendo hasta que caduque (12 h).
