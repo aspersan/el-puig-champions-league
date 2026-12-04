@@ -13,7 +13,9 @@
     "test": "vitest run",
     "typecheck": "nuxt typecheck",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "auth:hash": "node scripts/hash-password.mjs",
+    "auth:secret": "node scripts/generate-secret.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -21,7 +23,8 @@
     "drizzle-orm": "0.45.4",
     "nuxt": "4.7.1",
     "tailwindcss": "^4.3.5",
-    "vue": "^3.5.46"
+    "vue": "^3.5.46",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
