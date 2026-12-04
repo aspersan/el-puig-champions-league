@@ -1,0 +1,901 @@
+import { createServer, type Server } from 'node:http'
+import { eq } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { createApp, createRouter, toNodeListener } from 'h3'
+import loginHandler from '../server/api/admin/login.post'
+import adminDeleteTournamentHandler from '../server/api/admin/tournaments/[id].delete'
+import adminGetTournamentHandler from '../server/api/admin/tournaments/[id].get'
+import adminPatchTournamentHandler from '../server/api/admin/tournaments/[id].patch'
+import adminListTournamentsHandler from '../server/api/admin/tournaments/index.get'
+import adminCreateTournamentHandler from '../server/api/admin/tournaments/index.post'
+import publicGetTournamentHandler from '../server/api/tournaments/[id].get'
+import publicListTournamentsHandler from '../server/api/tournaments/index.get'
+import { tournaments } from '../server/database/schema'
+import { createTournament } from '../server/services/tournaments'
+import { adminGuard } from '../server/utils/admin-guard'
+import { hashPassword } from '../server/utils/password'
+import { resetLoginRateLimiterForTests } from '../server/utils/rate-limit'
+import { tournamentCreateSchema } from '../server/validation/tournament'
+import {
+  createTestDatabase,
+  destroyTestDatabase,
+  type TestDatabase,
+} from './helpers/database'
+
+const TEST_PASSWORD = 'correct horse battery staple'
+const TEST_SESSION_SECRET = 'a'.repeat(64)
+const SESSION_COOKIE_NAME = 'puig_admin_session'
+const OLD_TIMESTAMP = '2000-01-01T00:00:00.000Z'
+const MISSING_ID = 9999
+
+const originalEnv = {
+  ADMIN_PASSWORD_HASH: process.env.ADMIN_PASSWORD_HASH,
+  SESSION_SECRET: process.env.SESSION_SECRET,
+  TRUST_PROXY: process.env.TRUST_PROXY,
+  NODE_ENV: process.env.NODE_ENV,
+}
+
+interface RequestOptions {
+  method?: string
+  body?: string
+  cookie?: string
+  origin?: string | null
+  headers?: Record<string, string>
+  contentType?: string | null
+}
+
+interface TournamentBody {
+  id: number
+  name: string
+  status: string
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+interface TournamentListBody {
+  current: number | null
+  tournaments: TournamentBody[]
+}
+
+interface AdminTournamentListBody {
+  tournaments: TournamentBody[]
+}
+
+interface Issue {
+  path: string
+  code: string
+  message: string
+}
+
+let passwordHash = ''
+let testDatabase: TestDatabase
+let server: Server | undefined
+let baseUrl = ''
+let adminCookie = ''
+
+function restoreOriginalEnv(): void {
+  for (const [key, value] of Object.entries(originalEnv)) {
+    if (value === undefined) {
+      delete process.env[key]
+    } else {
+      process.env[key] = value
+    }
+  }
+}
+
+async function request(path: string, options: RequestOptions = {}): Promise<Response> {
+  const headers: Record<string, string> = { ...options.headers }
+
+  if (options.origin !== null) {
+    headers.origin = options.origin ?? baseUrl
+  }
+
+  if (options.body !== undefined && options.contentType !== null) {
+    headers['content-type'] = options.contentType ?? 'application/json'
+  }
+
+  if (options.cookie !== undefined) {
+    headers.cookie = options.cookie
+  }
+
+  return fetch(`${baseUrl}${path}`, {
+    method: options.method ?? 'GET',
+    headers,
+    body: options.body,
+    redirect: 'manual',
+  })
+}
+
+function adminRequest(
+  path: string,
+  options: Omit<RequestOptions, 'cookie'> = {},
+): Promise<Response> {
+  return request(path, { ...options, cookie: adminCookie })
+}
+
+function login(password: string): Promise<Response> {
+  return request('/api/admin/login', {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  })
+}
+
+function getSessionCookiePair(response: Response): string {
+  const sessionCookie = response.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith(`${SESSION_COOKIE_NAME}=`))
+
+  if (sessionCookie === undefined) {
+    throw new Error('The session cookie was not set')
+  }
+
+  const [pair] = sessionCookie.split(';')
+
+  if (pair === undefined) {
+    throw new Error('The session cookie has an invalid format')
+  }
+
+  return pair
+}
+
+async function loginSuccessfully(): Promise<string> {
+  const response = await login(TEST_PASSWORD)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ ok: true })
+
+  return getSessionCookiePair(response)
+}
+
+function seedTournament(overrides: Record<string, unknown> = {}) {
+  const input = tournamentCreateSchema.parse({
+    name: 'Torneo de prueba',
+    ...overrides,
+  })
+
+  return createTournament(testDatabase.db, input)
+}
+
+function expectIssues(body: unknown): Issue[] {
+  if (
+    typeof body !== 'object'
+    || body === null
+    || !('issues' in body)
+    || !Array.isArray(body.issues)
+  ) {
+    throw new Error('Expected a response body with an issues array')
+  }
+
+  const issues: Issue[] = []
+
+  for (const issue of body.issues) {
+    if (typeof issue !== 'object' || issue === null) {
+      throw new Error('Expected every issue to be an object')
+    }
+
+    const record = issue as Record<string, unknown>
+    const { path, code, message } = record
+
+    if (
+      typeof path !== 'string'
+      || typeof code !== 'string'
+      || typeof message !== 'string'
+    ) {
+      throw new Error('Expected every issue to have path, code and message strings')
+    }
+
+    expect(Object.keys(record).sort()).toEqual(['code', 'message', 'path'])
+    issues.push({ path, code, message })
+  }
+
+  return issues
+}
+
+beforeAll(async () => {
+  passwordHash = await hashPassword(TEST_PASSWORD)
+  testDatabase = createTestDatabase()
+
+  process.env.ADMIN_PASSWORD_HASH = passwordHash
+  process.env.SESSION_SECRET = TEST_SESSION_SECRET
+  process.env.TRUST_PROXY = 'false'
+  process.env.NODE_ENV = 'test'
+  resetLoginRateLimiterForTests()
+
+  const app = createApp()
+  const router = createRouter()
+
+  router.post('/api/admin/login', loginHandler)
+  router.get('/api/tournaments', publicListTournamentsHandler)
+  router.get('/api/tournaments/:id', publicGetTournamentHandler)
+  router.get('/api/admin/tournaments', adminListTournamentsHandler)
+  router.post('/api/admin/tournaments', adminCreateTournamentHandler)
+  router.get('/api/admin/tournaments/:id', adminGetTournamentHandler)
+  router.patch('/api/admin/tournaments/:id', adminPatchTournamentHandler)
+  router.delete('/api/admin/tournaments/:id', adminDeleteTournamentHandler)
+
+  app.use(adminGuard)
+  app.use(router.handler)
+
+  const httpServer = createServer(toNodeListener(app))
+  server = httpServer
+
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject)
+    httpServer.listen(0, '127.0.0.1', () => resolve())
+  })
+
+  const address = server.address()
+
+  if (address === null || typeof address === 'string') {
+    throw new Error('The test server did not expose a TCP port')
+  }
+
+  baseUrl = `http://127.0.0.1:${address.port}`
+  adminCookie = await loginSuccessfully()
+})
+
+afterAll(async () => {
+  if (server !== undefined) {
+    await new Promise<void>((resolve) => {
+      server?.close(() => resolve())
+    })
+  }
+
+  destroyTestDatabase(testDatabase)
+  restoreOriginalEnv()
+  resetLoginRateLimiterForTests()
+})
+
+beforeEach(() => {
+  testDatabase.db.delete(tournaments).run()
+})
+
+describe('admin tournament guard', () => {
+  it('protects the five admin routes and serves them with a valid session', async () => {
+    const createResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Torneo protegido' }),
+    })
+    expect(createResponse.status).toBe(201)
+    const created = (await createResponse.json()) as TournamentBody
+
+    const unauthorizedRequests: Array<{
+      method: string
+      path: string
+      body?: string
+    }> = [
+      { method: 'GET', path: '/api/admin/tournaments' },
+      {
+        method: 'POST',
+        path: '/api/admin/tournaments',
+        body: JSON.stringify({ name: 'Sin cookie' }),
+      },
+      { method: 'GET', path: `/api/admin/tournaments/${created.id}` },
+      {
+        method: 'PATCH',
+        path: `/api/admin/tournaments/${created.id}`,
+        body: JSON.stringify({ name: 'Sin cookie' }),
+      },
+      {
+        method: 'DELETE',
+        path: `/api/admin/tournaments/${created.id}`,
+        body: JSON.stringify({ confirmName: 'Torneo protegido' }),
+      },
+    ]
+
+    for (const unauthorizedRequest of unauthorizedRequests) {
+      const response = await request(unauthorizedRequest.path, {
+        method: unauthorizedRequest.method,
+        body: unauthorizedRequest.body,
+      })
+
+      expect(response.status).toBe(401)
+      expect(await response.json()).toEqual({ error: 'unauthorized' })
+      expect(response.headers.get('cache-control')).toBe('no-store')
+    }
+
+    const listResponse = await adminRequest('/api/admin/tournaments')
+    expect(listResponse.status).toBe(200)
+    const list = (await listResponse.json()) as AdminTournamentListBody
+    expect(list.tournaments.some((tournament) => tournament.id === created.id)).toBe(true)
+
+    const getResponse = await adminRequest(`/api/admin/tournaments/${created.id}`)
+    expect(getResponse.status).toBe(200)
+    expect(((await getResponse.json()) as TournamentBody).name).toBe('Torneo protegido')
+
+    const patchResponse = await adminRequest(`/api/admin/tournaments/${created.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Torneo editado' }),
+    })
+    expect(patchResponse.status).toBe(200)
+    expect(((await patchResponse.json()) as TournamentBody).name).toBe('Torneo editado')
+
+    const createAnotherResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Otro torneo' }),
+    })
+    expect(createAnotherResponse.status).toBe(201)
+
+    const deleteResponse = await adminRequest(`/api/admin/tournaments/${created.id}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ confirmName: 'Torneo editado' }),
+    })
+    expect(deleteResponse.status).toBe(200)
+    expect(await deleteResponse.json()).toEqual({ ok: true })
+  })
+})
+
+describe('public tournaments API', () => {
+  it('lists visible tournaments and picks the current in-progress one', async () => {
+    const draft = seedTournament({
+      name: 'Borrador',
+      date: '2026-05-01',
+      status: 'draft',
+      notes: 'Notas privadas',
+    })
+    const finished = seedTournament({
+      name: 'Terminado',
+      date: '2026-01-01',
+      status: 'finished',
+    })
+    const inProgress = seedTournament({
+      name: 'En curso',
+      date: '2026-02-01',
+      status: 'in_progress',
+    })
+
+    const response = await request('/api/tournaments', { origin: null })
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+
+    const body = (await response.json()) as TournamentListBody
+    const ids = body.tournaments.map((tournament) => tournament.id)
+
+    expect(body.current).toBe(inProgress.id)
+    expect(ids).toContain(inProgress.id)
+    expect(ids).toContain(finished.id)
+    expect(ids).not.toContain(draft.id)
+
+    for (const tournament of body.tournaments) {
+      expect(tournament).not.toHaveProperty('notes')
+    }
+  })
+
+  it('returns a null current when there are no visible tournaments', async () => {
+    const emptyResponse = await request('/api/tournaments', { origin: null })
+    expect(emptyResponse.status).toBe(200)
+    expect(await emptyResponse.json()).toEqual({ current: null, tournaments: [] })
+
+    seedTournament({ status: 'draft', date: '2026-05-01' })
+
+    const draftsResponse = await request('/api/tournaments', { origin: null })
+    expect(draftsResponse.status).toBe(200)
+    expect(await draftsResponse.json()).toEqual({ current: null, tournaments: [] })
+  })
+
+  it('falls back to the most recent finished tournament when nothing is in progress', async () => {
+    const oldFinished = seedTournament({
+      name: 'Terminado antiguo',
+      status: 'finished',
+      date: '2025-01-01',
+    })
+    const newFinished = seedTournament({
+      name: 'Terminado reciente',
+      status: 'finished',
+      date: '2026-03-01',
+    })
+    seedTournament({
+      name: 'Borrador más reciente',
+      status: 'draft',
+      date: '2026-04-01',
+    })
+
+    const response = await request('/api/tournaments', { origin: null })
+    expect(response.status).toBe(200)
+
+    const body = (await response.json()) as TournamentListBody
+
+    expect(body.current).toBe(newFinished.id)
+    expect(body.tournaments.map((tournament) => tournament.id)).toEqual([
+      newFinished.id,
+      oldFinished.id,
+    ])
+  })
+
+  it('hides draft details with the same 404 as a missing tournament', async () => {
+    const draft = seedTournament({
+      name: 'Borrador',
+      status: 'draft',
+      notes: 'Notas privadas',
+    })
+
+    const draftResponse = await request(`/api/tournaments/${draft.id}`, { origin: null })
+    const missingResponse = await request(`/api/tournaments/${MISSING_ID}`, { origin: null })
+
+    expect(draftResponse.status).toBe(404)
+    expect(missingResponse.status).toBe(404)
+    expect(await draftResponse.json()).toEqual({ error: 'not_found' })
+    expect(await missingResponse.json()).toEqual({ error: 'not_found' })
+    expect(draftResponse.headers.get('cache-control')).toBe('no-store')
+    expect(missingResponse.headers.get('cache-control')).toBe('no-store')
+  })
+
+  it('serves public details without notes and admin details with notes', async () => {
+    const tournament = seedTournament({
+      name: 'Visible',
+      status: 'in_progress',
+      notes: 'Notas privadas',
+    })
+
+    const publicResponse = await request(`/api/tournaments/${tournament.id}`, {
+      origin: null,
+    })
+    expect(publicResponse.status).toBe(200)
+    expect(publicResponse.headers.get('cache-control')).toBe('no-store')
+
+    const publicTournament = (await publicResponse.json()) as TournamentBody
+    expect(publicTournament.name).toBe('Visible')
+    expect(publicTournament).not.toHaveProperty('notes')
+
+    const adminResponse = await adminRequest(`/api/admin/tournaments/${tournament.id}`)
+    expect(adminResponse.status).toBe(200)
+
+    const adminTournament = (await adminResponse.json()) as TournamentBody
+    expect(adminTournament.name).toBe('Visible')
+    expect(adminTournament.notes).toBe('Notas privadas')
+  })
+})
+
+describe('admin tournaments CRUD flow', () => {
+  it('creates, reads, updates, lists and deletes a tournament', async () => {
+    const createResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Torneo Flujo',
+        notes: 'Notas del flujo',
+        status: 'in_progress',
+        date: '2026-12-18',
+      }),
+    })
+
+    expect(createResponse.status).toBe(201)
+    const created = (await createResponse.json()) as TournamentBody
+    expect(created.id).toBeGreaterThan(0)
+    expect(created.name).toBe('Torneo Flujo')
+    expect(created.notes).toBe('Notas del flujo')
+    expect(created.status).toBe('in_progress')
+
+    const getResponse = await adminRequest(`/api/admin/tournaments/${created.id}`)
+    expect(getResponse.status).toBe(200)
+    expect(((await getResponse.json()) as TournamentBody).id).toBe(created.id)
+
+    testDatabase.db
+      .update(tournaments)
+      .set({ updatedAt: OLD_TIMESTAMP })
+      .where(eq(tournaments.id, created.id))
+      .run()
+
+    const patchResponse = await adminRequest(`/api/admin/tournaments/${created.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Torneo Flujo editado' }),
+    })
+
+    expect(patchResponse.status).toBe(200)
+    const updated = (await patchResponse.json()) as TournamentBody
+    expect(updated.name).toBe('Torneo Flujo editado')
+    expect(updated.notes).toBe('Notas del flujo')
+    expect(updated.createdAt).toBe(created.createdAt)
+    expect(updated.updatedAt).not.toBe(OLD_TIMESTAMP)
+    expect(new Date(updated.updatedAt).getTime()).toBeGreaterThan(
+      new Date(OLD_TIMESTAMP).getTime(),
+    )
+
+    const listResponse = await adminRequest('/api/admin/tournaments')
+    expect(listResponse.status).toBe(200)
+    const list = (await listResponse.json()) as AdminTournamentListBody
+    expect(list.tournaments.map((tournament) => tournament.id)).toContain(created.id)
+
+    const wrongNameResponse = await adminRequest(
+      `/api/admin/tournaments/${created.id}`,
+      {
+        method: 'DELETE',
+        body: JSON.stringify({ confirmName: 'Nombre incorrecto' }),
+      },
+    )
+    expect(wrongNameResponse.status).toBe(409)
+    expect(await wrongNameResponse.json()).toEqual({ error: 'name_mismatch' })
+
+    const stillExistsResponse = await adminRequest(`/api/admin/tournaments/${created.id}`)
+    expect(stillExistsResponse.status).toBe(200)
+
+    const deleteResponse = await adminRequest(`/api/admin/tournaments/${created.id}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ confirmName: '  Torneo Flujo editado  ' }),
+    })
+    expect(deleteResponse.status).toBe(200)
+    expect(await deleteResponse.json()).toEqual({ ok: true })
+
+    const afterDeleteResponse = await adminRequest(`/api/admin/tournaments/${created.id}`)
+    expect(afterDeleteResponse.status).toBe(404)
+    expect(await afterDeleteResponse.json()).toEqual({ error: 'not_found' })
+  })
+
+  it('includes drafts and notes in the admin list', async () => {
+    const draft = seedTournament({
+      name: 'Borrador de administración',
+      status: 'draft',
+      notes: 'Notas de administración',
+    })
+
+    const response = await adminRequest('/api/admin/tournaments')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+
+    const body = (await response.json()) as AdminTournamentListBody
+    const listedDraft = body.tournaments.find(
+      (tournament) => tournament.id === draft.id,
+    )
+
+    expect(listedDraft).toBeDefined()
+    expect(listedDraft?.notes).toBe('Notas de administración')
+  })
+
+  it('allows editing a finished tournament', async () => {
+    const createResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Torneo terminado', status: 'finished' }),
+    })
+    expect(createResponse.status).toBe(201)
+    const created = (await createResponse.json()) as TournamentBody
+
+    const patchResponse = await adminRequest(`/api/admin/tournaments/${created.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Torneo terminado corregido' }),
+    })
+
+    expect(patchResponse.status).toBe(200)
+    const updated = (await patchResponse.json()) as TournamentBody
+    expect(updated.name).toBe('Torneo terminado corregido')
+    expect(updated.status).toBe('finished')
+  })
+})
+
+describe('tournament validation', () => {
+  const invalidCreateCases: Array<{
+    label: string
+    body: Record<string, unknown>
+    expectedPath: string
+  }> = [
+    { label: 'an empty name', body: { name: '   ' }, expectedPath: 'name' },
+    { label: 'an unknown id key', body: { name: 'Torneo', id: 1 }, expectedPath: 'id' },
+    {
+      label: 'an unknown revision key',
+      body: { name: 'Torneo', revision: 1 },
+      expectedPath: 'revision',
+    },
+    {
+      label: 'an unknown createdAt key',
+      body: { name: 'Torneo', createdAt: '2026-01-01T00:00:00.000Z' },
+      expectedPath: 'createdAt',
+    },
+    {
+      label: 'an unknown coverImagePath key',
+      body: { name: 'Torneo', coverImagePath: 'covers/tournament.webp' },
+      expectedPath: 'coverImagePath',
+    },
+    {
+      label: 'an unknown tiebreaker criterion',
+      body: { name: 'Torneo', tiebreakers: ['unknown'] },
+      expectedPath: 'tiebreakers.0',
+    },
+    {
+      label: 'an out-of-range points value',
+      body: { name: 'Torneo', pointsWin: 999 },
+      expectedPath: 'pointsWin',
+    },
+  ]
+
+  for (const testCase of invalidCreateCases) {
+    it(`rejects ${testCase.label} with its field path`, async () => {
+      const response = await adminRequest('/api/admin/tournaments', {
+        method: 'POST',
+        body: JSON.stringify(testCase.body),
+      })
+
+      expect(response.status).toBe(400)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+
+      const body = (await response.json()) as { error: string }
+      expect(body.error).toBe('invalid_request')
+      const issues = expectIssues(body)
+      expect(issues.some((issue) => issue.path === testCase.expectedPath)).toBe(true)
+    })
+  }
+
+  it('truncates unknown key names in issue paths to 64 characters', async () => {
+    const longKey = 'k'.repeat(500)
+    const response = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Torneo', [longKey]: 'valor' }),
+    })
+
+    expect(response.status).toBe(400)
+    const body = (await response.json()) as { error: string }
+    expect(body.error).toBe('invalid_request')
+
+    const issues = expectIssues(body)
+    expect(issues).toHaveLength(1)
+    expect(issues[0]?.path).toBe(longKey.slice(0, 64))
+    expect(issues[0]?.path.length).toBeLessThanOrEqual(64)
+  })
+
+  it('rejects an empty update with a root issue', async () => {
+    const tournament = seedTournament()
+    const response = await adminRequest(`/api/admin/tournaments/${tournament.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    })
+
+    expect(response.status).toBe(400)
+    const body = (await response.json()) as { error: string }
+    expect(body.error).toBe('invalid_request')
+
+    const issues = expectIssues(body)
+    expect(issues.length).toBeGreaterThan(0)
+    expect(issues[0]?.path).toBe('')
+  })
+
+  it('rejects invalid delete bodies with the confirmName path', async () => {
+    const tournament = seedTournament({ name: 'No borrar' })
+
+    const missingResponse = await adminRequest(
+      `/api/admin/tournaments/${tournament.id}`,
+      { method: 'DELETE', body: JSON.stringify({}) },
+    )
+    expect(missingResponse.status).toBe(400)
+    const missingBody = (await missingResponse.json()) as { error: string }
+    expect(missingBody.error).toBe('invalid_request')
+    expect(expectIssues(missingBody)[0]?.path).toBe('confirmName')
+
+    const wrongTypeResponse = await adminRequest(
+      `/api/admin/tournaments/${tournament.id}`,
+      { method: 'DELETE', body: JSON.stringify({ confirmName: 123 }) },
+    )
+    expect(wrongTypeResponse.status).toBe(400)
+    const wrongTypeBody = (await wrongTypeResponse.json()) as { error: string }
+    expect(wrongTypeBody.error).toBe('invalid_request')
+    expect(expectIssues(wrongTypeBody)[0]?.path).toBe('confirmName')
+
+    const stillExistsResponse = await adminRequest(`/api/admin/tournaments/${tournament.id}`)
+    expect(stillExistsResponse.status).toBe(200)
+  })
+
+  it('rejects malformed and absent JSON bodies', async () => {
+    const malformedResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: '{"name":"secreto",',
+    })
+    expect(malformedResponse.status).toBe(400)
+    const malformedBody = (await malformedResponse.json()) as { error: string }
+    expect(malformedBody.error).toBe('invalid_request')
+    expect(expectIssues(malformedBody)[0]?.path).toBe('')
+
+    const absentResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+    })
+    expect(absentResponse.status).toBe(400)
+    const absentBody = (await absentResponse.json()) as { error: string }
+    expect(absentBody.error).toBe('invalid_request')
+    expect(expectIssues(absentBody)[0]?.path).toBe('')
+
+    const tournament = seedTournament()
+
+    const absentPatchResponse = await adminRequest(
+      `/api/admin/tournaments/${tournament.id}`,
+      { method: 'PATCH' },
+    )
+    expect(absentPatchResponse.status).toBe(400)
+
+    const absentDeleteResponse = await adminRequest(
+      `/api/admin/tournaments/${tournament.id}`,
+      { method: 'DELETE' },
+    )
+    expect(absentDeleteResponse.status).toBe(400)
+  })
+
+  it('does not include submitted values in validation issues', async () => {
+    const secretValue = 'valor-secreto-12345'
+
+    const invalidUrlResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Torneo', articleUrl: secretValue }),
+    })
+    expect(invalidUrlResponse.status).toBe(400)
+    const invalidUrlText = await invalidUrlResponse.text()
+    expect(invalidUrlText).not.toContain(secretValue)
+    expect(
+      expectIssues(JSON.parse(invalidUrlText)).some(
+        (issue) => issue.path === 'articleUrl',
+      ),
+    ).toBe(true)
+
+    const malformedResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: `{"name":"${secretValue}",`,
+    })
+    expect(malformedResponse.status).toBe(400)
+    const malformedText = await malformedResponse.text()
+    expect(malformedText).not.toContain(secretValue)
+    expect(expectIssues(JSON.parse(malformedText)).length).toBeGreaterThan(0)
+  })
+
+  it('checks the id before the body and the body before existence', async () => {
+    const invalidIdResponse = await adminRequest('/api/admin/tournaments/abc', {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    })
+    expect(invalidIdResponse.status).toBe(400)
+    expect(await invalidIdResponse.json()).toEqual({ error: 'invalid_id' })
+
+    const missingWithInvalidBodyResponse = await adminRequest(
+      `/api/admin/tournaments/${MISSING_ID}`,
+      { method: 'PATCH', body: JSON.stringify({}) },
+    )
+    expect(missingWithInvalidBodyResponse.status).toBe(400)
+    const missingWithInvalidBody = (await missingWithInvalidBodyResponse.json()) as {
+      error: string
+    }
+    expect(missingWithInvalidBody.error).toBe('invalid_request')
+
+    const missingDeleteWithInvalidBodyResponse = await adminRequest(
+      `/api/admin/tournaments/${MISSING_ID}`,
+      { method: 'DELETE', body: JSON.stringify({}) },
+    )
+    expect(missingDeleteWithInvalidBodyResponse.status).toBe(400)
+    const missingDeleteWithInvalidBody =
+      (await missingDeleteWithInvalidBodyResponse.json()) as { error: string }
+    expect(missingDeleteWithInvalidBody.error).toBe('invalid_request')
+  })
+})
+
+describe('tournament id validation', () => {
+  const invalidIds = ['abc', '0', '-1', '1.5', '99999999999999999999']
+
+  it('returns invalid_id for invalid ids on every :id route', async () => {
+    for (const invalidId of invalidIds) {
+      const publicResponse = await request(`/api/tournaments/${invalidId}`, {
+        origin: null,
+      })
+      expect(publicResponse.status).toBe(400)
+      expect(await publicResponse.json()).toEqual({ error: 'invalid_id' })
+      expect(publicResponse.headers.get('cache-control')).toBe('no-store')
+
+      const adminGetResponse = await adminRequest(`/api/admin/tournaments/${invalidId}`)
+      expect(adminGetResponse.status).toBe(400)
+      expect(await adminGetResponse.json()).toEqual({ error: 'invalid_id' })
+
+      const adminPatchResponse = await adminRequest(
+        `/api/admin/tournaments/${invalidId}`,
+        { method: 'PATCH', body: JSON.stringify({ name: 'Torneo' }) },
+      )
+      expect(adminPatchResponse.status).toBe(400)
+      expect(await adminPatchResponse.json()).toEqual({ error: 'invalid_id' })
+
+      const adminDeleteResponse = await adminRequest(
+        `/api/admin/tournaments/${invalidId}`,
+        { method: 'DELETE', body: JSON.stringify({ confirmName: 'Torneo' }) },
+      )
+      expect(adminDeleteResponse.status).toBe(400)
+      expect(await adminDeleteResponse.json()).toEqual({ error: 'invalid_id' })
+    }
+  })
+
+  it('returns not_found for a valid id that does not exist', async () => {
+    const publicResponse = await request(`/api/tournaments/${MISSING_ID}`, {
+      origin: null,
+    })
+    expect(publicResponse.status).toBe(404)
+    expect(await publicResponse.json()).toEqual({ error: 'not_found' })
+
+    const adminGetResponse = await adminRequest(`/api/admin/tournaments/${MISSING_ID}`)
+    expect(adminGetResponse.status).toBe(404)
+    expect(await adminGetResponse.json()).toEqual({ error: 'not_found' })
+
+    const adminPatchResponse = await adminRequest(
+      `/api/admin/tournaments/${MISSING_ID}`,
+      { method: 'PATCH', body: JSON.stringify({ name: 'Torneo' }) },
+    )
+    expect(adminPatchResponse.status).toBe(404)
+    expect(await adminPatchResponse.json()).toEqual({ error: 'not_found' })
+
+    const adminDeleteResponse = await adminRequest(
+      `/api/admin/tournaments/${MISSING_ID}`,
+      { method: 'DELETE', body: JSON.stringify({ confirmName: 'Torneo' }) },
+    )
+    expect(adminDeleteResponse.status).toBe(404)
+    expect(await adminDeleteResponse.json()).toEqual({ error: 'not_found' })
+  })
+})
+
+describe('origin checks', () => {
+  it('requires Origin for mutations but not for public reads', async () => {
+    const createResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Torneo con origen' }),
+    })
+    expect(createResponse.status).toBe(201)
+    const created = (await createResponse.json()) as TournamentBody
+
+    const postWithoutOrigin = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Sin origen' }),
+      origin: null,
+    })
+    expect(postWithoutOrigin.status).toBe(403)
+    expect(await postWithoutOrigin.json()).toEqual({ error: 'forbidden_origin' })
+
+    const patchWithoutOrigin = await adminRequest(
+      `/api/admin/tournaments/${created.id}`,
+      { method: 'PATCH', body: JSON.stringify({ name: 'Sin origen' }), origin: null },
+    )
+    expect(patchWithoutOrigin.status).toBe(403)
+    expect(await patchWithoutOrigin.json()).toEqual({ error: 'forbidden_origin' })
+
+    const deleteWithoutOrigin = await adminRequest(
+      `/api/admin/tournaments/${created.id}`,
+      {
+        method: 'DELETE',
+        body: JSON.stringify({ confirmName: 'Torneo con origen' }),
+        origin: null,
+      },
+    )
+    expect(deleteWithoutOrigin.status).toBe(403)
+    expect(await deleteWithoutOrigin.json()).toEqual({ error: 'forbidden_origin' })
+
+    const stillExistsResponse = await adminRequest(`/api/admin/tournaments/${created.id}`)
+    expect(stillExistsResponse.status).toBe(200)
+    expect(((await stillExistsResponse.json()) as TournamentBody).name).toBe(
+      'Torneo con origen',
+    )
+
+    const publicResponse = await request('/api/tournaments', { origin: null })
+    expect(publicResponse.status).toBe(200)
+  })
+})
+
+describe('cache headers', () => {
+  it('sets Cache-Control no-store on public and admin responses', async () => {
+    const tournament = seedTournament({ status: 'in_progress' })
+
+    const publicListResponse = await request('/api/tournaments', { origin: null })
+    expect(publicListResponse.status).toBe(200)
+    expect(publicListResponse.headers.get('cache-control')).toBe('no-store')
+
+    const publicDetailResponse = await request(`/api/tournaments/${tournament.id}`, {
+      origin: null,
+    })
+    expect(publicDetailResponse.status).toBe(200)
+    expect(publicDetailResponse.headers.get('cache-control')).toBe('no-store')
+
+    const publicNotFoundResponse = await request(`/api/tournaments/${MISSING_ID}`, {
+      origin: null,
+    })
+    expect(publicNotFoundResponse.status).toBe(404)
+    expect(publicNotFoundResponse.headers.get('cache-control')).toBe('no-store')
+
+    const adminListResponse = await adminRequest('/api/admin/tournaments')
+    expect(adminListResponse.status).toBe(200)
+    expect(adminListResponse.headers.get('cache-control')).toBe('no-store')
+
+    const adminDetailResponse = await adminRequest(
+      `/api/admin/tournaments/${tournament.id}`,
+    )
+    expect(adminDetailResponse.status).toBe(200)
+    expect(adminDetailResponse.headers.get('cache-control')).toBe('no-store')
+
+    const unauthorizedResponse = await request('/api/admin/tournaments')
+    expect(unauthorizedResponse.status).toBe(401)
+    expect(unauthorizedResponse.headers.get('cache-control')).toBe('no-store')
+  })
+})
