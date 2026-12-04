@@ -30,9 +30,11 @@ Disponibles desde la Fase 1:
 Genera el hash y el secreto y pégalos en `.env` (nunca se commitea):
 
 1. `npm run auth:secret` imprime una línea `SESSION_SECRET=<64 caracteres hex>`.
-2. `npm run auth:hash` pide la contraseña dos veces sin mostrar los caracteres e imprime una línea `ADMIN_PASSWORD_HASH=scrypt:...`.
+2. `npm run auth:hash` pide la contraseña dos veces sin mostrar los caracteres e imprime una línea `ADMIN_PASSWORD_HASH=scrypt:...`. Exige un mínimo de 12 caracteres; usa una frase larga.
 3. Copia ambas líneas en `.env`. En local deja `TRUST_PROXY=false`; en producción, detrás de nginx, usa `TRUST_PROXY=true` y asegúrate de que nginx reenvía el encabezado `Host`.
 4. Arranca `npm run dev` y abre `http://localhost:3000/admin/login` para entrar en el panel. Si ya hay una sesión activa, `/admin/login` redirige a `/admin`.
+
+El login permite 20 fallos por IP cada 5 minutos. En una red con NAT compartida, varios usuarios comparten ese límite; el contador está en memoria, así que reiniciar el servicio lo vacía.
 
 `.env.example` contiene las claves vacías y los comentarios, sin valores reales.
 

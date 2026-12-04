@@ -1,7 +1,7 @@
 import { emitKeypressEvents } from 'node:readline'
 import { hashPassword } from '../server/utils/password.ts'
 
-const MIN_PASSWORD_LENGTH = 8
+const MIN_PASSWORD_LENGTH = 12
 const stdin = process.stdin
 const stdout = process.stdout
 const stderr = process.stderr
@@ -158,7 +158,7 @@ async function main() {
   const password = await readHidden('Contraseña de administración: ')
 
   if (password.length < MIN_PASSWORD_LENGTH) {
-    stderr.write(`La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.\n`)
+    stderr.write(`La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres. Se recomienda una frase larga.\n`)
     process.exitCode = 1
     return
   }

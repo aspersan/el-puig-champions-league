@@ -19,6 +19,9 @@ const DEFAULT_MAX_ATTEMPTS = 5
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000
 const DEFAULT_MAX_ENTRIES = 10000
 
+export const LOGIN_MAX_ATTEMPTS = 20
+export const LOGIN_WINDOW_MS = 5 * 60 * 1000
+
 export class LoginRateLimiter {
   private readonly maxAttempts: number
   private readonly windowMs: number
@@ -122,7 +125,10 @@ let loginRateLimiter: LoginRateLimiter | undefined
 
 export function getLoginRateLimiter(): LoginRateLimiter {
   if (loginRateLimiter === undefined) {
-    loginRateLimiter = new LoginRateLimiter()
+    loginRateLimiter = new LoginRateLimiter({
+      maxAttempts: LOGIN_MAX_ATTEMPTS,
+      windowMs: LOGIN_WINDOW_MS,
+    })
   }
 
   return loginRateLimiter

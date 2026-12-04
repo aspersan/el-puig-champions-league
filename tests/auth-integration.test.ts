@@ -6,7 +6,7 @@ import logoutHandler from '../server/api/admin/logout.post'
 import sessionHandler from '../server/api/admin/session.get'
 import { adminGuard } from '../server/utils/admin-guard'
 import { hashPassword } from '../server/utils/password'
-import { resetLoginRateLimiterForTests } from '../server/utils/rate-limit'
+import { LOGIN_MAX_ATTEMPTS, resetLoginRateLimiterForTests } from '../server/utils/rate-limit'
 
 const TEST_PASSWORD = 'correct horse battery staple'
 const TEST_SESSION_SECRET = 'a'.repeat(64)
@@ -442,8 +442,8 @@ describe('admin session', () => {
 })
 
 describe('login rate limiting', () => {
-  it('blocks the sixth attempt even when the password is correct', async () => {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+  it('blocks the next attempt after the limit even when the password is correct', async () => {
+    for (let attempt = 0; attempt < LOGIN_MAX_ATTEMPTS; attempt += 1) {
       const response = await login('wrong password')
       expect(response.status).toBe(401)
     }
@@ -454,18 +454,19 @@ describe('login rate limiting', () => {
     expect(blocked.status).toBe(429)
     expect(retryAfter).not.toBeNull()
     expect(Number(retryAfter)).toBeGreaterThan(0)
+    expect(Number(retryAfter)).toBeLessThanOrEqual(5 * 60)
     expect(await blocked.json()).toEqual({ error: 'too_many_attempts' })
     expect(blocked.headers.getSetCookie()).toHaveLength(0)
   }, 20_000)
 
-  it('allows exactly five of twenty parallel failures', async () => {
+  it('allows exactly the limit in a parallel burst of twice the limit', async () => {
     const responses = await Promise.all(
-      Array.from({ length: 20 }, () => login('wrong password')),
+      Array.from({ length: LOGIN_MAX_ATTEMPTS * 2 }, () => login('wrong password')),
     )
     const statuses = responses.map((response) => response.status)
 
-    expect(statuses.filter((status) => status === 401)).toHaveLength(5)
-    expect(statuses.filter((status) => status === 429)).toHaveLength(15)
+    expect(statuses.filter((status) => status === 401)).toHaveLength(LOGIN_MAX_ATTEMPTS)
+    expect(statuses.filter((status) => status === 429)).toHaveLength(LOGIN_MAX_ATTEMPTS)
 
     for (const response of responses) {
       if (response.status === 429) {
@@ -478,7 +479,7 @@ describe('login rate limiting', () => {
   }, 20_000)
 
   it('resets the failure counter after a successful login', async () => {
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    for (let attempt = 0; attempt < LOGIN_MAX_ATTEMPTS - 1; attempt += 1) {
       const response = await login('wrong password')
       expect(response.status).toBe(401)
     }
@@ -487,7 +488,7 @@ describe('login rate limiting', () => {
     expect(success.status).toBe(200)
     expect(await success.json()).toEqual({ ok: true })
 
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    for (let attempt = 0; attempt < LOGIN_MAX_ATTEMPTS - 1; attempt += 1) {
       const response = await login('wrong password')
       expect(response.status).toBe(401)
     }
@@ -496,7 +497,7 @@ describe('login rate limiting', () => {
   it('ignores X-Forwarded-For when trustProxy is false', async () => {
     process.env.TRUST_PROXY = 'false'
 
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < LOGIN_MAX_ATTEMPTS; attempt += 1) {
       const response = await login('wrong password', {
         headers: { 'x-forwarded-for': `203.0.113.${attempt + 1}` },
       })
@@ -513,7 +514,7 @@ describe('login rate limiting', () => {
   it('keeps independent counters per X-Forwarded-For when trustProxy is true', async () => {
     process.env.TRUST_PROXY = 'true'
 
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < LOGIN_MAX_ATTEMPTS; attempt += 1) {
       const response = await login('wrong password', {
         headers: { 'x-forwarded-for': '198.51.100.10' },
       })
