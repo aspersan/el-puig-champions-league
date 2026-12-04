@@ -28,6 +28,12 @@ Criterios de ordenación **(configurable)**, por defecto y por este orden:
 
 Cada criterio se aplica solo a los equipos que siguen empatados tras el anterior. Si tras todos persiste el empate sin decisión manual, la clasificación lo marca como **empate sin resolver** y el administrador debe decidirlo. No hay recursividad: el enfrentamiento directo se calcula una sola vez sobre el grupo de equipos empatados.
 
+Precisiones de implementación:
+
+- El criterio `manual` ordena por `teams.tiebreak_override` ascendente: gana el valor numérico más bajo. Los equipos sin valor (`null`) quedan detrás de los que lo tienen y los valores iguales siguen empatados.
+- Un grupo que sigue empatado tras aplicar todos los criterios solo se marca como **empate sin resolver** si al menos uno de sus equipos ha jugado un partido contado; al inicio del torneo, sin partidos, no se marca.
+- Dentro de un grupo sin resolver, el orden de presentación es estable por `team_id` ascendente.
+
 ## 4. Partidos
 
 - Estados: `scheduled` → `live` → `finished`. Solo un partido `live` por torneo.

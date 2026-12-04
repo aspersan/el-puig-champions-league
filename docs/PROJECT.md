@@ -49,7 +49,7 @@ Cada fase incluye sus tests y actualiza la documentación que toque. Las pantall
 | 6 | Equipos y jugadores | CRUD, escudo subido, capitán primero, máximo 12 jugadores | 5 |
 | 7 | Grupos y sorteo | Asignación manual y aleatoria con vista previa | 6 |
 | 8 | Calendario | Generación round-robin entrelazada con horas estimadas; edición manual | 7 |
-| 9 | Directo | Control de goles/faltas, iniciar/finalizar, endpoint con revisión, pantalla de TV con polling y clasificación provisional | 3, 8 |
+| 9 | Directo | Control de goles/faltas, iniciar/finalizar, endpoint con revisión, pantalla de TV con polling y clasificación provisional; pantalla de administración para resolver manualmente empates sin resolver (elegir un equipo le asigna la posición 1 entre los empatados; en empates a tres se repite la elección; botón para borrar la decisión), usando teams.tiebreak_override | 3, 8 |
 | 10 | Eliminatorias | Cruces manuales, por sorteo aleatorio o desde la clasificación; tercer puesto y cuartos opcionales; sin empates al finalizar | 9 |
 | 11 | Pulido de interfaz | Responsive (TV, escritorio, móvil), estados vacíos, overlay del próximo partido | 6–10 |
 | 12 | Histórico e importación CSV | Archivo de torneos terminados, edición para correcciones, importación desde Google Sheets | 10 |
