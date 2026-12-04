@@ -36,21 +36,37 @@ docs/
 
 ## 3. API
 
-**Pública (solo lectura)**, siempre limitada al torneo visible y sin datos privados:
+**Pública (solo lectura)**, siempre limitada al torneo visible y sin datos privados. Las respuestas llevan `Cache-Control: no-store`.
 
-| Ruta | Contenido |
-|---|---|
-| `GET /api/tournaments` | Lista de torneos visibles y el actual |
-| `GET /api/tournaments/:id` | Detalle y configuración pública |
-| `GET /api/tournaments/:id/teams` · `/teams/:teamId` | Equipos y detalle con jugadores (sin correo del capitán) |
-| `GET /api/tournaments/:id/groups` | Grupos con sus equipos |
-| `GET /api/tournaments/:id/matches` | Partidos por jornada y fase |
-| `GET /api/tournaments/:id/standings` | Clasificaciones por grupo, calculadas |
-| `GET /api/tournaments/:id/live` | Partido en directo, clasificación provisional y próximo partido, con `revision` |
+| Ruta | Contenido | Códigos |
+|---|---|---|
+| `GET /api/tournaments` | `{ current, tournaments }`; solo torneos `in_progress` y `finished` | `200` |
+| `GET /api/tournaments/:id` | `PublicTournamentDto`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
+| `GET /api/tournaments/:id/teams` · `/teams/:teamId` | Equipos y detalle con jugadores (sin correo del capitán) | Pendiente |
+| `GET /api/tournaments/:id/groups` | Grupos con sus equipos | Pendiente |
+| `GET /api/tournaments/:id/matches` | Partidos por jornada y fase | Pendiente |
+| `GET /api/tournaments/:id/standings` | Clasificaciones por grupo, calculadas | Pendiente |
+| `GET /api/tournaments/:id/live` | Partido en directo, clasificación provisional y próximo partido, con `revision` | Pendiente |
 
-**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor: login/logout, CRUD de torneos, equipos, jugadores, grupos, partidos, sorteo, generación de calendario, definición de cruces (manual, aleatoria o por clasificación), subida de escudos, importación CSV, y control en directo (`start`, `finish`, `goals`, `fouls` con `delta` de +1/−1).
+**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos implementados:
 
-Validación de entradas con un esquema por endpoint (*propuesta: Zod*). El servidor nunca confía en la validación del cliente.
+| Método y ruta | Comportamiento | Códigos |
+|---|---|---|
+| `GET /api/admin/tournaments` | Lista todos los torneos, incluidos borradores y `notes` | `200` |
+| `POST /api/admin/tournaments` | Valida con `tournamentCreateSchema` | `201`, `400 invalid_request` |
+| `GET /api/admin/tournaments/:id` | Detalle de administración | `200`, `400 invalid_id`, `404 not_found` |
+| `PATCH /api/admin/tournaments/:id` | Valida con `tournamentUpdateSchema`; permite editar torneos `finished` | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
+| `DELETE /api/admin/tournaments/:id` | Cuerpo `{ confirmName }`; si el nombre no coincide no se borra nada | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 name_mismatch` |
+
+El resto de operaciones de administración (equipos, jugadores, grupos, partidos, sorteo, generación de calendario, definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
+
+**Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
+
+```json
+{ "error": "invalid_request", "issues": [{ "path": "tiebreakers.0", "code": "invalid_value", "message": "..." }] }
+```
+
+Validación de entradas con un esquema Zod por endpoint. El servidor nunca confía en la validación del cliente.
 
 ### Límites de validación de torneos
 

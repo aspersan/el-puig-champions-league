@@ -45,7 +45,7 @@ Cada fase incluye sus tests y actualiza la documentación que toque. Las pantall
 | 2 | Esquema y migraciones | Migración inicial según `DATABASE.md`; tests de restricciones (únicos, cascadas, un solo partido en directo) | 1 |
 | 3 | Motor de clasificación | Función pura con tests de puntos, desempates, enfrentamiento directo, fair play y modo provisional | 2 |
 | 4 | Autenticación de administración | Login por contraseña, sesión segura, rutas y API protegidas, límite de intentos | 1 |
-| 5 | Torneos | CRUD y configuración (reglas, duraciones, pausa, eliminatorias); selector de edición | 2, 4 |
+| 5 | Torneos | CRUD y configuración (reglas, duraciones, pausa, eliminatorias); selector de edición (servidor completado; las pantallas de torneos y el selector de edición se construirán tras UI_DESIGN.md) | 2, 4 |
 | 6 | Equipos y jugadores | CRUD, escudo subido, capitán primero, máximo 12 jugadores | 5 |
 | 7 | Grupos y sorteo | Asignación manual y aleatoria con vista previa | 6 |
 | 8 | Calendario | Generación round-robin entrelazada con horas estimadas; edición manual | 7 |
