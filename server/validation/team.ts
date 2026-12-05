@@ -171,6 +171,13 @@ export const rosterSchema = z
     })
   })
 
+export const teamCreateWithRosterSchema = teamCreateSchema.extend({
+  roster: rosterSchema.optional(),
+})
+
 export type TeamCreateInput = z.infer<typeof teamCreateSchema>
+export type TeamCreateWithRosterInput = z.infer<
+  typeof teamCreateWithRosterSchema
+>
 export type TeamUpdateInput = z.infer<typeof teamUpdateSchema>
 export type RosterInput = z.infer<typeof rosterSchema>

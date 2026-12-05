@@ -3,6 +3,7 @@ import { toApiIssues } from '../server/utils/http-errors'
 import {
   rosterSchema,
   teamCreateSchema,
+  teamCreateWithRosterSchema,
   teamUpdateSchema,
 } from '../server/validation/team'
 import {
@@ -449,5 +450,101 @@ describe('rosterSchema', () => {
       rosterSchema.safeParse({ captain: null, players: [], extra: true })
         .success,
     ).toBe(false)
+  })
+})
+
+describe('teamCreateWithRosterSchema', () => {
+  it('accepts a team without a roster and applies the create defaults', () => {
+    expect(
+      teamCreateWithRosterSchema.parse({ name: '  Equipo  ' }),
+    ).toEqual({
+      name: 'Equipo',
+      shirtColor: null,
+      cycle: null,
+      captainEmail: null,
+    })
+  })
+
+  it('accepts a valid roster and normalizes its names', () => {
+    const result = teamCreateWithRosterSchema.parse({
+      name: 'Equipo',
+      roster: {
+        captain: '  Juan   Pérez  ',
+        players: [' Ana\tMaría   López ', '  Pedro  '],
+      },
+    })
+
+    expect(result.roster).toEqual({
+      captain: 'Juan Pérez',
+      players: ['Ana María López', 'Pedro'],
+    })
+  })
+
+  it('rejects unknown keys at the root', () => {
+    for (const [key, value] of Object.entries(RESERVED_KEYS)) {
+      expect(
+        teamCreateWithRosterSchema.safeParse({ name: 'Equipo', [key]: value })
+          .success,
+      ).toBe(false)
+    }
+
+    expect(
+      teamCreateWithRosterSchema.safeParse({ name: 'Equipo', extra: true })
+        .success,
+    ).toBe(false)
+  })
+
+  it('rejects unknown keys inside the roster', () => {
+    const result = teamCreateWithRosterSchema.safeParse({
+      name: 'Equipo',
+      roster: { captain: null, players: [], extra: true },
+    })
+
+    expect(result.success).toBe(false)
+
+    if (result.success) {
+      throw new Error('Expected validation to fail')
+    }
+
+    expect(toApiIssues(result.error)).toEqual([
+      expect.objectContaining({
+        path: 'roster.extra',
+        code: 'unrecognized_keys',
+      }),
+    ])
+  })
+
+  it('rejects 13 players including the captain', () => {
+    const players = Array.from(
+      { length: 12 },
+      (_, index) => `Jugador ${index + 1}`,
+    )
+
+    expect(
+      teamCreateWithRosterSchema.safeParse({
+        name: 'Equipo',
+        roster: { captain: 'Capitán', players },
+      }).success,
+    ).toBe(false)
+  })
+
+  it('rejects a null roster', () => {
+    const result = teamCreateWithRosterSchema.safeParse({
+      name: 'Equipo',
+      roster: null,
+    })
+
+    expect(result.success).toBe(false)
+
+    if (result.success) {
+      throw new Error('Expected validation to fail')
+    }
+
+    expect(toApiIssues(result.error)).toEqual([
+      expect.objectContaining({
+        path: 'roster',
+        code: 'invalid_type',
+      }),
+    ])
   })
 })
