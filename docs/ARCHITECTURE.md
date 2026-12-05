@@ -27,8 +27,8 @@ app/
 server/
   api/            # rutas públicas y admin/
   database/       # schema.ts, conexión y migrations/
-  services/       # standings, fixtures, grupos, torneos y equipos (lógica de negocio)
-  utils/          # auth, validación HTTP, subida de archivos, sorteo puro
+  services/       # standings, fixtures, grupos, calendario, torneos y equipos (lógica de negocio)
+  utils/          # auth, validación HTTP, subida de archivos, sorteo y calendario puros
   validation/     # esquemas Zod de las entradas de la API
 shared/           # tipos compartidos entre cliente y servidor
 tests/            # unitarios e integración
@@ -141,6 +141,21 @@ Se añaden `server/validation/group.ts`, `server/services/groups.ts` y el algori
 - Ningún endpoint de grupos modifica `tournaments.revision` ni aplica bloqueo optimista entre la vista previa y la aplicación.
 - Sin cambios de esquema: todas las columnas y restricciones necesarias ya existen.
 
+### Calendario de fase de grupos
+
+Se añaden `server/utils/round-robin.ts` y `server/utils/schedule-times.ts` como utilidades puras, y `server/services/calendar.ts` para el acceso a datos. Esta fase no añade endpoints: solo las funciones de servicio que usarán las rutas de administración.
+
+- `generateRoundRobinRounds(teamIds)` usa el método de rotación (círculo) y conserva el orden de los equipos recibido. Con un número impar de equipos añade un descanso por jornada. Lanza un error claro con menos de dos equipos o con ids repetidos.
+- El local/visitante se decide de forma determinista orientando las aristas del grafo completo con un circuito euleriano de Hierholzer (empezando por el índice 0 y tomando siempre el vecino menor sin usar). Con un número impar de equipos todos acaban con el mismo número de partidos como local y como visitante; con un número par la diferencia es como máximo uno.
+- `interleaveGroupRounds` entrelaza las jornadas de los grupos ya ordenados: para cada jornada y cada "slot" de partido recorre los grupos en orden. Así todos los grupos avanzan a la vez (`A1, B1, C1, D1, A2, B2, C2, D2…`). `generateGroupStageSchedule` es el envoltorio que calcula las rondas de cada grupo y las entrelaza.
+- `generateGroupCalendar(db, tournamentId)` comprueba las precondiciones en este orden: `tournament_not_found`, `no_groups`, `unassigned_teams` (algún equipo del torneo sin grupo), `group_too_small` (algún grupo, incluido uno vacío, con menos de dos equipos), `matches_started` (algún partido de grupo no está `scheduled`) y `knockout_matches_exist` (existe cualquier partido que no sea de grupo). Los equipos de cada grupo se ordenan por `id` ascendente.
+- La regla `knockout_matches_exist` rechaza la generación si ya hay eliminatorias, en lugar de renumerar sus `match_order`. El calendario de grupo se calcula y se estiman las horas antes de borrar nada. Después se sustituyen todos los partidos de grupo del torneo en una única transacción, se insertan en bloques de 100 con `stage = 'group'`, `groupId`, `roundNumber`, `matchOrder` correlativo desde 1, equipos, etiquetas nulas, `scheduledAt` estimado y `status = 'scheduled'`, y se sube `tournaments.revision` una sola vez junto con `updated_at`. Regenerar es la misma operación.
+- `deleteGroupCalendar(db, tournamentId)` solo borra partidos de grupo y no toca las eliminatorias. Devuelve `tournament_not_found` o `matches_started` si algún partido de grupo no está `scheduled`, y `deleted` con el número de partidos. Solo sube la revisión si el número es mayor que cero.
+- `listMatches(db, tournamentId)` devuelve todos los partidos ordenados por `match_order` e `id`. Carga los equipos implicados en una sola consulta con solo `id`, `name`, `shirtColor` y `badgePath`. Un torneo inexistente devuelve `[]`.
+- `MatchDto` contiene `id`, `tournamentId`, `stage`, `groupId`, `roundNumber`, `matchOrder`, `homeTeam`, `awayTeam`, `homeLabel`, `awayLabel`, `scheduledAt`, `status`, `homeGoals`, `awayGoals`, `homeFouls` y `awayFouls`. `homeTeam` y `awayTeam` son `MatchTeamDto` (`id`, `name`, `shirtColor`, `badgePath`) o `null`. Todavía no incluye `startedAt` ni `finishedAt`.
+- Las horas estimadas son orientativas y editables. Se calculan desde `date`, `start_time`, `duration_group_min` y `break_between_min`, interpretando la fecha y la hora como hora local de pared en la zona `TOURNAMENT_TIMEZONE` (por defecto `Europe/Madrid`, leída en cada generación) y guardando `scheduled_at` como instante UTC. Un retraso real no recalcula automáticamente el resto.
+- Resultados de generación: `generated` con `matchCount`, `tournament_not_found`, `no_groups`, `unassigned_teams`, `group_too_small`, `matches_started` y `knockout_matches_exist`. Resultados de borrado: `deleted` con `count`, `tournament_not_found` y `matches_started`.
+
 ## 4. Autenticación (ver ADR-014)
 
 - Una contraseña única. Se guarda solo su **hash** (scrypt de `node:crypto`, sin dependencias) en la variable `ADMIN_PASSWORD_HASH`, con el formato `scrypt:N:r:p:<salHex>:<hashHex>` (sin el carácter `$`). Parámetros: N=32768, r=8, p=1, clave de 64 bytes y sal aleatoria de 16 bytes.
@@ -197,6 +212,7 @@ La lógica vive en `server/services` como **funciones puras** (entran datos, sal
 | `ADMIN_PASSWORD_HASH` | Hash scrypt de la contraseña de administración |
 | `SESSION_SECRET` | Secreto de la cookie de sesión (mínimo 32 caracteres) |
 | `TRUST_PROXY` | Confiar en las cabeceras del proxy inverso (`X-Forwarded-For`); `true` o `false` (por defecto) |
+| `TOURNAMENT_TIMEZONE` | Zona horaria IANA para interpretar `tournaments.date` y `start_time` al estimar el calendario; por defecto `Europe/Madrid` |
 
 Se documentan en `.env.example` (sin valores reales). `.env` nunca se sube a Git.
 
