@@ -27,8 +27,8 @@ app/
 server/
   api/            # rutas públicas y admin/
   database/       # schema.ts, conexión y migrations/
-  services/       # standings, fixtures, draw, torneos y equipos (lógica de negocio)
-  utils/          # auth, validación HTTP, subida de archivos
+  services/       # standings, fixtures, grupos, torneos y equipos (lógica de negocio)
+  utils/          # auth, validación HTTP, subida de archivos, sorteo puro
   validation/     # esquemas Zod de las entradas de la API
 shared/           # tipos compartidos entre cliente y servidor
 tests/            # unitarios e integración
@@ -109,6 +109,27 @@ Se añaden `server/validation/shirt-colors.ts`, `server/validation/team.ts` y `s
 - `PUT /api/admin/tournaments/:id/teams/:teamId/roster` sustituye la plantilla completa. El capitán se guarda primero (`sortOrder = 0`) y el resto desde `1`; el máximo es 12 jugadores contando al capitán. `{ "captain": null, "players": [] }` vacía la plantilla.
 - Errores: `not_found` → `404 not_found`; `duplicate_name` → `409 duplicate_name`; `has_matches` → `409 team_has_matches`; validación → `400 invalid_request`. El orden es ids, cuerpo y existencia del recurso: un id inválido responde `invalid_id` aunque el cuerpo también sea inválido, y un cuerpo inválido responde `invalid_request` aunque el equipo o el torneo no existan.
 - `DELETE /api/admin/tournaments/:id/teams/:teamId` responde `200 { ok: true }` y borra en cascada la plantilla; no permite borrar un equipo con partidos.
+
+### Límites de validación de grupos y sorteo
+
+Se añaden `server/validation/group.ts`, `server/services/groups.ts` y el algoritmo puro `server/utils/draw.ts`, que no accede a la base de datos. Los esquemas son estrictos y rechazan claves desconocidas:
+
+- `name`: obligatorio, recortado y con los espacios internos colapsados; 1–40 caracteres.
+- `groupId`: entero positivo seguro o `null` para desasignar un equipo.
+- `drawApplySchema`: lista `assignments` de `{ groupId, teamIds }`. Cada `groupId` aparece como máximo una vez y cada `teamId` como máximo una vez dentro de un grupo o entre grupos. `teamIds` puede estar vacío y `assignments: []` se acepta estructuralmente; `applyDraw` decide si es válido para el estado del torneo.
+- Los mensajes de validación no interpolan los valores recibidos.
+
+### Grupos y sorteo
+
+- DTOs: `GroupTeamDto` (`id`, `name`, `shirtColor`, `badgePath`), `GroupDto` (`id`, `tournamentId`, `name`, `sortOrder`, `teams`) y `GroupListDto` (`groups`, `unassignedTeams`).
+- `listGroups` ordena los grupos por `sortOrder` e `id`, los equipos por nombre e `id`, y devuelve aparte los equipos sin grupo.
+- El nombre de grupo es único por torneo sin distinguir mayúsculas ni espacios repetidos. La comprobación se hace en la aplicación; además se captura la `UNIQUE` de SQLite.
+- `createGroup` usa `max(sort_order) + 1`; los huecos que deja un borrado no se reutilizan. `renameGroup` solo cambia el nombre.
+- `deleteGroup` desasigna sus equipos y borra el grupo en una transacción; si hay partidos de ese grupo responde `has_matches` sin tocar nada.
+- `assignTeamToGroup` distingue `team_not_found` y `group_not_found`; si el equipo tiene partidos de fase de grupos, solo permite mantener el mismo grupo. Asignar el mismo grupo es idempotente.
+- `applyDraw` aplica un reparto completo en una transacción: valida que todos los grupos y equipos pertenecen al torneo, que cada equipo aparece exactamente una vez y que no hay partidos de fase de grupos (`matches_exist`). Los grupos omitidos quedan vacíos. Es todo o nada.
+- `drawGroups` reparte los equipos con tamaños que difieren como máximo en 1 (los grupos con un equipo más son los primeros de `groupIds`), con Fisher–Yates y `crypto.randomInt` por defecto. No muta las entradas. Sin equipos o sin grupos lanza un error claro. El sorteo no guarda nada: solo calcula la vista previa; guardar es `applyDraw` con lo que el cliente confirme.
+- Sin cambios de esquema: todas las columnas y restricciones necesarias ya existen.
 
 ## 4. Autenticación (ver ADR-014)
 
