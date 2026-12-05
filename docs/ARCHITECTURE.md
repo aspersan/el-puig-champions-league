@@ -27,8 +27,9 @@ app/
 server/
   api/            # rutas públicas y admin/
   database/       # schema.ts, conexión y migrations/
-  services/       # standings, fixtures, draw (lógica de negocio pura)
-  utils/          # auth, validación, subida de archivos
+  services/       # standings, fixtures, draw, torneos y equipos (lógica de negocio)
+  utils/          # auth, validación HTTP, subida de archivos
+  validation/     # esquemas Zod de las entradas de la API
 shared/           # tipos compartidos entre cliente y servidor
 tests/            # unitarios e integración
 docs/
@@ -79,6 +80,19 @@ Los campos de la API usan camelCase, igual que las propiedades de `server/databa
 - `tiebreakers`: lista no vacía, sin repetidos, con los criterios de `DATABASE.md` §5 (por defecto la lista completa en su orden).
 - `qualifiersPerGroup`: entero 1–16 (por defecto 1); `thirdPlaceMatch`: booleano (por defecto `false`); `knockoutStart`: `quarterfinal` o `semifinal` (por defecto `semifinal`).
 - Duraciones por fase: enteros 1–240 minutos o `NULL`; `breakBetweenMin`: entero 0–120 (por defecto 0).
+
+### Límites de validación de equipos y jugadores
+
+Se añaden `server/validation/shirt-colors.ts`, `server/validation/team.ts` y `server/services/teams.ts`. Los esquemas son estrictos y rechazan claves desconocidas:
+
+- `name`: obligatorio, recortado, 1–60 caracteres.
+- `shirtColor`: `NULL` o uno de los 14 hexadecimales `#RRGGBB` de la lista cerrada de `DATABASE.md` §9; se normaliza a mayúsculas y una cadena vacía se guarda como `NULL`.
+- `cycle`: hasta 80 caracteres; `captainEmail`: hasta 254 caracteres y email válido. Ambos son opcionales y anulables; una cadena vacía o solo espacios se guarda como `NULL`.
+- Plantilla: máximo 12 jugadores contando al capitán; nombres de 1–60 caracteres, sin duplicados ignorando mayúsculas y espacios repetidos. El capitán se guarda primero (`sort_order = 0`) y el resto desde `1`.
+- La actualización es parcial y exige al menos un campo.
+- `groupId`, `badgePath` y `tiebreakOverride` no se aceptan en esta fase.
+- `captainEmail` solo aparece en los DTOs de administración; los DTOs públicos lo omiten junto con `tiebreakOverride`.
+- `createTeam` con plantilla es atómico: si falla la inserción de los jugadores, no queda el equipo.
 
 ## 4. Autenticación (ver ADR-014)
 
