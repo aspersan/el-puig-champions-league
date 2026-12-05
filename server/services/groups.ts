@@ -228,6 +228,13 @@ function tournamentHasGroupMatches(
   return row !== undefined
 }
 
+export function hasGroupStageMatches(
+  db: Database,
+  tournamentId: number,
+): boolean {
+  return tournamentHasGroupMatches(db, tournamentId)
+}
+
 function teamHasGroupMatches(
   db: DatabaseExecutor,
   tournamentId: number,
