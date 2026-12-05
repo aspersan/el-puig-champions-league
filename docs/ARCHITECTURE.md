@@ -27,8 +27,9 @@ app/
 server/
   api/            # rutas públicas y admin/
   database/       # schema.ts, conexión y migrations/
-  services/       # standings, fixtures, draw (lógica de negocio pura)
-  utils/          # auth, validación, subida de archivos
+  services/       # standings, fixtures, draw, torneos y equipos (lógica de negocio)
+  utils/          # auth, validación HTTP, subida de archivos
+  validation/     # esquemas Zod de las entradas de la API
 shared/           # tipos compartidos entre cliente y servidor
 tests/            # unitarios e integración
 docs/
@@ -42,13 +43,14 @@ docs/
 |---|---|---|
 | `GET /api/tournaments` | `{ current, tournaments }`; solo torneos `in_progress` y `finished` | `200` |
 | `GET /api/tournaments/:id` | `PublicTournamentDto`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
-| `GET /api/tournaments/:id/teams` · `/teams/:teamId` | Equipos y detalle con jugadores (sin correo del capitán) | Pendiente |
+| `GET /api/tournaments/:id/teams` | `{ teams }` con `TeamSummaryDto`; un borrador o un torneo inexistente responde igual | `200`, `400 invalid_id`, `404 not_found` |
+| `GET /api/tournaments/:id/teams/:teamId` | `PublicTeamDto` con la plantilla; sin correo del capitán ni `tiebreakOverride` | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/groups` | Grupos con sus equipos | Pendiente |
 | `GET /api/tournaments/:id/matches` | Partidos por jornada y fase | Pendiente |
 | `GET /api/tournaments/:id/standings` | Clasificaciones por grupo, calculadas | Pendiente |
 | `GET /api/tournaments/:id/live` | Partido en directo, clasificación provisional y próximo partido, con `revision` | Pendiente |
 
-**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos implementados:
+**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos y equipos implementados:
 
 | Método y ruta | Comportamiento | Códigos |
 |---|---|---|
@@ -57,8 +59,14 @@ docs/
 | `GET /api/admin/tournaments/:id` | Detalle de administración | `200`, `400 invalid_id`, `404 not_found` |
 | `PATCH /api/admin/tournaments/:id` | Valida con `tournamentUpdateSchema`; permite editar torneos `finished` | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 | `DELETE /api/admin/tournaments/:id` | Cuerpo `{ confirmName }`; si el nombre no coincide no se borra nada | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 name_mismatch` |
+| `GET /api/admin/tournaments/:id/teams` | Lista de equipos (`TeamSummaryDto`, sin correo del capitán ni `tiebreakOverride`) | `200`, `400 invalid_id`, `404 not_found` |
+| `POST /api/admin/tournaments/:id/teams` | Valida con `teamCreateWithRosterSchema`; `roster` opcional y atómico | `201`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
+| `GET /api/admin/tournaments/:id/teams/:teamId` | Detalle (`TeamDto`, con `captainEmail` y `tiebreakOverride`) | `200`, `400 invalid_id`, `404 not_found` |
+| `PATCH /api/admin/tournaments/:id/teams/:teamId` | Valida con `teamUpdateSchema`; actualización parcial | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
+| `PUT /api/admin/tournaments/:id/teams/:teamId/roster` | Valida con `rosterSchema`; reemplazo completo de la plantilla | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
+| `DELETE /api/admin/tournaments/:id/teams/:teamId` | Borra el equipo y su plantilla; si tiene partidos no se borra | `200 { ok: true }`, `400 invalid_id`, `404 not_found`, `409 team_has_matches` |
 
-El resto de operaciones de administración (equipos, jugadores, grupos, partidos, sorteo, generación de calendario, definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
+Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. El resto de operaciones de administración (grupos, partidos, sorteo, generación de calendario, definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
 
 **Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
 
@@ -79,6 +87,28 @@ Los campos de la API usan camelCase, igual que las propiedades de `server/databa
 - `tiebreakers`: lista no vacía, sin repetidos, con los criterios de `DATABASE.md` §5 (por defecto la lista completa en su orden).
 - `qualifiersPerGroup`: entero 1–16 (por defecto 1); `thirdPlaceMatch`: booleano (por defecto `false`); `knockoutStart`: `quarterfinal` o `semifinal` (por defecto `semifinal`).
 - Duraciones por fase: enteros 1–240 minutos o `NULL`; `breakBetweenMin`: entero 0–120 (por defecto 0).
+
+### Límites de validación de equipos y jugadores
+
+Se añaden `server/validation/shirt-colors.ts`, `server/validation/team.ts` y `server/services/teams.ts`. Los esquemas son estrictos y rechazan claves desconocidas:
+
+- `name`: obligatorio, recortado, 1–60 caracteres.
+- `shirtColor`: `NULL` o uno de los 14 hexadecimales `#RRGGBB` de la lista cerrada de `DATABASE.md` §9; se normaliza a mayúsculas y una cadena vacía se guarda como `NULL`.
+- `cycle`: hasta 80 caracteres; `captainEmail`: hasta 254 caracteres y email válido. Ambos son opcionales y anulables; una cadena vacía o solo espacios se guarda como `NULL`.
+- Plantilla: máximo 12 jugadores contando al capitán; nombres de 1–60 caracteres, sin duplicados ignorando mayúsculas y espacios repetidos. El capitán se guarda primero (`sort_order = 0`) y el resto desde `1`.
+- La actualización es parcial y exige al menos un campo.
+- `groupId`, `badgePath` y `tiebreakOverride` no se aceptan en esta fase.
+- `captainEmail` solo aparece en los DTOs de administración; los DTOs públicos lo omiten junto con `tiebreakOverride`.
+- `createTeam` con plantilla es atómico: si falla la inserción de los jugadores, no queda el equipo.
+
+### Equipos y plantillas
+
+- DTOs: `TeamSummaryDto` para las listas (`id`, `tournamentId`, `name`, `shirtColor`, `cycle`, `badgePath`, `groupId` y `playerCount`), `TeamDto` para el detalle de administración (equipo completo con `captainEmail`, `tiebreakOverride` y `players`) y `PublicTeamDto`, que omite `captainEmail` y `tiebreakOverride`. `TeamPlayerDto` contiene `id`, `name`, `isCaptain` y `sortOrder`.
+- Privacidad: `captainEmail` y `tiebreakOverride` solo aparecen en las respuestas de administración. Las listas públicas y de administración devuelven `{ teams }`.
+- `POST /api/admin/tournaments/:id/teams` acepta un `roster` opcional (`{ captain, players }`); si se envía, el equipo y su plantilla se crean en la misma transacción. Omitir `roster` equivale a "sin plantilla"; `roster: null` es inválido.
+- `PUT /api/admin/tournaments/:id/teams/:teamId/roster` sustituye la plantilla completa. El capitán se guarda primero (`sortOrder = 0`) y el resto desde `1`; el máximo es 12 jugadores contando al capitán. `{ "captain": null, "players": [] }` vacía la plantilla.
+- Errores: `not_found` → `404 not_found`; `duplicate_name` → `409 duplicate_name`; `has_matches` → `409 team_has_matches`; validación → `400 invalid_request`. El orden es ids, cuerpo y existencia del recurso: un id inválido responde `invalid_id` aunque el cuerpo también sea inválido, y un cuerpo inválido responde `invalid_request` aunque el equipo o el torneo no existan.
+- `DELETE /api/admin/tournaments/:id/teams/:teamId` responde `200 { ok: true }` y borra en cascada la plantilla; no permite borrar un equipo con partidos.
 
 ## 4. Autenticación (ver ADR-014)
 

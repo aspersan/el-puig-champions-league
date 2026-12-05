@@ -75,14 +75,14 @@ Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)` (nec
 | `id` | INTEGER PK | |
 | `tournament_id` | INTEGER NOT NULL | FK → `tournaments.id` **ON DELETE CASCADE** |
 | `name` | TEXT NOT NULL | |
-| `shirt_color` | TEXT | hexadecimal `#RRGGBB` |
+| `shirt_color` | TEXT | hexadecimal `#RRGGBB` de la lista cerrada de 14 colores de §9, guardado en mayúsculas |
 | `cycle` | TEXT | ciclo formativo al que pertenece |
 | `badge_path` | TEXT | ruta relativa del escudo |
 | `captain_email` | TEXT | **nunca** se expone en la API pública |
 | `group_id` | INTEGER NULL | NULL = sin grupo asignado |
 | `tiebreak_override` | INTEGER NULL | posición manual; solo se usa como último criterio |
 
-Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)`, FK compuesta `(tournament_id, group_id) → groups (tournament_id, id)`, con `group_id` nulo permitido.
+Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)`, FK compuesta `(tournament_id, group_id) → groups (tournament_id, id)`, con `group_id` nulo permitido. La aplicación comprueba la unicidad del nombre sin distinguir mayúsculas, aunque la `UNIQUE` de SQLite sea case-sensitive.
 
 ### 3.4 `players`
 
@@ -92,9 +92,9 @@ Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)`, FK 
 | `team_id` | INTEGER NOT NULL | FK → `teams.id` **ON DELETE CASCADE** |
 | `name` | TEXT NOT NULL | solo nombre de pila o pseudónimo |
 | `is_captain` | INTEGER NOT NULL | CHECK 0/1 |
-| `sort_order` | INTEGER NOT NULL | el capitán se muestra primero |
+| `sort_order` | INTEGER NOT NULL | el capitán se guarda con `0` y el resto desde `1` |
 
-Restricciones: índice único parcial `UNIQUE (team_id) WHERE is_captain = 1` (un solo capitán por equipo). El máximo de 12 jugadores por equipo (incluido el capitán) se valida en la aplicación.
+Restricciones: índice único parcial `UNIQUE (team_id) WHERE is_captain = 1` (un solo capitán por equipo). El máximo de 12 jugadores por equipo (incluido el capitán) y los nombres duplicados se validan en la aplicación.
 
 ### 3.5 `matches`
 
