@@ -27,8 +27,8 @@ app/
 server/
   api/            # rutas públicas y admin/
   database/       # schema.ts, conexión y migrations/
-  services/       # standings, fixtures, draw, torneos y equipos (lógica de negocio)
-  utils/          # auth, validación HTTP, subida de archivos
+  services/       # standings, fixtures, grupos, torneos y equipos (lógica de negocio)
+  utils/          # auth, validación HTTP, subida de archivos, sorteo puro
   validation/     # esquemas Zod de las entradas de la API
 shared/           # tipos compartidos entre cliente y servidor
 tests/            # unitarios e integración
@@ -45,12 +45,12 @@ docs/
 | `GET /api/tournaments/:id` | `PublicTournamentDto`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/teams` | `{ teams }` con `TeamSummaryDto`; un borrador o un torneo inexistente responde igual | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/teams/:teamId` | `PublicTeamDto` con la plantilla; sin correo del capitán ni `tiebreakOverride` | `200`, `400 invalid_id`, `404 not_found` |
-| `GET /api/tournaments/:id/groups` | Grupos con sus equipos | Pendiente |
+| `GET /api/tournaments/:id/groups` | `{ groups, unassignedTeams }` con `GroupDto` y `GroupTeamDto`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/matches` | Partidos por jornada y fase | Pendiente |
 | `GET /api/tournaments/:id/standings` | Clasificaciones por grupo, calculadas | Pendiente |
 | `GET /api/tournaments/:id/live` | Partido en directo, clasificación provisional y próximo partido, con `revision` | Pendiente |
 
-**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos y equipos implementados:
+**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos, equipos, grupos y sorteo implementados:
 
 | Método y ruta | Comportamiento | Códigos |
 |---|---|---|
@@ -65,8 +65,15 @@ docs/
 | `PATCH /api/admin/tournaments/:id/teams/:teamId` | Valida con `teamUpdateSchema`; actualización parcial | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
 | `PUT /api/admin/tournaments/:id/teams/:teamId/roster` | Valida con `rosterSchema`; reemplazo completo de la plantilla | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 | `DELETE /api/admin/tournaments/:id/teams/:teamId` | Borra el equipo y su plantilla; si tiene partidos no se borra | `200 { ok: true }`, `400 invalid_id`, `404 not_found`, `409 team_has_matches` |
+| `GET /api/admin/tournaments/:id/groups` | Lista de grupos y equipos sin grupo (`GroupListDto`), incluidos los borradores | `200`, `400 invalid_id`, `404 not_found` |
+| `POST /api/admin/tournaments/:id/groups` | Valida con `groupCreateSchema`; nombre único sin distinguir mayúsculas ni espacios | `201`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
+| `PATCH /api/admin/tournaments/:id/groups/:groupId` | Valida con `groupUpdateSchema`; solo cambia el nombre | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
+| `DELETE /api/admin/tournaments/:id/groups/:groupId` | Desasigna sus equipos y borra el grupo; si tiene partidos no se borra | `200 { ok: true }`, `400 invalid_id`, `404 not_found`, `409 group_has_matches` |
+| `PUT /api/admin/tournaments/:id/teams/:teamId/group` | Valida con `teamGroupAssignmentSchema`; `groupId` nulo desasigna | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `404 team_not_found`, `404 group_not_found`, `409 team_has_group_matches` |
+| `POST /api/admin/tournaments/:id/groups/draw/preview` | Vista previa del sorteo sobre todos los equipos y grupos; no persiste nada | `200`, `400 invalid_id`, `404 not_found`, `409 no_groups`, `409 no_teams`, `409 matches_exist` |
+| `POST /api/admin/tournaments/:id/groups/draw` | Valida con `drawApplySchema` y aplica el reparto completo de forma atómica | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `400 group_not_found`, `400 team_not_found`, `400 group_repeated`, `400 team_repeated`, `404 not_found`, `409 teams_missing`, `409 matches_exist` |
 
-Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. El resto de operaciones de administración (grupos, partidos, sorteo, generación de calendario, definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
+Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. Los grupos y el sorteo también están implementados. El resto de operaciones de administración (partidos, generación de calendario, definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
 
 **Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
 
@@ -109,6 +116,30 @@ Se añaden `server/validation/shirt-colors.ts`, `server/validation/team.ts` y `s
 - `PUT /api/admin/tournaments/:id/teams/:teamId/roster` sustituye la plantilla completa. El capitán se guarda primero (`sortOrder = 0`) y el resto desde `1`; el máximo es 12 jugadores contando al capitán. `{ "captain": null, "players": [] }` vacía la plantilla.
 - Errores: `not_found` → `404 not_found`; `duplicate_name` → `409 duplicate_name`; `has_matches` → `409 team_has_matches`; validación → `400 invalid_request`. El orden es ids, cuerpo y existencia del recurso: un id inválido responde `invalid_id` aunque el cuerpo también sea inválido, y un cuerpo inválido responde `invalid_request` aunque el equipo o el torneo no existan.
 - `DELETE /api/admin/tournaments/:id/teams/:teamId` responde `200 { ok: true }` y borra en cascada la plantilla; no permite borrar un equipo con partidos.
+
+### Límites de validación de grupos y sorteo
+
+Se añaden `server/validation/group.ts`, `server/services/groups.ts` y el algoritmo puro `server/utils/draw.ts`, que no accede a la base de datos. Los esquemas son estrictos y rechazan claves desconocidas:
+
+- `name`: obligatorio, recortado y con los espacios internos colapsados; 1–40 caracteres.
+- `groupId`: entero positivo seguro o `null` para desasignar un equipo.
+- `drawApplySchema`: lista `assignments` de `{ groupId, teamIds }`. Cada `groupId` aparece como máximo una vez y cada `teamId` como máximo una vez dentro de un grupo o entre grupos. `teamIds` puede estar vacío y `assignments: []` se acepta estructuralmente; `applyDraw` decide si es válido para el estado del torneo.
+- Los mensajes de validación no interpolan los valores recibidos.
+
+### Grupos y sorteo
+
+- DTOs: `GroupTeamDto` (`id`, `name`, `shirtColor`, `badgePath`), `GroupDto` (`id`, `tournamentId`, `name`, `sortOrder`, `teams`) y `GroupListDto` (`groups`, `unassignedTeams`).
+- `listGroups` ordena los grupos por `sortOrder` e `id`, los equipos por nombre e `id`, y devuelve aparte los equipos sin grupo.
+- El nombre de grupo es único por torneo sin distinguir mayúsculas ni espacios repetidos. La comprobación se hace en la aplicación; además se captura la `UNIQUE` de SQLite.
+- `createGroup` usa `max(sort_order) + 1`; los huecos que deja un borrado no se reutilizan. `renameGroup` solo cambia el nombre.
+- `deleteGroup` desasigna sus equipos y borra el grupo en una transacción; si hay partidos de ese grupo responde `has_matches` sin tocar nada.
+- `assignTeamToGroup` distingue `team_not_found` y `group_not_found`; si el equipo tiene partidos de fase de grupos, solo permite mantener el mismo grupo. Asignar el mismo grupo es idempotente.
+- `applyDraw` aplica un reparto completo en una transacción: valida que todos los grupos y equipos pertenecen al torneo, que cada equipo aparece exactamente una vez y que no hay partidos de fase de grupos (`matches_exist`). Los grupos omitidos quedan vacíos. Es todo o nada.
+- `drawGroups` reparte los equipos con tamaños que difieren como máximo en 1 (los grupos con un equipo más son los primeros de `groupIds`), con Fisher–Yates y `crypto.randomInt` por defecto. No muta las entradas. Sin equipos o sin grupos lanza un error claro. El sorteo no guarda nada: solo calcula la vista previa; guardar es `applyDraw` con lo que el cliente confirme.
+- Endpoints: `GET /api/tournaments/:id/groups` es público y devuelve `GroupListDto`; los borradores se ocultan con el mismo `404 not_found` que un torneo inexistente. En administración, `GET`/`POST /api/admin/tournaments/:id/groups`, `PATCH`/`DELETE .../groups/:groupId` y `PUT .../teams/:teamId/group` gestionan grupos y asignaciones sin restricciones por estado del torneo. El orden de comprobación es ids, cuerpo y existencia del recurso: un id inválido responde `invalid_id` aunque el cuerpo también sea inválido, y un cuerpo inválido responde `invalid_request` aunque el torneo, el grupo o el equipo no existan. La asignación comprueba el torneo después de validar el cuerpo y distingue `team_not_found` y `group_not_found` (ambos `404`).
+- Sorteo: `POST .../groups/draw/preview` no lee el cuerpo, comprueba los ids, el torneo (`404 not_found`), los grupos (`409 no_groups`), los equipos (`409 no_teams`) y los partidos de fase de grupos (`409 matches_exist`), y reparte todos los equipos del torneo (en el orden de `listTeams`) entre todos los grupos (en el orden de `listGroups`) sin persistir nada. `POST .../groups/draw` valida `drawApplySchema` y aplica el reparto completo en una transacción: todos los equipos del torneo deben aparecer exactamente una vez (si falta alguno, `409 teams_missing`), los grupos omitidos quedan vacíos y no se permite si hay partidos de fase de grupos (`409 matches_exist`). Un grupo o equipo ajeno o inexistente responde `400 group_not_found` o `400 team_not_found`; los repetidos, `400 group_repeated` o `400 team_repeated`.
+- Ningún endpoint de grupos modifica `tournaments.revision` ni aplica bloqueo optimista entre la vista previa y la aplicación.
+- Sin cambios de esquema: todas las columnas y restricciones necesarias ya existen.
 
 ## 4. Autenticación (ver ADR-014)
 

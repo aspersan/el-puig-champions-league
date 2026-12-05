@@ -66,7 +66,7 @@ Fechas y horas: texto ISO 8601 (`YYYY-MM-DD`, `HH:MM`, o instante UTC completo p
 | `name` | TEXT NOT NULL | |
 | `sort_order` | INTEGER NOT NULL | |
 
-Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)` (necesaria para las claves foráneas compuestas).
+Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)` (necesaria para las claves foráneas compuestas). La aplicación comprueba la unicidad del nombre sin distinguir mayúsculas ni espacios repetidos, aunque la `UNIQUE` de SQLite sea case-sensitive.
 
 ### 3.3 `teams`
 
@@ -151,6 +151,7 @@ Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se us
 - Los goles y faltas cambian con sumas atómicas (`UPDATE ... SET home_goals = home_goals + 1`); el decremento no baja de 0. Cada cambio incrementa `tournaments.revision` en la misma transacción.
 - Un partido de eliminatoria **no puede finalizarse con empate**. Los penaltis se anotan como resultado normal.
 - Un partido de fase de grupos debe tener `group_id` y ambos equipos pertenecer a ese grupo.
+- Un equipo con partidos de fase de grupos no puede cambiar de grupo ni quedar sin grupo; solo se permite mantener el mismo grupo. Un sorteo completo solo se aplica si no hay partidos de fase de grupos en el torneo y debe incluir exactamente una vez a todos los equipos del torneo. Los grupos omitidos en el sorteo quedan vacíos.
 - El calendario se genera por el método de rotación (round-robin), entrelazando grupos para que avancen a la vez; las horas salen de la hora de inicio, la duración por fase y la pausa. Es editable después.
 - Si ningún partido está `live`, la pantalla de TV muestra el próximo partido programado. Cuando hay un partido siguiente, un botón o imagen revela un overlay con ese partido al pasar el ratón por encima, y se oculta al retirarlo (en pantallas táctiles, al tocar). Se detallará en `UI_DESIGN.md`.
 
