@@ -51,6 +51,15 @@ export interface StandingRow {
   unresolvedTie: boolean
 }
 
+export interface UnresolvedTie {
+  teamIds: number[]
+}
+
+export interface StandingsComputation {
+  rows: StandingRow[]
+  unresolvedTies: UnresolvedTie[]
+}
+
 interface CountedMatch {
   homeTeamId: number
   awayTeamId: number
@@ -373,9 +382,9 @@ function resolveGroups(
   return resolvedGroups
 }
 
-export function computeStandings(
+export function computeStandingsWithTies(
   input: ComputeStandingsInput,
-): StandingRow[] {
+): StandingsComputation {
   const tiebreakers = input.config.tiebreakers
   assertKnownTiebreakers(tiebreakers)
 
@@ -403,6 +412,7 @@ export function computeStandings(
   )
 
   const rows: StandingRow[] = []
+  const unresolvedTies: UnresolvedTie[] = []
   let position = 1
 
   for (const group of groups) {
@@ -413,6 +423,10 @@ export function computeStandings(
     const hasPlayed = orderedTeamIds.some(
       (teamId) => getStats(stats, teamId).played > 0,
     )
+
+    if (isUnresolved && hasPlayed) {
+      unresolvedTies.push({ teamIds: [...orderedTeamIds] })
+    }
 
     for (const teamId of orderedTeamIds) {
       const teamStats = getStats(stats, teamId)
@@ -436,5 +450,11 @@ export function computeStandings(
     }
   }
 
-  return rows
+  return { rows, unresolvedTies }
+}
+
+export function computeStandings(
+  input: ComputeStandingsInput,
+): StandingRow[] {
+  return computeStandingsWithTies(input).rows
 }
