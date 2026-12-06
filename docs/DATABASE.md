@@ -156,6 +156,10 @@ Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se us
 - Generar el calendario exige que existan grupos, que todos los equipos del torneo tengan grupo y que cada grupo tenga al menos dos equipos. Se rechaza si algún partido de grupo no está `scheduled` o si existe cualquier partido de eliminatoria (`knockout_matches_exist`); en ese caso no se renumeran los partidos existentes.
 - Generar o regenerar sustituye todos los partidos de grupo en una transacción y sube `tournaments.revision` una vez. Borrar el calendario de grupo solo elimina partidos de grupo, no toca las eliminatorias y no sube la revisión si no había ninguno.
 - Las horas estimadas se calculan desde `date`, `start_time`, `duration_group_min` y `break_between_min`; la fecha y la hora se interpretan en `TOURNAMENT_TIMEZONE` y `scheduled_at` se guarda en UTC. Son orientativas y editables: un retraso real no recalcula el resto.
+- La edición manual solo modifica partidos `scheduled`; un partido `live` o `finished` se corrige con las herramientas de partido en directo de la fase 9.
+- En un partido de grupo ambos equipos deben existir y pertenecer al grupo del partido; en eliminatorias los equipos pueden ser nulos y local y visitante nunca pueden coincidir.
+- Reordenar exige el conjunto completo de ids de los partidos del torneo y mantiene en su `match_order` los partidos no `scheduled`; los `scheduled` se renumeran 1..N de forma atómica.
+- Desplazar horas suma un delta entero de minutos a los partidos `scheduled` con hora no nula desde un partido pivote (incluido), omitiendo los partidos ya iniciados y los que no tienen hora.
 - Si ningún partido está `live`, la pantalla de TV muestra el próximo partido programado. Cuando hay un partido siguiente, un botón o imagen revela un overlay con ese partido al pasar el ratón por encima, y se oculta al retirarlo (en pantallas táctiles, al tocar). Se detallará en `UI_DESIGN.md`.
 
 ## 7. Índices

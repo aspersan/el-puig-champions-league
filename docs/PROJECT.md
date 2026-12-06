@@ -48,7 +48,7 @@ Cada fase incluye sus tests y actualiza la documentación que toque. Las pantall
 | 5 | Torneos | CRUD y configuración (reglas, duraciones, pausa, eliminatorias); selector de edición (servidor completado; las pantallas de torneos y el selector de edición se construirán tras UI_DESIGN.md) | 2, 4 |
 | 6 | Equipos y jugadores | Servidor de equipos y plantillas completado (capitán primero, máximo 12 jugadores); escudos (bloque 3) y pantallas pendientes | 5 |
 | 7 | Grupos y sorteo | Servidor de grupos, asignación manual y sorteo con vista previa completado (endpoints públicos y de administración); pantallas pendientes | 6 |
-| 8 | Calendario | Generación round-robin entrelazada con horas estimadas y endpoints de generación y listado completados; edición manual de partidos (horas, orden, equipos) pendiente | 7 |
+| 8 | Calendario | Servidor completo (generación round-robin entrelazada con horas estimadas, listado, generación y borrado del calendario y edición manual de partidos); pantallas pendientes | 7 |
 | 9 | Directo | Control de goles/faltas, iniciar/finalizar, endpoint con revisión, pantalla de TV con polling y clasificación provisional; pantalla de administración para resolver manualmente empates sin resolver (elegir un equipo le asigna la posición 1 entre los empatados; en empates a tres se repite la elección; botón para borrar la decisión), usando teams.tiebreak_override | 3, 8 |
 | 10 | Eliminatorias | Cruces manuales, por sorteo aleatorio o desde la clasificación; tercer puesto y cuartos opcionales; sin empates al finalizar | 9 |
 | 11 | Pulido de interfaz | Responsive (TV, escritorio, móvil), estados vacíos, overlay del próximo partido | 6–10 |

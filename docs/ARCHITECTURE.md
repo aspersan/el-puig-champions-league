@@ -50,7 +50,7 @@ docs/
 | `GET /api/tournaments/:id/standings` | Clasificaciones por grupo, calculadas | Pendiente |
 | `GET /api/tournaments/:id/live` | Partido en directo, clasificación provisional y próximo partido, con `revision` | Pendiente |
 
-**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos, equipos, grupos y sorteo implementados:
+**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos, equipos, grupos, sorteo, calendario y edición manual de partidos implementados:
 
 | Método y ruta | Comportamiento | Códigos |
 |---|---|---|
@@ -73,10 +73,13 @@ docs/
 | `POST /api/admin/tournaments/:id/groups/draw/preview` | Vista previa del sorteo sobre todos los equipos y grupos; no persiste nada | `200`, `400 invalid_id`, `404 not_found`, `409 no_groups`, `409 no_teams`, `409 matches_exist` |
 | `POST /api/admin/tournaments/:id/groups/draw` | Valida con `drawApplySchema` y aplica el reparto completo de forma atómica | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `400 group_not_found`, `400 team_not_found`, `400 group_repeated`, `400 team_repeated`, `404 not_found`, `409 teams_missing`, `409 matches_exist` |
 | `GET /api/admin/tournaments/:id/matches` | Lista todos los partidos, incluidos los de torneos en borrador | `200`, `400 invalid_id`, `404 not_found` |
+| `PATCH /api/admin/tournaments/:id/matches/:matchId` | Edición manual de un partido `scheduled`: hora, equipos y etiquetas | `200` (`MatchDto`), `400 invalid_id`, `400 invalid_request`, `400 team_not_found`, `400 team_not_in_group`, `400 same_team`, `400 teams_required`, `404 not_found`, `409 match_not_editable` |
+| `PUT /api/admin/tournaments/:id/matches/order` | Reordena todos los partidos con la lista completa de ids; los partidos no `scheduled` conservan su posición | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `400 ids_mismatch`, `404 not_found`, `409 started_match_moved` |
+| `POST /api/admin/tournaments/:id/matches/shift` | Desplaza un número entero de minutos los partidos `scheduled` desde un partido de referencia | `200 { ok: true, shiftedCount }`, `400 invalid_id`, `400 invalid_request`, `400 match_not_found`, `404 not_found` |
 | `POST /api/admin/tournaments/:id/calendar/generate` | No lee el cuerpo; genera o sustituye el calendario de la fase de grupos | `200 { ok: true, matchCount }`, `400 invalid_id`, `404 not_found`, `409 no_groups`, `409 unassigned_teams`, `409 group_too_small`, `409 matches_started`, `409 knockout_matches_exist` |
 | `DELETE /api/admin/tournaments/:id/calendar` | Borra los partidos de la fase de grupos; las eliminatorias no se tocan | `200 { ok: true, count }`, `400 invalid_id`, `404 not_found`, `409 matches_started` |
 
-Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. Los grupos, el sorteo, el listado de partidos y la generación y borrado del calendario también están implementados. El resto de operaciones de administración (edición manual de partidos, definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
+Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. Los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario y la edición manual de partidos también están implementados. El resto de operaciones de administración (definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
 
 **Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
 
@@ -163,6 +166,39 @@ Se añaden `server/utils/round-robin.ts` y `server/utils/schedule-times.ts` como
 - `DELETE /api/admin/tournaments/:id/calendar` borra solo los partidos de grupo. Comprueba el id (`400 invalid_id`), la existencia del torneo (`404 not_found`) y responde `409 matches_started` si algún partido de grupo no está `scheduled`; si no, `200 { ok: true, count }` (también con `count: 0`). Ninguno de los dos endpoints de calendario restringe el estado del torneo.
 - El orden de comprobación general es ids, cuerpo y existencia del recurso. Estos endpoints no leen cuerpo, así que un id inválido responde `invalid_id` antes de comprobar si el torneo existe.
 - `scheduledAt` es un instante ISO en UTC (`YYYY-MM-DDTHH:mm:ss.sssZ`). La interfaz debe mostrarlo en la zona horaria del torneo (`TOURNAMENT_TIMEZONE`, por defecto `Europe/Madrid`), no en la del navegador. Las horas son estimadas y editables: un retraso real no recalcula automáticamente el resto del calendario.
+
+### Límites de validación de la edición manual
+
+Se añade `server/validation/match.ts` con esquemas estrictos que rechazan claves desconocidas. Los mensajes de validación no interpolan los valores recibidos.
+
+- `scheduledAt`: instante ISO en UTC canónico con milisegundos (`YYYY-MM-DDTHH:mm:ss.sssZ`) o `null` para dejarlo sin hora.
+- `homeTeamId` y `awayTeamId`: enteros positivos o `null`; el cuerpo debe incluir al menos un campo.
+- `homeLabel` y `awayLabel`: 1–40 caracteres tras recortar y colapsar los espacios internos; una cadena vacía o solo espacios se guarda como `null`.
+- `matchIds`: lista no vacía, sin ids repetidos y con enteros positivos.
+- `deltaMinutes`: entero distinto de cero entre −720 y 720.
+
+### Edición manual de partidos
+
+Se añade `server/services/match-editing.ts` para editar partidos ya generados. Solo se pueden editar partidos `scheduled`; un partido `live` o `finished` responde `match_not_editable` y se corrige con las herramientas de directo de la fase 9.
+
+- `updateMatch(db, tournamentId, matchId, input)` actualiza de forma parcial `scheduledAt`, `homeTeamId`, `awayTeamId`, `homeLabel` y `awayLabel`. Devuelve `updated` con el `MatchDto` resultante, `tournament_not_found`, `match_not_found`, `match_not_editable`, `team_not_found`, `team_not_in_group`, `same_team` o `teams_required`.
+- En partidos de grupo ambos equipos deben existir, ser distintos y pertenecer al grupo del partido; no se puede dejar un partido de grupo sin alguno de sus equipos (`teams_required`). En eliminatorias los equipos pueden ser `null` y no se exige que pertenezcan a un grupo; local y visitante nunca pueden coincidir (`same_team`). Un equipo de otro torneo responde `team_not_found`.
+- `reorderMatches(db, tournamentId, input)` recibe la lista completa de `matchIds` del torneo en el orden deseado. Si falta, sobra o no pertenece al torneo algún id, responde `ids_mismatch`; si un partido `live` o `finished` cambia de posición, responde `started_match_moved`. Los partidos no `scheduled` conservan su `match_order` y los `scheduled` se renumeran 1..N. La actualización es atómica en dos fases (desplaza todos los órdenes y luego asigna 1..N) para no violar `UNIQUE (tournament_id, match_order)`. Devuelve `reordered`, `tournament_not_found`, `ids_mismatch` o `started_match_moved`.
+- `shiftScheduledTimes(db, tournamentId, input)` toma `fromMatchId` como pivote y suma `deltaMinutes` a `scheduled_at` de los partidos `scheduled` con hora no nula cuyo `match_order` es mayor o igual que el del pivote. Los partidos `live`/`finished` y los que tienen `scheduled_at = NULL` se omiten y no cuentan en `shiftedCount`; el pivote puede ser un partido sin hora. Devuelve `shifted` con `shiftedCount`, `tournament_not_found` o `match_not_found`.
+- Cada operación correcta sube `tournaments.revision` exactamente una vez y actualiza `updated_at`, también cuando el resultado no cambia nada (mismo orden, cero partidos desplazados o un `PATCH` con los mismos valores). Los errores no modifican nada.
+
+| Resultado del servicio | HTTP |
+|---|---|
+| `updated` | `200` con `MatchDto` |
+| `reordered` / `shifted` | `200 { ok: true }` / `200 { ok: true, shiftedCount }` |
+| `tournament_not_found` / `match_not_found` en `updateMatch` | `404 not_found` |
+| `match_not_found` en `shiftScheduledTimes` (pivote del cuerpo) | `400 match_not_found` |
+| `match_not_editable` | `409 match_not_editable` |
+| `team_not_found` / `team_not_in_group` / `same_team` / `teams_required` | `400` con el mismo nombre |
+| `ids_mismatch` | `400 ids_mismatch` |
+| `started_match_moved` | `409 started_match_moved` |
+
+El orden de comprobación es ids de ruta, cuerpo y existencia del recurso. `PATCH` valida primero `:id` y `:matchId`, después el cuerpo con `matchUpdateSchema` y solo entonces llama al servicio. `PUT .../order` y `POST .../shift` validan `:id` y el cuerpo antes de comprobar el torneo o el pivote, de modo que un cuerpo inválido responde `invalid_request` aunque el torneo no exista. Las rutas estáticas `order` y `shift` tienen prioridad sobre `:matchId`; por eso `PATCH /matches/order` y `PATCH /matches/shift` responden `invalid_id` (los atiende el handler de `:matchId`), mientras que `PUT /matches/order` y `POST /matches/shift` llegan a sus handlers.
 
 ## 4. Autenticación (ver ADR-014)
 

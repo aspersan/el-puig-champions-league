@@ -59,7 +59,7 @@ Precisiones de implementación:
 - Para cada grupo, método de rotación (round-robin): con n equipos, n−1 jornadas (n par). Con n impar, un equipo descansa cada jornada.
 - **Orden global:** dentro de cada jornada se entrelazan los grupos (A1, B1, C1, D1, A2, B2, C2, D2…), de modo que todos los grupos avancen a la vez.
 - **Horas estimadas:** a partir de `start_time`, sumando la duración de cada partido (`duration_group_min`) más `break_between_min`. El resultado es una estimación editable; los retrasos reales no recalculan el resto automáticamente.
-- El administrador puede editar a mano horas, orden y equipos de cualquier partido.
+- El administrador puede editar a mano horas, orden y equipos mientras el partido esté `scheduled` (la corrección de un retraso del día se hace con la operación de desplazamiento), y la corrección de un partido `live` o `finished` se hace con las herramientas de partido en directo de la fase 9.
 
 ## 8. Pendiente de confirmar
 
