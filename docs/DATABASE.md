@@ -24,7 +24,7 @@ Se aplica en cada conexión:
 
 La ruta del archivo viene de la variable de entorno `DATABASE_PATH`, fuera del directorio de despliegue y fuera de Git.
 
-Fechas y horas: texto ISO 8601 (`YYYY-MM-DD`, `HH:MM`, o instante UTC completo para `scheduled_at`, `started_at`, `finished_at`, `created_at`, `updated_at`).
+Fechas y horas: texto ISO 8601. `tournaments.date` (`YYYY-MM-DD`) y `tournaments.start_time` (`HH:MM`) son hora local de pared y se interpretan en la zona `TOURNAMENT_TIMEZONE` (por defecto `Europe/Madrid`). `scheduled_at`, `started_at`, `finished_at`, `created_at` y `updated_at` son instantes UTC completos (`...Z`).
 
 `created_at` y `updated_at` los genera la aplicación al insertar; la migración no define `DEFAULT` SQL para esas columnas y `updated_at` no se actualiza automáticamente.
 
@@ -152,7 +152,14 @@ Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se us
 - Un partido de eliminatoria **no puede finalizarse con empate**. Los penaltis se anotan como resultado normal.
 - Un partido de fase de grupos debe tener `group_id` y ambos equipos pertenecer a ese grupo.
 - Un equipo con partidos de fase de grupos no puede cambiar de grupo ni quedar sin grupo; solo se permite mantener el mismo grupo. Un sorteo completo solo se aplica si no hay partidos de fase de grupos en el torneo y debe incluir exactamente una vez a todos los equipos del torneo. Los grupos omitidos en el sorteo quedan vacíos.
-- El calendario se genera por el método de rotación (round-robin), entrelazando grupos para que avancen a la vez; las horas salen de la hora de inicio, la duración por fase y la pausa. Es editable después.
+- El calendario de fase de grupos se genera por el método de rotación (round-robin) dentro de cada grupo y se entrelaza por jornada en el orden de `groups.sort_order` e `id`, con los equipos de cada grupo ordenados por `id`. Los partidos de grupo reciben `match_order` 1..N en ese orden global, sin huecos.
+- Generar el calendario exige que existan grupos, que todos los equipos del torneo tengan grupo y que cada grupo tenga al menos dos equipos. Se rechaza si algún partido de grupo no está `scheduled` o si existe cualquier partido de eliminatoria (`knockout_matches_exist`); en ese caso no se renumeran los partidos existentes.
+- Generar o regenerar sustituye todos los partidos de grupo en una transacción y sube `tournaments.revision` una vez. Borrar el calendario de grupo solo elimina partidos de grupo, no toca las eliminatorias y no sube la revisión si no había ninguno.
+- Las horas estimadas se calculan desde `date`, `start_time`, `duration_group_min` y `break_between_min`; la fecha y la hora se interpretan en `TOURNAMENT_TIMEZONE` y `scheduled_at` se guarda en UTC. Son orientativas y editables: un retraso real no recalcula el resto.
+- La edición manual solo modifica partidos `scheduled`; un partido `live` o `finished` se corrige con las herramientas de partido en directo de la fase 9.
+- En un partido de grupo ambos equipos deben existir y pertenecer al grupo del partido; en eliminatorias los equipos pueden ser nulos y local y visitante nunca pueden coincidir.
+- Reordenar exige el conjunto completo de ids de los partidos del torneo y mantiene en su `match_order` los partidos no `scheduled`; los `scheduled` se renumeran 1..N de forma atómica.
+- Desplazar horas suma un delta entero de minutos a los partidos `scheduled` con hora no nula desde un partido pivote (incluido), omitiendo los partidos ya iniciados y los que no tienen hora.
 - Si ningún partido está `live`, la pantalla de TV muestra el próximo partido programado. Cuando hay un partido siguiente, un botón o imagen revela un overlay con ese partido al pasar el ratón por encima, y se oculta al retirarlo (en pantallas táctiles, al tocar). Se detallará en `UI_DESIGN.md`.
 
 ## 7. Índices

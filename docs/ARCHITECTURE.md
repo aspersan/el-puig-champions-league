@@ -27,8 +27,8 @@ app/
 server/
   api/            # rutas públicas y admin/
   database/       # schema.ts, conexión y migrations/
-  services/       # standings, fixtures, grupos, torneos y equipos (lógica de negocio)
-  utils/          # auth, validación HTTP, subida de archivos, sorteo puro
+  services/       # standings, fixtures, grupos, calendario, torneos y equipos (lógica de negocio)
+  utils/          # auth, validación HTTP, subida de archivos, sorteo y calendario puros
   validation/     # esquemas Zod de las entradas de la API
 shared/           # tipos compartidos entre cliente y servidor
 tests/            # unitarios e integración
@@ -46,11 +46,11 @@ docs/
 | `GET /api/tournaments/:id/teams` | `{ teams }` con `TeamSummaryDto`; un borrador o un torneo inexistente responde igual | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/teams/:teamId` | `PublicTeamDto` con la plantilla; sin correo del capitán ni `tiebreakOverride` | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/groups` | `{ groups, unassignedTeams }` con `GroupDto` y `GroupTeamDto`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
-| `GET /api/tournaments/:id/matches` | Partidos por jornada y fase | Pendiente |
+| `GET /api/tournaments/:id/matches` | `{ matches }` con `MatchDto` ordenados por `matchOrder` e `id`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/standings` | Clasificaciones por grupo, calculadas | Pendiente |
 | `GET /api/tournaments/:id/live` | Partido en directo, clasificación provisional y próximo partido, con `revision` | Pendiente |
 
-**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos, equipos, grupos y sorteo implementados:
+**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos, equipos, grupos, sorteo, calendario y edición manual de partidos implementados:
 
 | Método y ruta | Comportamiento | Códigos |
 |---|---|---|
@@ -72,8 +72,14 @@ docs/
 | `PUT /api/admin/tournaments/:id/teams/:teamId/group` | Valida con `teamGroupAssignmentSchema`; `groupId` nulo desasigna | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `404 team_not_found`, `404 group_not_found`, `409 team_has_group_matches` |
 | `POST /api/admin/tournaments/:id/groups/draw/preview` | Vista previa del sorteo sobre todos los equipos y grupos; no persiste nada | `200`, `400 invalid_id`, `404 not_found`, `409 no_groups`, `409 no_teams`, `409 matches_exist` |
 | `POST /api/admin/tournaments/:id/groups/draw` | Valida con `drawApplySchema` y aplica el reparto completo de forma atómica | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `400 group_not_found`, `400 team_not_found`, `400 group_repeated`, `400 team_repeated`, `404 not_found`, `409 teams_missing`, `409 matches_exist` |
+| `GET /api/admin/tournaments/:id/matches` | Lista todos los partidos, incluidos los de torneos en borrador | `200`, `400 invalid_id`, `404 not_found` |
+| `PATCH /api/admin/tournaments/:id/matches/:matchId` | Edición manual de un partido `scheduled`: hora, equipos y etiquetas | `200` (`MatchDto`), `400 invalid_id`, `400 invalid_request`, `400 team_not_found`, `400 team_not_in_group`, `400 same_team`, `400 teams_required`, `404 not_found`, `409 match_not_editable` |
+| `PUT /api/admin/tournaments/:id/matches/order` | Reordena todos los partidos con la lista completa de ids; los partidos no `scheduled` conservan su posición | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `400 ids_mismatch`, `404 not_found`, `409 started_match_moved` |
+| `POST /api/admin/tournaments/:id/matches/shift` | Desplaza un número entero de minutos los partidos `scheduled` desde un partido de referencia | `200 { ok: true, shiftedCount }`, `400 invalid_id`, `400 invalid_request`, `400 match_not_found`, `404 not_found` |
+| `POST /api/admin/tournaments/:id/calendar/generate` | No lee el cuerpo; genera o sustituye el calendario de la fase de grupos | `200 { ok: true, matchCount }`, `400 invalid_id`, `404 not_found`, `409 no_groups`, `409 unassigned_teams`, `409 group_too_small`, `409 matches_started`, `409 knockout_matches_exist` |
+| `DELETE /api/admin/tournaments/:id/calendar` | Borra los partidos de la fase de grupos; las eliminatorias no se tocan | `200 { ok: true, count }`, `400 invalid_id`, `404 not_found`, `409 matches_started` |
 
-Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. Los grupos y el sorteo también están implementados. El resto de operaciones de administración (partidos, generación de calendario, definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
+Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. Los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario y la edición manual de partidos también están implementados. El resto de operaciones de administración (definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
 
 **Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
 
@@ -141,6 +147,59 @@ Se añaden `server/validation/group.ts`, `server/services/groups.ts` y el algori
 - Ningún endpoint de grupos modifica `tournaments.revision` ni aplica bloqueo optimista entre la vista previa y la aplicación.
 - Sin cambios de esquema: todas las columnas y restricciones necesarias ya existen.
 
+### Calendario de fase de grupos
+
+Se añaden `server/utils/round-robin.ts` y `server/utils/schedule-times.ts` como utilidades puras, y `server/services/calendar.ts` para el acceso a datos. Los endpoints públicos y de administración exponen el listado de partidos y la generación y borrado del calendario de grupo.
+
+- `generateRoundRobinRounds(teamIds)` usa el método de rotación (círculo) y conserva el orden de los equipos recibido. Con un número impar de equipos añade un descanso por jornada. Lanza un error claro con menos de dos equipos o con ids repetidos.
+- El local/visitante se decide de forma determinista orientando las aristas del grafo completo con un circuito euleriano de Hierholzer (empezando por el índice 0 y tomando siempre el vecino menor sin usar). Con un número impar de equipos todos acaban con el mismo número de partidos como local y como visitante; con un número par la diferencia es como máximo uno.
+- `interleaveGroupRounds` entrelaza las jornadas de los grupos ya ordenados: para cada jornada y cada "slot" de partido recorre los grupos en orden. Así todos los grupos avanzan a la vez (`A1, B1, C1, D1, A2, B2, C2, D2…`). `generateGroupStageSchedule` es el envoltorio que calcula las rondas de cada grupo y las entrelaza.
+- `generateGroupCalendar(db, tournamentId)` comprueba las precondiciones en este orden: `tournament_not_found`, `no_groups`, `unassigned_teams` (algún equipo del torneo sin grupo), `group_too_small` (algún grupo, incluido uno vacío, con menos de dos equipos), `matches_started` (algún partido de grupo no está `scheduled`) y `knockout_matches_exist` (existe cualquier partido que no sea de grupo). Los equipos de cada grupo se ordenan por `id` ascendente.
+- La regla `knockout_matches_exist` rechaza la generación si ya hay eliminatorias, en lugar de renumerar sus `match_order`. El calendario de grupo se calcula y se estiman las horas antes de borrar nada. Después se sustituyen todos los partidos de grupo del torneo en una única transacción, se insertan en bloques de 100 con `stage = 'group'`, `groupId`, `roundNumber`, `matchOrder` correlativo desde 1, equipos, etiquetas nulas, `scheduledAt` estimado y `status = 'scheduled'`, y se sube `tournaments.revision` una sola vez junto con `updated_at`. Regenerar es la misma operación.
+- `deleteGroupCalendar(db, tournamentId)` solo borra partidos de grupo y no toca las eliminatorias. Devuelve `tournament_not_found` o `matches_started` si algún partido de grupo no está `scheduled`, y `deleted` con el número de partidos. Solo sube la revisión si el número es mayor que cero.
+- `listMatches(db, tournamentId)` devuelve todos los partidos ordenados por `match_order` e `id`. Carga los equipos implicados en una sola consulta con solo `id`, `name`, `shirtColor` y `badgePath`. Un torneo inexistente devuelve `[]`.
+- `MatchDto` contiene `id`, `tournamentId`, `stage`, `groupId`, `roundNumber`, `matchOrder`, `homeTeam`, `awayTeam`, `homeLabel`, `awayLabel`, `scheduledAt`, `status`, `homeGoals`, `awayGoals`, `homeFouls` y `awayFouls`. `homeTeam` y `awayTeam` son `MatchTeamDto` (`id`, `name`, `shirtColor`, `badgePath`) o `null`. Todavía no incluye `startedAt` ni `finishedAt`.
+- Las horas estimadas son orientativas y editables. Se calculan desde `date`, `start_time`, `duration_group_min` y `break_between_min`, interpretando la fecha y la hora como hora local de pared en la zona `TOURNAMENT_TIMEZONE` (por defecto `Europe/Madrid`, leída en cada generación) y guardando `scheduled_at` como instante UTC. Un retraso real no recalcula automáticamente el resto.
+- Resultados de generación: `generated` con `matchCount`, `tournament_not_found`, `no_groups`, `unassigned_teams`, `group_too_small`, `matches_started` y `knockout_matches_exist`. Resultados de borrado: `deleted` con `count`, `tournament_not_found` y `matches_started`.
+- `GET /api/tournaments/:id/matches` es público y devuelve `{ matches: MatchDto[] }`; un torneo inexistente o en borrador responde `404 not_found` con el mismo cuerpo. `GET /api/admin/tournaments/:id/matches` devuelve la misma lista sin restricciones por estado, incluidos los borradores, y `404 not_found` si el torneo no existe.
+- `POST /api/admin/tournaments/:id/calendar/generate` no lee el cuerpo: cualquier cuerpo se ignora. Comprueba el id (`400 invalid_id`), la existencia del torneo (`404 not_found`) y después las precondiciones del servicio en el orden indicado, que responden `409` con el nombre del estado (`no_groups`, `unassigned_teams`, `group_too_small`, `matches_started`, `knockout_matches_exist`). Si genera o sustituye el calendario responde `200 { ok: true, matchCount }`.
+- `DELETE /api/admin/tournaments/:id/calendar` borra solo los partidos de grupo. Comprueba el id (`400 invalid_id`), la existencia del torneo (`404 not_found`) y responde `409 matches_started` si algún partido de grupo no está `scheduled`; si no, `200 { ok: true, count }` (también con `count: 0`). Ninguno de los dos endpoints de calendario restringe el estado del torneo.
+- El orden de comprobación general es ids, cuerpo y existencia del recurso. Estos endpoints no leen cuerpo, así que un id inválido responde `invalid_id` antes de comprobar si el torneo existe.
+- `scheduledAt` es un instante ISO en UTC (`YYYY-MM-DDTHH:mm:ss.sssZ`). La interfaz debe mostrarlo en la zona horaria del torneo (`TOURNAMENT_TIMEZONE`, por defecto `Europe/Madrid`), no en la del navegador. Las horas son estimadas y editables: un retraso real no recalcula automáticamente el resto del calendario.
+
+### Límites de validación de la edición manual
+
+Se añade `server/validation/match.ts` con esquemas estrictos que rechazan claves desconocidas. Los mensajes de validación no interpolan los valores recibidos.
+
+- `scheduledAt`: instante ISO en UTC canónico con milisegundos (`YYYY-MM-DDTHH:mm:ss.sssZ`) o `null` para dejarlo sin hora.
+- `homeTeamId` y `awayTeamId`: enteros positivos o `null`; el cuerpo debe incluir al menos un campo.
+- `homeLabel` y `awayLabel`: 1–40 caracteres tras recortar y colapsar los espacios internos; una cadena vacía o solo espacios se guarda como `null`.
+- `matchIds`: lista no vacía, sin ids repetidos y con enteros positivos.
+- `deltaMinutes`: entero distinto de cero entre −720 y 720.
+
+### Edición manual de partidos
+
+Se añade `server/services/match-editing.ts` para editar partidos ya generados. Solo se pueden editar partidos `scheduled`; un partido `live` o `finished` responde `match_not_editable` y se corrige con las herramientas de directo de la fase 9.
+
+- `updateMatch(db, tournamentId, matchId, input)` actualiza de forma parcial `scheduledAt`, `homeTeamId`, `awayTeamId`, `homeLabel` y `awayLabel`. Devuelve `updated` con el `MatchDto` resultante, `tournament_not_found`, `match_not_found`, `match_not_editable`, `team_not_found`, `team_not_in_group`, `same_team` o `teams_required`.
+- En partidos de grupo ambos equipos deben existir, ser distintos y pertenecer al grupo del partido; no se puede dejar un partido de grupo sin alguno de sus equipos (`teams_required`). En eliminatorias los equipos pueden ser `null` y no se exige que pertenezcan a un grupo; local y visitante nunca pueden coincidir (`same_team`). Un equipo de otro torneo responde `team_not_found`.
+- `reorderMatches(db, tournamentId, input)` recibe la lista completa de `matchIds` del torneo en el orden deseado. Si falta, sobra o no pertenece al torneo algún id, responde `ids_mismatch`; si un partido `live` o `finished` cambia de posición, responde `started_match_moved`. Los partidos no `scheduled` conservan su `match_order` y los `scheduled` se renumeran 1..N. La actualización es atómica en dos fases (desplaza todos los órdenes y luego asigna 1..N) para no violar `UNIQUE (tournament_id, match_order)`. Devuelve `reordered`, `tournament_not_found`, `ids_mismatch` o `started_match_moved`.
+- `shiftScheduledTimes(db, tournamentId, input)` toma `fromMatchId` como pivote y suma `deltaMinutes` a `scheduled_at` de los partidos `scheduled` con hora no nula cuyo `match_order` es mayor o igual que el del pivote. Los partidos `live`/`finished` y los que tienen `scheduled_at = NULL` se omiten y no cuentan en `shiftedCount`; el pivote puede ser un partido sin hora. Devuelve `shifted` con `shiftedCount`, `tournament_not_found` o `match_not_found`.
+- Cada operación correcta sube `tournaments.revision` exactamente una vez y actualiza `updated_at`, también cuando el resultado no cambia nada (mismo orden, cero partidos desplazados o un `PATCH` con los mismos valores). Los errores no modifican nada.
+
+| Resultado del servicio | HTTP |
+|---|---|
+| `updated` | `200` con `MatchDto` |
+| `reordered` / `shifted` | `200 { ok: true }` / `200 { ok: true, shiftedCount }` |
+| `tournament_not_found` / `match_not_found` en `updateMatch` | `404 not_found` |
+| `match_not_found` en `shiftScheduledTimes` (pivote del cuerpo) | `400 match_not_found` |
+| `match_not_editable` | `409 match_not_editable` |
+| `team_not_found` / `team_not_in_group` / `same_team` / `teams_required` | `400` con el mismo nombre |
+| `ids_mismatch` | `400 ids_mismatch` |
+| `started_match_moved` | `409 started_match_moved` |
+
+El orden de comprobación es ids de ruta, cuerpo y existencia del recurso. `PATCH` valida primero `:id` y `:matchId`, después el cuerpo con `matchUpdateSchema` y solo entonces llama al servicio. `PUT .../order` y `POST .../shift` validan `:id` y el cuerpo antes de comprobar el torneo o el pivote, de modo que un cuerpo inválido responde `invalid_request` aunque el torneo no exista. Las rutas estáticas `order` y `shift` tienen prioridad sobre `:matchId`; por eso `PATCH /matches/order` y `PATCH /matches/shift` responden `invalid_id` (los atiende el handler de `:matchId`), mientras que `PUT /matches/order` y `POST /matches/shift` llegan a sus handlers.
+
 ## 4. Autenticación (ver ADR-014)
 
 - Una contraseña única. Se guarda solo su **hash** (scrypt de `node:crypto`, sin dependencias) en la variable `ADMIN_PASSWORD_HASH`, con el formato `scrypt:N:r:p:<salHex>:<hashHex>` (sin el carácter `$`). Parámetros: N=32768, r=8, p=1, clave de 64 bytes y sal aleatoria de 16 bytes.
@@ -197,6 +256,7 @@ La lógica vive en `server/services` como **funciones puras** (entran datos, sal
 | `ADMIN_PASSWORD_HASH` | Hash scrypt de la contraseña de administración |
 | `SESSION_SECRET` | Secreto de la cookie de sesión (mínimo 32 caracteres) |
 | `TRUST_PROXY` | Confiar en las cabeceras del proxy inverso (`X-Forwarded-For`); `true` o `false` (por defecto) |
+| `TOURNAMENT_TIMEZONE` | Zona horaria IANA para interpretar `tournaments.date` y `start_time` al estimar el calendario; por defecto `Europe/Madrid` |
 
 Se documentan en `.env.example` (sin valores reales). `.env` nunca se sube a Git.
 
