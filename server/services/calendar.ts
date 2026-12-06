@@ -73,7 +73,7 @@ function toMatchTeamDto(team: MatchTeamRow): MatchTeamDto {
   }
 }
 
-function bumpTournamentRevision(
+export function bumpTournamentRevision(
   db: Pick<Database, 'update'>,
   tournamentId: number,
 ): void {
