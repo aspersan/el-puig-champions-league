@@ -64,6 +64,27 @@ export type DeleteGroupCalendarResult =
 
 type MatchTeamRow = Pick<Team, 'id' | 'name' | 'shirtColor' | 'badgePath'>
 
+type MatchRow = Omit<Match, 'startedAt' | 'finishedAt'>
+
+const matchColumns = {
+  id: matches.id,
+  tournamentId: matches.tournamentId,
+  stage: matches.stage,
+  groupId: matches.groupId,
+  roundNumber: matches.roundNumber,
+  matchOrder: matches.matchOrder,
+  homeTeamId: matches.homeTeamId,
+  awayTeamId: matches.awayTeamId,
+  homeLabel: matches.homeLabel,
+  awayLabel: matches.awayLabel,
+  scheduledAt: matches.scheduledAt,
+  status: matches.status,
+  homeGoals: matches.homeGoals,
+  awayGoals: matches.awayGoals,
+  homeFouls: matches.homeFouls,
+  awayFouls: matches.awayFouls,
+}
+
 function toMatchTeamDto(team: MatchTeamRow): MatchTeamDto {
   return {
     id: team.id,
@@ -293,34 +314,10 @@ export function deleteGroupCalendar(
   })
 }
 
-export function listMatches(
-  db: Database,
-  tournamentId: number,
+function toMatchDtos(
+  db: Pick<Database, 'select'>,
+  matchRows: readonly MatchRow[],
 ): MatchDto[] {
-  const matchRows = db
-    .select({
-      id: matches.id,
-      tournamentId: matches.tournamentId,
-      stage: matches.stage,
-      groupId: matches.groupId,
-      roundNumber: matches.roundNumber,
-      matchOrder: matches.matchOrder,
-      homeTeamId: matches.homeTeamId,
-      awayTeamId: matches.awayTeamId,
-      homeLabel: matches.homeLabel,
-      awayLabel: matches.awayLabel,
-      scheduledAt: matches.scheduledAt,
-      status: matches.status,
-      homeGoals: matches.homeGoals,
-      awayGoals: matches.awayGoals,
-      homeFouls: matches.homeFouls,
-      awayFouls: matches.awayFouls,
-    })
-    .from(matches)
-    .where(eq(matches.tournamentId, tournamentId))
-    .orderBy(asc(matches.matchOrder), asc(matches.id))
-    .all()
-
   if (matchRows.length === 0) {
     return []
   }
@@ -380,4 +377,41 @@ export function listMatches(
     homeFouls: match.homeFouls,
     awayFouls: match.awayFouls,
   }))
+}
+
+export function listMatches(
+  db: Pick<Database, 'select'>,
+  tournamentId: number,
+): MatchDto[] {
+  const matchRows = db
+    .select(matchColumns)
+    .from(matches)
+    .where(eq(matches.tournamentId, tournamentId))
+    .orderBy(asc(matches.matchOrder), asc(matches.id))
+    .all()
+
+  return toMatchDtos(db, matchRows)
+}
+
+export function getMatch(
+  db: Pick<Database, 'select'>,
+  tournamentId: number,
+  matchId: number,
+): MatchDto | null {
+  const match = db
+    .select(matchColumns)
+    .from(matches)
+    .where(
+      and(
+        eq(matches.tournamentId, tournamentId),
+        eq(matches.id, matchId),
+      ),
+    )
+    .get()
+
+  if (match === undefined) {
+    return null
+  }
+
+  return toMatchDtos(db, [match])[0] ?? null
 }
