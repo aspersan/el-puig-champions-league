@@ -11,6 +11,7 @@ import {
 import {
   deleteGroupCalendar,
   generateGroupCalendar,
+  getMatch,
   listMatches,
   type DeleteGroupCalendarResult,
   type GenerateGroupCalendarResult,
@@ -856,5 +857,125 @@ describe('listMatches', () => {
 
   it('returns an empty list for a nonexistent tournament', () => {
     expect(listMatches(db, 9999)).toEqual([])
+  })
+})
+
+describe('getMatch', () => {
+  it('returns the same DTO as the matching listMatches entry', () => {
+    const fixture = createTournamentFixture([2, 2], {
+      date: '2026-12-18',
+      startTime: '09:00',
+      durationGroupMin: 20,
+      breakBetweenMin: 0,
+    })
+
+    expectGenerated(generateGroupCalendar(db, fixture.tournamentId), 2)
+
+    const knockoutId = insertMatchRow(fixture.tournamentId, {
+      stage: 'semifinal',
+      matchOrder: 3,
+      homeLabel: '1.º Grupo A',
+      awayLabel: '2.º Grupo B',
+      scheduledAt: '2026-12-18T10:00:00.000Z',
+    })
+    const rows = listMatches(db, fixture.tournamentId)
+
+    expect(rows).toHaveLength(3)
+
+    for (const row of rows) {
+      expect(getMatch(db, fixture.tournamentId, row.id)).toEqual(row)
+    }
+
+    expect(getMatch(db, fixture.tournamentId, knockoutId)).toMatchObject({
+      id: knockoutId,
+      stage: 'semifinal',
+      homeTeam: null,
+      awayTeam: null,
+      homeLabel: '1.º Grupo A',
+      awayLabel: '2.º Grupo B',
+    })
+  })
+
+  it('returns null for missing and foreign matches and nonexistent tournaments', () => {
+    const fixture = createTournamentFixture([2, 2])
+    const otherFixture = createTournamentFixture([2, 2])
+
+    expectGenerated(generateGroupCalendar(db, fixture.tournamentId), 2)
+    expectGenerated(generateGroupCalendar(db, otherFixture.tournamentId), 2)
+
+    const matchId = getMatchRows(fixture.tournamentId)[0]?.id
+    const otherMatchId = getMatchRows(otherFixture.tournamentId)[0]?.id
+
+    if (matchId === undefined || otherMatchId === undefined) {
+      throw new Error('Expected generated matches')
+    }
+
+    expect(getMatch(db, fixture.tournamentId, 9999)).toBeNull()
+    expect(getMatch(db, fixture.tournamentId, otherMatchId)).toBeNull()
+    expect(getMatch(db, 9999, matchId)).toBeNull()
+    expect(getMatch(db, 9999, otherMatchId)).toBeNull()
+  })
+
+  it('returns the public MatchDto and team keys only', () => {
+    const fixture = createTournamentFixture(
+      [2, 2],
+      {},
+      {
+        shirtColor: '#DC2626',
+        badgePath: 'badges/alfa.png',
+        cycle: 'Ciclo A',
+        captainEmail: 'alfa@example.com',
+        tiebreakOverride: 1,
+      },
+    )
+
+    expectGenerated(generateGroupCalendar(db, fixture.tournamentId), 2)
+
+    const matchId = getMatchRows(fixture.tournamentId)[0]?.id
+
+    if (matchId === undefined) {
+      throw new Error('Expected a generated match')
+    }
+
+    const match = getMatch(db, fixture.tournamentId, matchId)
+
+    if (match === null) {
+      throw new Error('Expected the match to exist')
+    }
+
+    expect(Object.keys(match).sort()).toEqual([
+      'awayFouls',
+      'awayGoals',
+      'awayLabel',
+      'awayTeam',
+      'groupId',
+      'homeFouls',
+      'homeGoals',
+      'homeLabel',
+      'homeTeam',
+      'id',
+      'matchOrder',
+      'roundNumber',
+      'scheduledAt',
+      'stage',
+      'status',
+      'tournamentId',
+    ])
+    expect(Object.keys(match).sort()).not.toContain('startedAt')
+    expect(Object.keys(match).sort()).not.toContain('finishedAt')
+    expect(Object.keys(match.homeTeam ?? {}).sort()).toEqual([
+      'badgePath',
+      'id',
+      'name',
+      'shirtColor',
+    ])
+    expect(Object.keys(match.homeTeam ?? {}).sort()).not.toContain(
+      'captainEmail',
+    )
+    expect(Object.keys(match.homeTeam ?? {}).sort()).not.toContain(
+      'tiebreakOverride',
+    )
+    expect(Object.keys(match.homeTeam ?? {}).sort()).not.toContain('cycle')
+    expect(Object.keys(match.homeTeam ?? {}).sort()).not.toContain('groupId')
   })
 })
