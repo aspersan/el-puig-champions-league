@@ -47,10 +47,10 @@ docs/
 | `GET /api/tournaments/:id/teams/:teamId` | `PublicTeamDto` con la plantilla; sin correo del capitán ni `tiebreakOverride` | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/groups` | `{ groups, unassignedTeams }` con `GroupDto` y `GroupTeamDto`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/matches` | `{ matches }` con `MatchDto` ordenados por `matchOrder` e `id`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
-| `GET /api/tournaments/:id/standings` | Clasificaciones por grupo, calculadas | Pendiente |
-| `GET /api/tournaments/:id/live` | Partido en directo, clasificación provisional y próximo partido, con `revision` | Pendiente |
+| `GET /api/tournaments/:id/standings` | `TournamentStandingsDto` calculado; `?provisional=true` añade el partido `live` (por defecto `false`). Un borrador responde igual que un torneo inexistente. Sin `captainEmail`, `tiebreakOverride` ni `notes` | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
+| `GET /api/tournaments/:id/live` | `{ revision, liveMatch, upcomingMatches, display }`; con `?since=<revision>` igual a la revisión actual responde `{ changed: false }`. Un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 
-**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints de torneos, equipos, grupos, sorteo, calendario y edición manual de partidos implementados:
+**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints implementados: torneos, equipos, grupos, sorteo, calendario, edición manual de partidos, control en directo, clasificación, decisiones manuales de empate y pantalla de TV:
 
 | Método y ruta | Comportamiento | Códigos |
 |---|---|---|
@@ -78,8 +78,18 @@ docs/
 | `POST /api/admin/tournaments/:id/matches/shift` | Desplaza un número entero de minutos los partidos `scheduled` desde un partido de referencia | `200 { ok: true, shiftedCount }`, `400 invalid_id`, `400 invalid_request`, `400 match_not_found`, `404 not_found` |
 | `POST /api/admin/tournaments/:id/calendar/generate` | No lee el cuerpo; genera o sustituye el calendario de la fase de grupos | `200 { ok: true, matchCount }`, `400 invalid_id`, `404 not_found`, `409 no_groups`, `409 unassigned_teams`, `409 group_too_small`, `409 matches_started`, `409 knockout_matches_exist` |
 | `DELETE /api/admin/tournaments/:id/calendar` | Borra los partidos de la fase de grupos; las eliminatorias no se tocan | `200 { ok: true, count }`, `400 invalid_id`, `404 not_found`, `409 matches_started` |
+| `GET /api/admin/tournaments/:id/standings` | `TournamentStandingsDto` calculado, incluidos los borradores; `?provisional=true` añade el partido `live` | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
+| `POST /api/admin/tournaments/:id/matches/:matchId/start` | Sin cuerpo; inicia un partido `scheduled` con ambos equipos y sin otro `live` | `200 { match, revision }`, `400 invalid_id`, `404 not_found`, `409 match_not_scheduled`, `409 teams_missing`, `409 another_match_live` |
+| `POST /api/admin/tournaments/:id/matches/:matchId/finish` | Sin cuerpo; finaliza un partido `live`; rechaza el empate en eliminatorias, incluido el tercer puesto | `200 { match, revision }`, `400 invalid_id`, `404 not_found`, `409 match_not_live`, `409 knockout_draw` |
+| `POST /api/admin/tournaments/:id/matches/:matchId/reopen` | Sin cuerpo; reabre un partido `finished` como `live` conservando marcador y `started_at`; exige que no haya otro `live` | `200 { match, revision }`, `400 invalid_id`, `404 not_found`, `409 match_not_finished`, `409 another_match_live` |
+| `POST /api/admin/tournaments/:id/matches/:matchId/unstart` | Sin cuerpo; vuelve de `live` a `scheduled` y resetea los contadores y las marcas de tiempo | `200 { match, revision }`, `400 invalid_id`, `404 not_found`, `409 match_not_live` |
+| `POST /api/admin/tournaments/:id/matches/:matchId/counters` | Cuerpo `{ counter, side, delta }` con `counter` `goals`/`fouls`, `side` `home`/`away` y `delta` `1`/`-1`; solo partido `live`; un decremento en 0 es un no-op correcto | `200 { match, revision, changed }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 match_not_live` |
+| `POST /api/admin/tournaments/:id/groups/:groupId/tiebreak` | Cuerpo `{ teamId }`; elige el ganador de un empate sin resolver de un grupo completo con `manual` como último criterio | `200 { ok: true, tiebreakOverride, revision }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `404 group_not_found`, `404 team_not_found`, `409 team_not_in_group`, `409 group_not_complete`, `409 no_unresolved_tie`, `409 manual_tiebreak_not_configured` |
+| `DELETE /api/admin/tournaments/:id/groups/:groupId/tiebreak` | Sin cuerpo; borra las decisiones manuales de ese grupo | `200 { ok: true, count, revision }`, `400 invalid_id`, `404 not_found`, `404 group_not_found` |
+| `GET /api/admin/tournaments/:id/display` | Estado actual de la pantalla de TV | `200 { display, revision }`, `400 invalid_id`, `404 not_found` |
+| `PUT /api/admin/tournaments/:id/display` | Cuerpo `{ mode, panel, showNextMatchPopup }`; reemplazo completo; un `PUT` idéntico no sube la revisión | `200 { display, revision }`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 
-Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. Los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario y la edición manual de partidos también están implementados. El resto de operaciones de administración (definición de cruces, subida de escudos, importación CSV y control en directo con `start`, `finish`, `goals` y `fouls` con `delta` de +1/−1) se implementarán en sus fases correspondientes. Los endpoints de autenticación se describen en §4.
+Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. Los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate y el estado de la pantalla de TV también están implementados en el servidor. Quedan para sus fases la definición de cruces de eliminatorias, la subida de escudos y la importación CSV. Los endpoints de autenticación se describen en §4.
 
 **Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
 
@@ -97,7 +107,7 @@ Los campos de la API usan camelCase, igual que las propiedades de `server/databa
 - `editionLabel`, `location`, `championName` y `runnerUpName`: hasta 100 caracteres; `notes`: hasta 2000. Son opcionales y anulables; una cadena vacía o solo espacios se guarda como `NULL`.
 - `year`: entero 1900–2200; `date`: `YYYY-MM-DD` con fecha real; `startTime`: `HH:MM` entre `00:00` y `23:59`; `articleUrl`: URL `http` o `https` de hasta 500 caracteres.
 - `pointsWin`, `pointsDraw` y `pointsLoss`: enteros 0–20 (por defecto 3, 1 y 0).
-- `tiebreakers`: lista no vacía, sin repetidos, con los criterios de `DATABASE.md` §5 (por defecto la lista completa en su orden).
+- `tiebreakers`: lista no vacía, sin repetidos, con los criterios de `DATABASE.md` §5 y `manual` como último elemento (obligatorio en create/update; por defecto la lista completa en su orden). Las listas guardadas antiguas sin `manual` siguen siendo legibles.
 - `qualifiersPerGroup`: entero 1–16 (por defecto 1); `thirdPlaceMatch`: booleano (por defecto `false`); `knockoutStart`: `quarterfinal` o `semifinal` (por defecto `semifinal`).
 - Duraciones por fase: enteros 1–240 minutos o `NULL`; `breakBetweenMin`: entero 0–120 (por defecto 0).
 
@@ -200,6 +210,94 @@ Se añade `server/services/match-editing.ts` para editar partidos ya generados. 
 
 El orden de comprobación es ids de ruta, cuerpo y existencia del recurso. `PATCH` valida primero `:id` y `:matchId`, después el cuerpo con `matchUpdateSchema` y solo entonces llama al servicio. `PUT .../order` y `POST .../shift` validan `:id` y el cuerpo antes de comprobar el torneo o el pivote, de modo que un cuerpo inválido responde `invalid_request` aunque el torneo no exista. Las rutas estáticas `order` y `shift` tienen prioridad sobre `:matchId`; por eso `PATCH /matches/order` y `PATCH /matches/shift` responden `invalid_id` (los atiende el handler de `:matchId`), mientras que `PUT /matches/order` y `POST /matches/shift` llegan a sus handlers.
 
+### Límites de validación del directo
+
+Se añaden `server/validation/match-live.ts`, `server/validation/tiebreak.ts`, `server/validation/tv-display.ts` y `server/validation/query.ts`. Los cuerpos son estrictos y rechazan claves desconocidas; la query no es estricta y descarta los parámetros que no usa. Los mensajes de validación no repiten los valores inválidos, salvo la clave desconocida de un cuerpo estricto, que se repite truncada.
+
+- Contadores (`matchCounterAdjustmentSchema`): `counter` es `goals` o `fouls`, `side` es `home` o `away` y `delta` es exactamente `1` o `-1`.
+- Decisión manual (`tiebreakDecisionSchema`): `teamId` es un entero positivo.
+- Pantalla de TV (`tvDisplayStateSchema`): objeto estricto con `mode` (`full` o `split`), `panel` (`standings` o `upcoming`) y `showNextMatchPopup` (booleano). Los tres campos son obligatorios porque el `PUT` es un reemplazo completo.
+- Query de `GET /api/tournaments/:id/live`: `since` opcional, cadena de dígitos sin signo ni ceros a la izquierda que quepa en un entero seguro (se convierte a número). Ausente, menor o mayor que la revisión devuelve el estado completo; igual devuelve `{ changed: false }`; un valor inválido o repetido (`?since=1&since=2`) responde `400 invalid_request`.
+- Query de `GET .../standings` (pública y de administración): `provisional` opcional, exactamente `true` o `false`; ausente equivale a `false`. Cualquier otro valor responde `400 invalid_request`.
+
+### Control en directo
+
+Se añade `server/services/match-live.ts`. El estado del partido avanza `scheduled → live → finished`, con estas operaciones sin cuerpo (cualquier cuerpo se ignora):
+
+- `start`: exige partido `scheduled`, ambos equipos presentes y que no haya otro partido `live` en el torneo. Marca `started_at`, limpia `finished_at` y no toca los contadores.
+- `finish`: exige partido `live`. En cualquier eliminatoria (`quarterfinal`, `semifinal`, `third_place` o `final`) rechaza el empate; los penaltis se anotan como marcador normal no empatado. Marca `finished_at`.
+- `unstart`: exige partido `live`; vuelve a `scheduled` y resetea los cuatro contadores y `started_at`/`finished_at`.
+- `reopen`: exige partido `finished` y que no haya otro `live`; vuelve a `live` conservando marcador y `started_at`, y limpia `finished_at`.
+- `counters`: exige partido `live`. Aplica `delta` de forma atómica y nunca baja de 0. Si un decremento se aplica sobre un contador ya en 0, la operación es correcta pero no escribe ni sube la revisión: responde `changed: false` con el partido sin cambios.
+- `start` y `reopen` también capturan la `UNIQUE` parcial de SQLite que impide dos partidos `live`, de modo que una carrera entre dos peticiones devuelve `another_match_live`.
+
+Todas las respuestas correctas incluyen `match` (`MatchDto`) y la `revision` del torneo recargada después de la escritura; los contadores añaden `changed`. Solo hay un partido `live` por torneo (índice único parcial de `DATABASE.md` §3.5).
+
+| Resultado del servicio | HTTP | Código |
+|---|---|---|
+| `started` / `finished` / `reopened` / `unstarted` | `200` | `{ match, revision }` |
+| `adjusted` | `200` | `{ match, revision, changed }` |
+| `tournament_not_found` / `match_not_found` | `404` | `not_found` |
+| `match_not_scheduled` (`start`) | `409` | `match_not_scheduled` |
+| `teams_missing` (`start`) | `409` | `teams_missing` |
+| `another_match_live` (`start`/`reopen`) | `409` | `another_match_live` |
+| `match_not_live` (`finish`/`counters`/`unstart`) | `409` | `match_not_live` |
+| `match_not_finished` (`reopen`) | `409` | `match_not_finished` |
+| `knockout_draw` (`finish`) | `409` | `knockout_draw` |
+
+### Protocolo de polling
+
+- `GET /api/tournaments/:id/live` devuelve el estado completo: `revision`, `liveMatch` (`MatchDto` o `null`), `upcomingMatches` (hasta dos partidos `scheduled` en orden de `match_order` e `id`) y `display`.
+- Si `since` coincide con la revisión actual, responde `{ changed: false }` sin recalcular el estado. Ausente, menor o mayor que la revisión devuelve el estado completo.
+- Un borrador se oculta con el mismo `404 not_found` que un torneo inexistente; el polling no recibe `{ changed: false }` en ese caso.
+- El cliente debe conservar los últimos datos ante cualquier fallo (400, 404, 5xx o red), mostrar un indicador discreto de "sin conexión" y reintentar con espera creciente hasta un máximo. Una pantalla de TV nunca queda en blanco.
+- La comprobación de `since` ocurre después de validar el id y la query y de ocultar los borradores.
+
+### Clasificación
+
+`getTournamentStandings(db, tournamentId, { provisional })` lee el torneo, sus grupos, equipos y partidos de grupo, y calcula la tabla con `computeStandingsWithTies`. No guarda nada. DTO:
+
+- `TournamentStandingsDto`: `{ revision, groups }`.
+- `GroupStandingsDto`: `id`, `name`, `rows`, `unresolvedTies` (`{ teamIds }[]`), `complete` y `needsManualDecision`.
+- `StandingsRowDto`: `position`, `team` (`id`, `name`, `shirtColor`, `badgePath`), `played`, `won`, `drawn`, `lost`, `goalsFor`, `goalsAgainst`, `goalDifference`, `points`, `fouls`, `qualifies` y `unresolvedTie`.
+
+Reglas del DTO:
+
+- **Provisional vs definitiva:** la definitiva cuenta solo partidos `finished`; `provisional=true` añade además el partido `live` con su marcador actual. Los partidos de eliminatoria nunca cuentan.
+- **`complete`:** el grupo tiene al menos un partido de grupo y todos están `finished`. Un grupo sin partidos no es completo.
+- **`needsManualDecision`:** `complete` y algún empate sin resolver cruza el corte de clasificación (hay equipos del empate dentro y fuera de los `qualifiersPerGroup` primeros puestos). No significa que la API exija decidir ese empate: el servicio acepta cualquier empate sin resolver de un grupo completo.
+- **`qualifies` es posicional:** `position <= qualifiersPerGroup`. Las posiciones son 1..N aunque el empate siga sin resolver; dentro de un empate el orden de presentación es por `team_id`. Por eso el aviso de decisión manual se basa en el corte, no en `qualifies` de un equipo concreto.
+- **`unresolvedTies`:** solo incluye empates en los que al menos un equipo ha jugado algún partido contado; al inicio, con 0 partidos, no se marcan. En provisional, el partido `live` ya cuenta como jugado.
+- Los grupos se ordenan por `sort_order` e `id`.
+- **Privacidad:** el DTO de equipo solo tiene `id`, `name`, `shirtColor` y `badgePath`; nunca incluye `captainEmail`, `tiebreakOverride` ni `notes`. La clasificación pública oculta los borradores con `404 not_found`; la de administración los incluye.
+
+### Estado de la pantalla de TV
+
+- Se guarda en `tournaments.tv_display_state` (TEXT NOT NULL) como JSON y se valida al leer con `tvDisplayStateSchema`.
+- Forma: `{ mode: 'full' | 'split', panel: 'standings' | 'upcoming', showNextMatchPopup: boolean }`. Por defecto: `{ "mode": "full", "panel": "standings", "showNextMatchPopup": false }`.
+- `GET /api/admin/tournaments/:id/display` devuelve `{ display, revision }`.
+- `PUT /api/admin/tournaments/:id/display` reemplaza el estado completo (los tres campos son obligatorios) y devuelve `{ display, revision }`. Si el estado enviado es idéntico al guardado no escribe ni sube la revisión; la respuesta sigue siendo `200` con la revisión actual.
+- El estado es único por torneo y lo comparten todas las pestañas de TV y el panel de administración. La respuesta pública `GET /api/tournaments/:id/live` lo expone como `display`, así que un cambio llega a todas las pantallas por el polling normal.
+
+### Revisión del torneo
+
+`tournaments.revision` invalida las respuestas cacheadas del polling. Cada subida ocurre en la misma transacción que la escritura y actualiza también `updated_at`.
+
+Suben la revisión:
+
+- Control en directo: `start`, `finish`, `reopen`, `unstart` y cualquier cambio real de contador.
+- Decisiones manuales de empate: elegir un ganador; borrar las decisiones de un grupo solo si había alguna (`count > 0`).
+- Estado de la pantalla de TV: solo si el estado cambia.
+- Calendario: generar o regenerar siempre; borrar el calendario de grupo solo si había partidos.
+- Edición manual de partidos de la fase 8: toda operación correcta, aunque no cambie nada (mismo orden, cero desplazamientos o un `PATCH` con los mismos valores). Es una diferencia deliberada con el display.
+- `PATCH /api/admin/tournaments/:id`: solo si cambia de forma efectiva `pointsWin`, `pointsDraw`, `pointsLoss`, `tiebreakers` o `qualifiersPerGroup`. Los tiebreakers se comparan como listas ya parseadas, no como texto JSON.
+
+Nunca la suben:
+
+- El resto de campos del torneo: `name`, `editionLabel`, `year`, `date`, `startTime`, `location`, `notes`, `articleUrl`, `status`, `completeness`, `championName`, `runnerUpName`, `thirdPlaceMatch`, `knockoutStart`, duraciones y `breakBetweenMin`. No afectan a la clasificación ni al estado en directo; `updatedAt` sí cambia en cualquier `PATCH` real.
+- La gestión de equipos, jugadores, grupos, asignaciones y sorteo.
+- Crear o borrar un torneo (la fila nace con revisión 0 y deja de existir).
+
 ## 4. Autenticación (ver ADR-014)
 
 - Una contraseña única. Se guarda solo su **hash** (scrypt de `node:crypto`, sin dependencias) en la variable `ADMIN_PASSWORD_HASH`, con el formato `scrypt:N:r:p:<salHex>:<hashHex>` (sin el carácter `$`). Parámetros: N=32768, r=8, p=1, clave de 64 bytes y sal aleatoria de 16 bytes.
@@ -233,8 +331,8 @@ La guardia de `/api` aplica este orden:
 ## 5. Actualización en directo
 
 - Polling HTTP. Pantalla de directo y panel de administración: cada ~2 s. Resto de pantallas públicas: cada 10-15 s.
-- `GET /live` devuelve `revision` (de `tournaments.revision`). El cliente envía `?since=<revision>`; si no hay cambios, el servidor responde con un cuerpo mínimo `{ changed: false }`.
-- Cada escritura de partido incrementa `tournaments.revision` en la misma transacción.
+- `GET /live` devuelve `revision` (de `tournaments.revision`). El cliente envía `?since=<revision>`; si no hay cambios, el servidor responde con un cuerpo mínimo `{ changed: false }`. El protocolo completo está en §3.
+- Cada escritura de partido (control en directo y edición manual), cada decisión manual de empate y cada cambio real del estado de la pantalla de TV incrementan `tournaments.revision` en la misma transacción. Los no-ops (decremento en 0, borrar decisiones con `count: 0`, `PUT` de display idéntico) no suben la revisión. La regla completa está en §3.
 - La interfaz **conserva los últimos datos** si falla una petición, muestra un indicador discreto de "sin conexión" y reintenta (con espera creciente hasta un máximo). Una pantalla de TV nunca debe quedar en blanco por un fallo puntual.
 
 ## 6. Clasificación y reglas

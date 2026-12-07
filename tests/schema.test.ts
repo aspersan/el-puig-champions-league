@@ -17,6 +17,8 @@ import {
 const ISO_INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 const DEFAULT_TIEBREAKERS =
   '["points","head_to_head","goal_difference","goals_for","fair_play","manual"]'
+const DEFAULT_TV_DISPLAY_STATE =
+  '{"mode":"full","panel":"standings","showNextMatchPopup":false}'
 
 let testDatabase: TestDatabase
 let db: TestDatabase['db']
@@ -131,6 +133,7 @@ describe('tournaments', () => {
     expect(tournament.breakBetweenMin).toBe(0)
     expect(tournament.revision).toBe(0)
     expect(tournament.tiebreakers).toBe(DEFAULT_TIEBREAKERS)
+    expect(tournament.tvDisplayState).toBe(DEFAULT_TV_DISPLAY_STATE)
     expect(tournament.createdAt).toMatch(ISO_INSTANT_PATTERN)
     expect(tournament.updatedAt).toMatch(ISO_INSTANT_PATTERN)
     expect(new Date(tournament.createdAt).toISOString()).toBe(

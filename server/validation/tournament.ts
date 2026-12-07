@@ -67,12 +67,25 @@ const durationSchema = z.number().int().min(1).max(240)
 const qualifiersPerGroupSchema = z.number().int().min(1).max(16)
 const breakBetweenMinSchema = z.number().int().min(0).max(120)
 
+/**
+ * Lenient shape used to read stored tiebreakers, so legacy rows that predate
+ * the manual-last rule still load through toTournamentDto.
+ */
 export const tiebreakerListSchema = z
   .array(z.enum(TIEBREAKER_CRITERIA))
   .min(1)
   .refine((values) => new Set(values).size === values.length, {
     message: 'Tiebreaker criteria must not be repeated',
   })
+
+/**
+ * Input shape for create/update: a manual tie-break can only be requested when
+ * 'manual' is the last criterion, matching what chooseTieWinner accepts.
+ */
+export const tournamentTiebreakerInputSchema = tiebreakerListSchema.refine(
+  (values) => values[values.length - 1] === 'manual',
+  { message: "The 'manual' criterion must be the last tiebreaker" },
+)
 
 export const tournamentCreateSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
@@ -90,7 +103,9 @@ export const tournamentCreateSchema = z.strictObject({
   pointsWin: pointsSchema.default(3),
   pointsDraw: pointsSchema.default(1),
   pointsLoss: pointsSchema.default(0),
-  tiebreakers: tiebreakerListSchema.default(() => [...TIEBREAKER_CRITERIA]),
+  tiebreakers: tournamentTiebreakerInputSchema.default(() => [
+    ...TIEBREAKER_CRITERIA,
+  ]),
   qualifiersPerGroup: qualifiersPerGroupSchema.default(1),
   thirdPlaceMatch: z.boolean().default(false),
   knockoutStart: knockoutStartSchema.default('semifinal'),
@@ -119,7 +134,7 @@ export const tournamentUpdateSchema = z
     pointsWin: pointsSchema.optional(),
     pointsDraw: pointsSchema.optional(),
     pointsLoss: pointsSchema.optional(),
-    tiebreakers: tiebreakerListSchema.optional(),
+    tiebreakers: tournamentTiebreakerInputSchema.optional(),
     qualifiersPerGroup: qualifiersPerGroupSchema.optional(),
     thirdPlaceMatch: z.boolean().optional(),
     knockoutStart: knockoutStartSchema.optional(),

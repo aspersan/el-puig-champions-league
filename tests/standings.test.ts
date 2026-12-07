@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeStandings,
+  computeStandingsWithTies,
+  TIEBREAKER_CRITERIA,
   type ComputeStandingsInput,
   type StandingRow,
   type StandingsConfig,
@@ -535,5 +537,95 @@ describe('computeStandings', () => {
 
     expect(input).toEqual(snapshot)
     expect(computeStandings(input)).toEqual(rows)
+  })
+})
+
+describe('computeStandingsWithTies', () => {
+  it('returns the same rows as computeStandings without mutating input', () => {
+    const input: ComputeStandingsInput = {
+      config: makeConfig({
+        tiebreakers: ['points', 'goal_difference', 'goals_for'],
+      }),
+      teams: [team(A), team(B), team(C)],
+      matches: [
+        match(A, B, 2, 1),
+        match(B, C, 0, 0),
+        match(A, C, 5, 0, { status: 'scheduled' }),
+      ],
+    }
+    const snapshot = structuredClone(input)
+
+    const result = computeStandingsWithTies(input)
+
+    expect(result.rows).toEqual(computeStandings(input))
+    expect(result.unresolvedTies).toEqual([])
+    expect(input).toEqual(snapshot)
+    expect(computeStandingsWithTies(input)).toEqual(result)
+  })
+
+  it('reports a two-way unresolved tie as a separate group', () => {
+    const result = computeStandingsWithTies({
+      config: makeConfig(),
+      teams: [team(B), team(A), team(C)],
+      matches: [match(A, B, 1, 1)],
+    })
+
+    expect(result.unresolvedTies).toEqual([{ teamIds: [A, B] }])
+    expect(rowFor(result.rows, A).unresolvedTie).toBe(true)
+    expect(rowFor(result.rows, B).unresolvedTie).toBe(true)
+    expect(rowFor(result.rows, C).unresolvedTie).toBe(false)
+  })
+
+  it('reports a three-way unresolved tie as a separate group', () => {
+    const result = computeStandingsWithTies({
+      config: makeConfig(),
+      teams: [team(C), team(A), team(B)],
+      matches: [
+        match(A, B, 0, 0),
+        match(A, C, 0, 0),
+        match(B, C, 0, 0),
+      ],
+    })
+
+    expect(result.unresolvedTies).toEqual([{ teamIds: [A, B, C] }])
+    expect(teamIds(result.rows)).toEqual([A, B, C])
+    expect(result.rows.every((row) => row.unresolvedTie)).toBe(true)
+  })
+
+  it('keeps adjacent unresolved ties as separate groups', () => {
+    const result = computeStandingsWithTies({
+      config: makeConfig({ tiebreakers: [...TIEBREAKER_CRITERIA] }),
+      teams: [team(A), team(B), team(C), team(D)],
+      matches: [
+        match(A, B, 0, 0),
+        match(A, C, 1, 0),
+        match(A, D, 1, 0),
+        match(B, C, 1, 0),
+        match(B, D, 1, 0),
+        match(C, D, 0, 0),
+      ],
+    })
+
+    // A and B are tied for positions 1-2; C and D are tied for 3-4. All four
+    // rows carry unresolvedTie = true, so tie boundaries cannot be inferred
+    // from the row flags alone.
+    expect(result.unresolvedTies).toEqual([
+      { teamIds: [A, B] },
+      { teamIds: [C, D] },
+    ])
+    expect(result.rows.every((row) => row.unresolvedTie)).toBe(true)
+    expect(result.rows.map((row) => row.position)).toEqual([1, 2, 3, 4])
+  })
+
+  it('does not report a tie when none of its teams has played', () => {
+    const result = computeStandingsWithTies({
+      config: makeConfig(),
+      teams: [team(3), team(1), team(2)],
+      matches: [],
+    })
+
+    expect(result.unresolvedTies).toEqual([])
+    expect(teamIds(result.rows)).toEqual([1, 2, 3])
+    expect(result.rows.every((row) => !row.unresolvedTie)).toBe(true)
   })
 })

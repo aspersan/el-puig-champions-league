@@ -41,10 +41,14 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 | `/grupos` | Grupos con sus equipos. |
 | `/jornadas` | Pestañas Fase de grupos / Semifinales / Final (y Cuartos / Tercer puesto si existen) y por jornada. |
 | `/clasificacion` | Tabla por grupo. |
-| `/directo` | Pantalla de TV: partido en directo con marcador y faltas; polling ~2 s mediante `revision`. |
+| `/directo` | Pantalla de TV: partido en directo con marcador y faltas; modo completo o dividido, panel lateral y overlay del próximo partido; polling ~2 s mediante `revision`. |
 | `/historico` | Ediciones anteriores (fase 12, si hay tiempo). |
 
 **Pantalla de TV sin partido en directo:** muestra el próximo partido programado. Si hay otro después, un botón o imagen revela un overlay con ese partido al pasar el ratón (al tocar en táctil) y se oculta al retirarlo (ver `DATABASE.md` §6).
+
+**Modos de la pantalla de TV:** el estado se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración. `mode` es `full` (marcador a pantalla completa) o `split` (marcador a la izquierda y panel derecho). En `split`, `panel` elige clasificación (`standings`) o próximos partidos (`upcoming`). `showNextMatchPopup` controla si se muestra el overlay del siguiente partido.
+
+**Barra de administración en la TV:** al pasar el ratón por la pestaña de TV aparece una barra de acciones solo si hay sesión de administración; los espectadores no la ven. Permite alternar modo y panel y activar o desactivar el overlay. La pantalla hace polling ~2 s con `?since=<revision>` y conserva los últimos datos si falla una petición.
 
 **Móvil:** el menú se pliega en hamburguesa; las tarjetas de partido pasan a una columna.
 
@@ -66,9 +70,9 @@ Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos,
 
 ## 6. Reglas de interfaz
 
-- **Empate sin resolver:** se pide decisión manual solo cuando el grupo ha terminado y el empate afecta a la clasificación a la siguiente fase. Antes se muestra la tabla con un aviso discreto.
-- **Eliminatorias:** el botón de finalizar se bloquea con empate y explica que se anotan los penaltis como marcador.
-- **Control en directo:** botones grandes de +1/−1 para goles y faltas (el decremento no baja de 0), iniciar y finalizar partido. Solo un partido en directo.
+- **Empate sin resolver:** el diálogo de decisión manual solo aparece cuando el grupo ha terminado y el empate cruza el corte de clasificación. Antes, o si el empate no cruza el corte, la tabla muestra un aviso discreto sin diálogo. En empates de tres o más equipos la elección se repite entre los que siguen empatados. Cada grupo tiene un botón "Borrar decisiones".
+- **Eliminatorias:** el botón de finalizar se bloquea con empate, también en el partido por el tercer puesto, y explica que los penaltis se anotan como marcador normal.
+- **Control en directo:** botones grandes de +1/−1 para goles y faltas (el decremento no baja de 0), iniciar, finalizar, reabrir y deshacer el inicio. Solo un partido en directo; iniciar exige ambos equipos. Reabrir conserva el marcador y deshacer el inicio lo resetea.
 - **Borrados:** confirmación explícita; borrar torneo exige escribir su nombre.
 - Errores de API se muestran con el mensaje del servidor, nunca con datos internos.
 
@@ -89,6 +93,7 @@ Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos,
 
 - `notes` del torneo: **solo administración**. Si hace falta un aviso público, se añadirá un campo aparte (p. ej. `public_notice`).
 - Las horas de los partidos son **orientativas**: se calculan desde la hora de inicio, la duración y la pausa, son editables y no se recalculan solas. La web pública las etiqueta como "hora estimada".
+- Estado de la pantalla de TV (2026-12-07): se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración. No se usa `localStorage` ni parámetros de URL por pestaña.
 
 ## 9. Pendiente
 
