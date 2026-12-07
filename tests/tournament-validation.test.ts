@@ -1,10 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { tournaments } from '../server/database/schema'
 import { TIEBREAKER_CRITERIA } from '../server/services/standings'
+import { toTournamentDto } from '../server/services/tournaments'
 import {
   tournamentCreateSchema,
   tournamentDeleteSchema,
   tournamentUpdateSchema,
 } from '../server/validation/tournament'
+import {
+  createTestDatabase,
+  destroyTestDatabase,
+  type TestDatabase,
+} from './helpers/database'
 
 const DURATION_FIELDS = [
   'durationGroupMin',
@@ -114,12 +121,41 @@ describe('tournamentCreateSchema', () => {
     }
   })
 
-  it('requires a non-empty list of unique known tiebreakers', () => {
+  it('requires manual as the last element of a non-empty list of unique known tiebreakers', () => {
+    expect(TIEBREAKER_CRITERIA[TIEBREAKER_CRITERIA.length - 1]).toBe('manual')
+    expect(acceptsCreate({ tiebreakers: [...TIEBREAKER_CRITERIA] })).toBe(true)
+    expect(acceptsCreate({ tiebreakers: ['points', 'manual'] })).toBe(true)
+
     expect(acceptsCreate({ tiebreakers: [] })).toBe(false)
     expect(acceptsCreate({ tiebreakers: ['points', 'points'] })).toBe(false)
     expect(acceptsCreate({ tiebreakers: ['points', 'unknown'] })).toBe(false)
-    expect(acceptsCreate({ tiebreakers: ['manual', 'points'] })).toBe(true)
-    expect(acceptsCreate({ tiebreakers: [...TIEBREAKER_CRITERIA] })).toBe(true)
+    expect(acceptsCreate({ tiebreakers: ['points'] })).toBe(false)
+    expect(acceptsCreate({ tiebreakers: ['manual', 'points'] })).toBe(false)
+  })
+
+  it('reports tiebreaker rule violations under the tiebreakers path', () => {
+    for (const tiebreakers of [
+      [],
+      ['points', 'points'],
+      ['points'],
+      ['manual', 'points'],
+    ]) {
+      const result = tournamentCreateSchema.safeParse({
+        name: 'Torneo',
+        tiebreakers,
+      })
+
+      expect(result.success).toBe(false)
+
+      if (!result.success) {
+        expect(result.error.issues.length).toBeGreaterThan(0)
+        expect(
+          result.error.issues.every(
+            (issue) => issue.path.length === 1 && issue.path[0] === 'tiebreakers',
+          ),
+        ).toBe(true)
+      }
+    }
   })
 
   it('validates qualifiers per group between 1 and 16', () => {
@@ -215,6 +251,7 @@ describe('tournamentUpdateSchema', () => {
   it('accepts a partial update and rejects an empty object', () => {
     expect(tournamentUpdateSchema.safeParse({ name: 'Nuevo nombre' }).success).toBe(true)
     expect(tournamentUpdateSchema.safeParse({ status: 'finished' }).success).toBe(true)
+    expect(tournamentUpdateSchema.safeParse({ notes: 'Notas' }).success).toBe(true)
     expect(tournamentUpdateSchema.safeParse({}).success).toBe(false)
   })
 
@@ -223,6 +260,21 @@ describe('tournamentUpdateSchema', () => {
     expect(tournamentUpdateSchema.safeParse({ date: '2026-02-30' }).success).toBe(false)
     expect(tournamentUpdateSchema.safeParse({ startTime: '24:00' }).success).toBe(false)
     expect(tournamentUpdateSchema.safeParse({ tiebreakers: [] }).success).toBe(false)
+    expect(
+      tournamentUpdateSchema.safeParse({ tiebreakers: ['points', 'manual'] }).success,
+    ).toBe(true)
+  })
+
+  it('rejects an update whose tiebreakers do not end with manual', () => {
+    for (const tiebreakers of [['points'], ['manual', 'points']]) {
+      const result = tournamentUpdateSchema.safeParse({ tiebreakers })
+
+      expect(result.success).toBe(false)
+
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual(['tiebreakers'])
+      }
+    }
   })
 
   it('converts empty optional text to null', () => {
@@ -238,5 +290,46 @@ describe('tournamentDeleteSchema', () => {
     expect(tournamentDeleteSchema.safeParse({ confirmName: 'Torneo' }).success).toBe(true)
     expect(tournamentDeleteSchema.safeParse({}).success).toBe(false)
     expect(tournamentDeleteSchema.safeParse({ confirmName: 1 }).success).toBe(false)
+  })
+})
+
+describe('legacy stored tiebreakers', () => {
+  let testDatabase: TestDatabase
+
+  beforeEach(() => {
+    testDatabase = createTestDatabase()
+  })
+
+  afterEach(() => {
+    destroyTestDatabase(testDatabase)
+  })
+
+  it('loads a stored list without manual while input validation rejects it', () => {
+    const legacyTiebreakers = ['points', 'goal_difference']
+
+    testDatabase.db
+      .insert(tournaments)
+      .values({
+        name: 'Torneo heredado',
+        tiebreakers: JSON.stringify(legacyTiebreakers),
+      })
+      .run()
+
+    const row = testDatabase.db.select().from(tournaments).get()
+
+    if (row === undefined) {
+      throw new Error('Expected the legacy tournament row to exist')
+    }
+
+    expect(toTournamentDto(row).tiebreakers).toEqual(legacyTiebreakers)
+    expect(
+      tournamentCreateSchema.safeParse({
+        name: 'Torneo',
+        tiebreakers: legacyTiebreakers,
+      }).success,
+    ).toBe(false)
+    expect(
+      tournamentUpdateSchema.safeParse({ tiebreakers: legacyTiebreakers }).success,
+    ).toBe(false)
   })
 })

@@ -49,6 +49,8 @@ interface TournamentBody {
   name: string
   status: string
   notes: string | null
+  tiebreakers: string[]
+  revision: number
   createdAt: string
   updatedAt: string
 }
@@ -521,6 +523,61 @@ describe('admin tournaments CRUD flow', () => {
     expect(await afterDeleteResponse.json()).toEqual({ error: 'not_found' })
   })
 
+  it('returns the updated tournament with the new revision after a standings configuration change', async () => {
+    const createResponse = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Torneo con revisión' }),
+    })
+    expect(createResponse.status).toBe(201)
+    const created = (await createResponse.json()) as TournamentBody
+    expect(created.revision).toBe(0)
+
+    const pointsResponse = await adminRequest(
+      `/api/admin/tournaments/${created.id}`,
+      { method: 'PATCH', body: JSON.stringify({ pointsWin: 4 }) },
+    )
+    expect(pointsResponse.status).toBe(200)
+    const pointsUpdated = (await pointsResponse.json()) as TournamentBody
+    expect(pointsUpdated.revision).toBe(1)
+
+    const tiebreakersResponse = await adminRequest(
+      `/api/admin/tournaments/${created.id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ tiebreakers: ['points', 'manual'] }),
+      },
+    )
+    expect(tiebreakersResponse.status).toBe(200)
+    const tiebreakersUpdated = (await tiebreakersResponse.json()) as TournamentBody
+    expect(tiebreakersUpdated.revision).toBe(2)
+    expect(tiebreakersUpdated.tiebreakers).toEqual(['points', 'manual'])
+
+    const notesResponse = await adminRequest(
+      `/api/admin/tournaments/${created.id}`,
+      { method: 'PATCH', body: JSON.stringify({ notes: 'Notas nuevas' }) },
+    )
+    expect(notesResponse.status).toBe(200)
+    const notesUpdated = (await notesResponse.json()) as TournamentBody
+    expect(notesUpdated.revision).toBe(2)
+    expect(notesUpdated.notes).toBe('Notas nuevas')
+  })
+
+  it('rejects an API patch whose manual tiebreaker is not last', async () => {
+    const tournament = seedTournament()
+
+    const response = await adminRequest(`/api/admin/tournaments/${tournament.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ tiebreakers: ['manual', 'points'] }),
+    })
+
+    expect(response.status).toBe(400)
+    const body = (await response.json()) as { error: string }
+    expect(body.error).toBe('invalid_request')
+    expect(
+      expectIssues(body).some((issue) => issue.path === 'tiebreakers'),
+    ).toBe(true)
+  })
+
   it('includes drafts and notes in the admin list', async () => {
     const draft = seedTournament({
       name: 'Borrador de administración',
@@ -588,6 +645,16 @@ describe('tournament validation', () => {
       label: 'an unknown tiebreaker criterion',
       body: { name: 'Torneo', tiebreakers: ['unknown'] },
       expectedPath: 'tiebreakers.0',
+    },
+    {
+      label: 'tiebreakers without the manual criterion',
+      body: { name: 'Torneo', tiebreakers: ['points'] },
+      expectedPath: 'tiebreakers',
+    },
+    {
+      label: 'the manual tiebreaker in a non-final position',
+      body: { name: 'Torneo', tiebreakers: ['manual', 'points'] },
+      expectedPath: 'tiebreakers',
     },
     {
       label: 'an out-of-range points value',
