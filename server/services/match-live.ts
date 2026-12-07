@@ -1,12 +1,14 @@
 import { and, eq, sql } from 'drizzle-orm'
 import type { Database } from '../database'
 import { matches, tournaments } from '../database/schema'
+import type { TvDisplayState } from '../validation/tv-display'
 import {
   bumpTournamentRevision,
   getMatch,
   listMatches,
   type MatchDto,
 } from './calendar'
+import { parseTvDisplayState } from './tv-display'
 
 export type MatchCounter = 'goals' | 'fouls'
 
@@ -56,6 +58,7 @@ export interface LiveStateDto {
   revision: number
   liveMatch: MatchDto | null
   upcomingMatches: MatchDto[]
+  display: TvDisplayState
 }
 
 type DatabaseReader = Pick<Database, 'select'>
@@ -449,7 +452,10 @@ export function getLiveState(
 ): LiveStateDto | null {
   return db.transaction((tx): LiveStateDto | null => {
     const tournament = tx
-      .select({ revision: tournaments.revision })
+      .select({
+        revision: tournaments.revision,
+        tvDisplayState: tournaments.tvDisplayState,
+      })
       .from(tournaments)
       .where(eq(tournaments.id, tournamentId))
       .get()
@@ -469,6 +475,7 @@ export function getLiveState(
       revision: tournament.revision,
       liveMatch,
       upcomingMatches,
+      display: parseTvDisplayState(tournament.tvDisplayState),
     }
   })
 }

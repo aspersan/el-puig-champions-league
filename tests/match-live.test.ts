@@ -1584,6 +1584,11 @@ describe('getLiveState', () => {
       revision: 7,
       liveMatch: null,
       upcomingMatches: [],
+      display: {
+        mode: 'full',
+        panel: 'standings',
+        showNextMatchPopup: false,
+      },
     })
     expect(requireTournamentRow(tournamentId)).toEqual({
       revision: 7,

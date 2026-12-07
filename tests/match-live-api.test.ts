@@ -81,6 +81,11 @@ interface LiveStateBody {
   revision: number
   liveMatch: MatchBody | null
   upcomingMatches: MatchBody[]
+  display: {
+    mode: string
+    panel: string
+    showNextMatchPopup: boolean
+  }
 }
 
 interface ApiErrorBody {
@@ -1562,6 +1567,7 @@ describe('GET public live', () => {
 
     const body = JSON.parse(text) as LiveStateBody
     expect(Object.keys(body).sort()).toEqual([
+      'display',
       'liveMatch',
       'revision',
       'upcomingMatches',
