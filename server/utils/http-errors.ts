@@ -1,4 +1,5 @@
 import {
+  getQuery,
   getRouterParam,
   readBody,
   setResponseStatus,
@@ -43,6 +44,18 @@ export interface InvalidBody {
 }
 
 export type BodyResult<T> = ParsedBody<T> | InvalidBody
+
+export interface ParsedQuery<T> {
+  ok: true
+  data: T
+}
+
+export interface InvalidQuery {
+  ok: false
+  response: ApiErrorBody
+}
+
+export type QueryResult<T> = ParsedQuery<T> | InvalidQuery
 
 function formatPath(path: readonly PropertyKey[]): string {
   return path.map((segment) => String(segment)).join('.')
@@ -147,6 +160,27 @@ export async function parseJsonBody<T>(
   }
 
   const parsed = schema.safeParse(body)
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      response: jsonError(
+        event,
+        400,
+        'invalid_request',
+        toApiIssues(parsed.error),
+      ),
+    }
+  }
+
+  return { ok: true, data: parsed.data }
+}
+
+export function parseQuery<T>(
+  event: H3Event,
+  schema: ZodType<T>,
+): QueryResult<T> {
+  const parsed = schema.safeParse(getQuery(event))
 
   if (!parsed.success) {
     return {
