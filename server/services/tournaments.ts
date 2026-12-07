@@ -5,6 +5,7 @@ import {
   type NewTournament,
   type Tournament,
 } from '../database/schema'
+import { bumpTournamentRevision } from './calendar'
 import type { TiebreakerCriterion } from './standings'
 import {
   tiebreakerListSchema,
@@ -196,22 +197,109 @@ export function createTournament(
   return toTournamentDto(row)
 }
 
+function hasTiebreakerChange(
+  storedTiebreakers: string,
+  patchTiebreakers: readonly TiebreakerCriterion[],
+): boolean {
+  const currentTiebreakers = parseStoredTiebreakers(storedTiebreakers)
+
+  return (
+    currentTiebreakers.length !== patchTiebreakers.length
+    || currentTiebreakers.some(
+      (criterion, index) => criterion !== patchTiebreakers[index],
+    )
+  )
+}
+
+/**
+ * Standings and live views depend on these values, so changing any of them
+ * (to a different effective value) must invalidate cached readers through
+ * the tournament revision.
+ */
+function hasStandingsConfigurationChange(
+  current: Tournament,
+  patch: TournamentUpdateInput,
+): boolean {
+  if (patch.pointsWin !== undefined && patch.pointsWin !== current.pointsWin) {
+    return true
+  }
+
+  if (
+    patch.pointsDraw !== undefined
+    && patch.pointsDraw !== current.pointsDraw
+  ) {
+    return true
+  }
+
+  if (
+    patch.pointsLoss !== undefined
+    && patch.pointsLoss !== current.pointsLoss
+  ) {
+    return true
+  }
+
+  if (
+    patch.qualifiersPerGroup !== undefined
+    && patch.qualifiersPerGroup !== current.qualifiersPerGroup
+  ) {
+    return true
+  }
+
+  if (
+    patch.tiebreakers !== undefined
+    && hasTiebreakerChange(current.tiebreakers, patch.tiebreakers)
+  ) {
+    return true
+  }
+
+  return false
+}
+
 export function updateTournament(
   db: Database,
   id: number,
   patch: TournamentUpdateInput,
 ): TournamentDto | null {
-  const row = db
-    .update(tournaments)
-    .set({
-      ...toTournamentUpdateValues(patch),
-      updatedAt: new Date().toISOString(),
-    })
-    .where(eq(tournaments.id, id))
-    .returning()
-    .get()
+  return db.transaction((tx): TournamentDto | null => {
+    const current = tx
+      .select()
+      .from(tournaments)
+      .where(eq(tournaments.id, id))
+      .get()
 
-  return row === undefined ? null : toTournamentDto(row)
+    if (current === undefined) {
+      return null
+    }
+
+    const standingsConfigurationChanged = hasStandingsConfigurationChange(
+      current,
+      patch,
+    )
+
+    tx.update(tournaments)
+      .set({
+        ...toTournamentUpdateValues(patch),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(tournaments.id, id))
+      .run()
+
+    if (standingsConfigurationChanged) {
+      bumpTournamentRevision(tx, id)
+    }
+
+    const updated = tx
+      .select()
+      .from(tournaments)
+      .where(eq(tournaments.id, id))
+      .get()
+
+    if (updated === undefined) {
+      throw new Error(`Tournament ${id} disappeared during update`)
+    }
+
+    return toTournamentDto(updated)
+  })
 }
 
 export function deleteTournament(

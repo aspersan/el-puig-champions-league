@@ -269,7 +269,7 @@ describe('createTournament', () => {
 })
 
 describe('updateTournament', () => {
-  it('updates only the provided fields and preserves createdAt and revision', () => {
+  it('updates only the provided fields and bumps the revision on a tiebreakers change', () => {
     const tournament = create({
       name: 'Original',
       location: 'Patio',
@@ -287,7 +287,7 @@ describe('updateTournament', () => {
       name: 'Editado',
       notes: 'Notas nuevas',
       thirdPlaceMatch: true,
-      tiebreakers: ['points', 'fair_play'],
+      tiebreakers: ['points', 'manual'],
     })
     const updated = updateTournament(db, tournament.id, patch)
 
@@ -296,7 +296,7 @@ describe('updateTournament', () => {
     expect(updated?.notes).toBe('Notas nuevas')
     expect(updated?.location).toBe('Patio')
     expect(updated?.thirdPlaceMatch).toBe(true)
-    expect(updated?.tiebreakers).toEqual(['points', 'fair_play'])
+    expect(updated?.tiebreakers).toEqual(['points', 'manual'])
 
     const row = db
       .select()
@@ -305,13 +305,45 @@ describe('updateTournament', () => {
       .get()
 
     expect(row?.createdAt).toBe(oldTimestamp)
-    expect(row?.revision).toBe(7)
+    expect(row?.revision).toBe(8)
     expect(row?.updatedAt).not.toBe(oldTimestamp)
     expect(new Date(row?.updatedAt ?? '').getTime()).toBeGreaterThan(
       new Date(oldTimestamp).getTime(),
     )
-    expect(row?.tiebreakers).toBe(JSON.stringify(['points', 'fair_play']))
+    expect(row?.tiebreakers).toBe(JSON.stringify(['points', 'manual']))
     expect(row?.thirdPlaceMatch).toBe(1)
+  })
+
+  it('preserves the revision when only unrelated fields change', () => {
+    const tournament = create({
+      name: 'Original',
+      location: 'Patio',
+      notes: 'Notas originales',
+    })
+    const oldTimestamp = '2020-01-01T00:00:00.000Z'
+
+    db.$client
+      .prepare(
+        'UPDATE tournaments SET created_at = ?, updated_at = ?, revision = ? WHERE id = ?',
+      )
+      .run(oldTimestamp, oldTimestamp, 7, tournament.id)
+
+    const patch = tournamentUpdateSchema.parse({
+      name: 'Editado',
+      notes: 'Notas nuevas',
+    })
+    const updated = updateTournament(db, tournament.id, patch)
+
+    const row = db
+      .select()
+      .from(tournaments)
+      .where(eq(tournaments.id, tournament.id))
+      .get()
+
+    expect(updated?.name).toBe('Editado')
+    expect(updated?.revision).toBe(7)
+    expect(row?.revision).toBe(7)
+    expect(row?.updatedAt).not.toBe(oldTimestamp)
   })
 
   it('returns null when the tournament does not exist', () => {
