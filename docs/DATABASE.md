@@ -54,7 +54,8 @@ Fechas y horas: texto ISO 8601. `tournaments.date` (`YYYY-MM-DD`) y `tournaments
 | `knockout_start` | TEXT NOT NULL | CHECK `quarterfinal` \| `semifinal`; primera ronda eliminatoria, por defecto `semifinal` |
 | `duration_group_min`, `duration_quarterfinal_min`, `duration_semifinal_min`, `duration_third_place_min`, `duration_final_min` | INTEGER | minutos orientativos; las de cuartos y tercer puesto solo se usan si esas fases existen |
 | `break_between_min` | INTEGER NOT NULL | pausa entre partidos, por defecto 0 |
-| `revision` | INTEGER NOT NULL | sube en cada cambio de partidos del torneo; sirve al polling |
+| `revision` | INTEGER NOT NULL | contador de invalidación del polling; solo sube en las escrituras de §6 |
+| `tv_display_state` | TEXT NOT NULL | JSON del estado de la pantalla de TV; por defecto `{"mode":"full","panel":"standings","showNextMatchPopup":false}`; se valida con Zod al leerlo |
 | `created_at`, `updated_at` | TEXT NOT NULL | |
 
 ### 3.2 `groups`
@@ -150,7 +151,8 @@ Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se us
 
 ## 6. Reglas de negocio aplicadas en el servidor
 
-- Los goles y faltas cambian con sumas atómicas (`UPDATE ... SET home_goals = home_goals + 1`); el decremento no baja de 0. Cada cambio incrementa `tournaments.revision` en la misma transacción.
+- Los goles y faltas cambian con sumas atómicas (`UPDATE ... SET home_goals = home_goals + 1`); el decremento no baja de 0. Solo un cambio real incrementa `tournaments.revision` en la misma transacción: un decremento sobre un contador ya en 0 responde correctamente con `changed: false` y no sube la revisión.
+- El control en directo permite iniciar (solo `scheduled` con ambos equipos y sin otro `live`), finalizar (solo `live`; sin empate en eliminatorias, incluido el tercer puesto), reabrir (`finished` → `live`, conservando el marcador) y deshacer el inicio (`live` → `scheduled`, reseteando los cuatro contadores y las marcas de tiempo).
 - Un partido de eliminatoria **no puede finalizarse con empate**. Los penaltis se anotan como resultado normal.
 - Un partido de fase de grupos debe tener `group_id` y ambos equipos pertenecer a ese grupo.
 - Un equipo con partidos de fase de grupos no puede cambiar de grupo ni quedar sin grupo; solo se permite mantener el mismo grupo. Un sorteo completo solo se aplica si no hay partidos de fase de grupos en el torneo y debe incluir exactamente una vez a todos los equipos del torneo. Los grupos omitidos en el sorteo quedan vacíos.
@@ -163,6 +165,26 @@ Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se us
 - Reordenar exige el conjunto completo de ids de los partidos del torneo y mantiene en su `match_order` los partidos no `scheduled`; los `scheduled` se renumeran 1..N de forma atómica.
 - Desplazar horas suma un delta entero de minutos a los partidos `scheduled` con hora no nula desde un partido pivote (incluido), omitiendo los partidos ya iniciados y los que no tienen hora.
 - Si ningún partido está `live`, la pantalla de TV muestra el próximo partido programado. Cuando hay un partido siguiente, un botón o imagen revela un overlay con ese partido al pasar el ratón por encima, y se oculta al retirarlo (en pantallas táctiles, al tocar). Se detallará en `UI_DESIGN.md`.
+
+### Regla de revisión
+
+`tournaments.revision` invalida las respuestas del polling. Cada subida se hace en la misma transacción que la escritura y actualiza también `updated_at`.
+
+| Escritura | ¿Sube `revision`? |
+|---|---|
+| Control en directo: iniciar, finalizar, reabrir y deshacer inicio | Sí, siempre que la operación sea correcta |
+| Contadores de goles y faltas | Solo si el valor cambia; el decremento en 0 no |
+| Decisión manual de empate (elegir ganador) | Sí |
+| Borrar las decisiones de un grupo | Solo si había alguna (`count > 0`) |
+| `PUT` del estado de la pantalla de TV | Solo si el estado es distinto |
+| Generar o regenerar el calendario | Sí |
+| Borrar el calendario de grupo | Solo si había partidos |
+| Edición manual de partidos de la fase 8 | Sí, siempre, aunque el resultado sea idéntico (diferencia deliberada) |
+| `PATCH` del torneo | Solo si cambia de forma efectiva `pointsWin`, `pointsDraw`, `pointsLoss`, `tiebreakers` o `qualifiersPerGroup`; los tiebreakers se comparan como listas parseadas |
+| Equipos, jugadores, grupos, asignaciones y sorteo | No |
+| Crear o borrar un torneo | No aplica: la fila nace con revisión 0 y deja de existir |
+
+El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `startTime`, `location`, `notes`, `articleUrl`, `status`, `completeness`, `championName`, `runnerUpName`, `thirdPlaceMatch`, `knockoutStart`, duraciones ni `breakBetweenMin`: no alteran la clasificación calculada ni el estado en directo. `updated_at` sí cambia en cualquier `PATCH` real.
 
 ## 7. Índices
 
@@ -178,6 +200,7 @@ Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se us
 - Nunca se edita una migración ya aplicada: se crea otra nueva.
 - Se aplican con un script de migración en el despliegue, **después de copiar la base de datos** (copia de seguridad previa).
 - Ninguna migración destructiva sin aprobación del propietario.
+- `0001_dear_owl.sql` es aditiva y no destructiva: `ALTER TABLE tournaments ADD tv_display_state ... NOT NULL DEFAULT ...`. No reconstruye la tabla y las filas existentes reciben el valor por defecto.
 
 ## 9. Importación desde Google Sheets (CSV)
 

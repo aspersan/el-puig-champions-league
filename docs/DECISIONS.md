@@ -103,3 +103,10 @@ Las decisiones se escriben aquí antes de implementarse.
 ## ADR-019 — Los torneos se crean desde cero
 - **Estado:** Aceptada (2026-12-01)
 - **Decisión:** la aplicación no incluye ninguna edición fija. Cada torneo, con su fecha y configuración, se crea desde administración. Las fechas del Figma son solo de diseño.
+
+## ADR-020 — Estado de la pantalla de TV en el servidor
+- **Estado:** Aceptada (2026-12-07)
+- **Contexto:** varias pestañas de TV y el panel de administración deben mostrar el mismo modo y panel, y un cambio debe llegar a todas sin recargar.
+- **Decisión:** el estado `{ mode, panel, showNextMatchPopup }` se guarda en `tournaments.tv_display_state` con el valor por defecto `full` / `standings` / `false`. Se administra con `GET`/`PUT /api/admin/tournaments/:id/display` (reemplazo completo) y la respuesta pública de `/live` lo expone como `display`. Un `PUT` idéntico no sube `tournaments.revision`; uno distinto sí, en la misma transacción.
+- **Alternativas:** `localStorage` por navegador o parámetros de URL por pestaña; se descartan porque cada pestaña mostraría un estado distinto y el administrador no podría cambiarlas todas.
+- **Consecuencias:** el estado es único por torneo y compartido; el polling habitual propaga los cambios.
