@@ -80,7 +80,7 @@ Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)` (nec
 | `badge_path` | TEXT | ruta relativa del escudo |
 | `captain_email` | TEXT | **nunca** se expone en la API pública |
 | `group_id` | INTEGER NULL | NULL = sin grupo asignado |
-| `tiebreak_override` | INTEGER NULL | posición manual; solo se usa como último criterio |
+| `tiebreak_override` | INTEGER NULL | secuencia de decisión manual (1, 2, 3…); solo se usa como último criterio (ver §5) |
 
 Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)`, FK compuesta `(tournament_id, group_id) → groups (tournament_id, id)`, con `group_id` nulo permitido. La aplicación comprueba la unicidad del nombre sin distinguir mayúsculas, aunque la `UNIQUE` de SQLite sea case-sensitive.
 
@@ -141,6 +141,8 @@ Columnas: PJ, PG, PE, PP, GF, GC, DG, PTS y faltas. El modo **provisional** incl
 Criterios disponibles para `tiebreakers` (en el orden configurado): `points`, `head_to_head`, `goal_difference`, `goals_for`, `fair_play` (menos faltas) y `manual` (usa `tiebreak_override`). Orden por defecto confirmado: puntos → enfrentamiento directo → diferencia de goles → goles a favor → fair play → manual.
 
 Si el empate afecta a más de dos equipos, el enfrentamiento directo se calcula entre los equipos empatados.
+
+`teams.tiebreak_override` no es una posición absoluta sino una **secuencia de decisión**. Gana el valor más bajo, `NULL` queda detrás de cualquier valor y dos valores iguales siguen empatados. Al elegir un ganador para un empate, el servidor le asigna el mayor `tiebreak_override` de los equipos del grupo que están fuera del empate + 1 (o 1 si ninguno tiene valor); en empates de tres o más, la siguiente elección usa el siguiente número. Borrar las decisiones de un grupo las deja a `NULL`. Una decisión obsoleta es inerte mientras no se alcance el criterio `manual` y no se limpia automáticamente.
 
 ### Campeón y subcampeón
 

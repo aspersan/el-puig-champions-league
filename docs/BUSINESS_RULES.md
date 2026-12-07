@@ -33,14 +33,19 @@ Precisiones de implementación:
 - El criterio `manual` ordena por `teams.tiebreak_override` ascendente: gana el valor numérico más bajo. Los equipos sin valor (`null`) quedan detrás de los que lo tienen y los valores iguales siguen empatados.
 - Un grupo que sigue empatado tras aplicar todos los criterios solo se marca como **empate sin resolver** si al menos uno de sus equipos ha jugado un partido contado; al inicio del torneo, sin partidos, no se marca.
 - Dentro de un grupo sin resolver, el orden de presentación es estable por `team_id` ascendente.
+- **Entrada de `tiebreakers` (create/update):** `manual` debe ser el **último** criterio. La lista no puede estar vacía, tener repetidos ni criterios desconocidos. La lista por defecto ya termina en `manual`. Las listas antiguas guardadas sin `manual` siguen siendo legibles para mostrar la clasificación, pero no aceptan decisiones manuales (`manual_tiebreak_not_configured`) hasta que se edite la configuración.
+- **Flujo de decisión manual:** solo se decide un empate sin resolver de un grupo **completo**. El administrador elige el ganador y se le asigna el siguiente valor de la secuencia (1, 2, 3…). En empates de tres o más equipos la elección se repite entre los que siguen empatados.
+- El aviso de decisión manual solo aparece cuando el empate cruza el corte de clasificación; la API permite decidir cualquier empate sin resolver de un grupo completo. Cada grupo tiene un botón para borrar sus decisiones.
+- Las decisiones obsoletas no se limpian automáticamente: un `tiebreak_override` que ya no hace falta es inerte mientras el criterio `manual` no se alcance, y solo desaparece con el borrado explícito del grupo.
 
 ## 4. Partidos
 
-- Estados: `scheduled` → `live` → `finished`. Solo un partido `live` por torneo.
-- Goles y faltas: contadores por equipo, no negativos, sin jugador ni minuto.
+- Estados: `scheduled` → `live` → `finished`. Solo un partido `live` por torneo. Iniciar exige que el partido esté `scheduled`, que tenga ambos equipos y que no haya otro `live`.
+- `reopen` devuelve un partido `finished` a `live` conservando el marcador. `unstart` devuelve un partido `live` a `scheduled`, resetea los cuatro contadores y borra `started_at` y `finished_at`.
+- Goles y faltas: contadores por equipo, no negativos, sin jugador ni minuto. Un decremento sobre un contador ya en 0 es un no-op correcto: el partido no cambia y la revisión no sube.
 - No hay cronómetro. La duración configurada solo sirve para estimar el horario.
 - Un partido `finished` puede reabrirse o corregirse desde administración.
-- **Eliminatorias:** no se puede finalizar con empate. Si hay empate, se resuelve a penaltis y se anota el resultado final como marcador normal.
+- **Eliminatorias:** no se puede finalizar con empate, tampoco en el partido por el tercer puesto. Si hay empate, se resuelve a penaltis y se anota el resultado final como marcador normal no empatado.
 
 ## 5. Fases del torneo
 
