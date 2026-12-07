@@ -199,3 +199,53 @@ export function estimateScheduledTimes(
     new Date(startInstant + index * interval).toISOString(),
   )
 }
+
+export interface SequentialScheduleInput {
+  startAt: string | null
+  durationsMinutes: readonly (number | null)[]
+  breakMinutes: number
+}
+
+export function estimateSequentialScheduledTimes(
+  input: SequentialScheduleInput,
+): (string | null)[] {
+  const { startAt, durationsMinutes, breakMinutes } = input
+
+  if (durationsMinutes.length === 0) {
+    return []
+  }
+
+  if (!Number.isFinite(breakMinutes) || breakMinutes < 0) {
+    throw new Error(`Invalid break between matches: ${breakMinutes}`)
+  }
+
+  for (const duration of durationsMinutes) {
+    if (duration !== null && (!Number.isFinite(duration) || duration < 0)) {
+      throw new Error(`Invalid match duration: ${duration}`)
+    }
+  }
+
+  if (startAt === null) {
+    return durationsMinutes.map(() => null)
+  }
+
+  const startInstant = Date.parse(startAt)
+
+  if (Number.isNaN(startInstant)) {
+    throw new Error(`Invalid start instant: ${startAt}`)
+  }
+
+  let cursor: number | null = startInstant
+
+  return durationsMinutes.map((duration) => {
+    if (cursor === null || duration === null) {
+      cursor = null
+      return null
+    }
+
+    const value = new Date(cursor).toISOString()
+    cursor += (duration + breakMinutes) * MINUTE_IN_MILLISECONDS
+
+    return value
+  })
+}

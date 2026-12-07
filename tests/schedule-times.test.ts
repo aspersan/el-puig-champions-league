@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_TOURNAMENT_TIMEZONE,
   estimateScheduledTimes,
+  estimateSequentialScheduledTimes,
   type GroupStageTiming,
 } from '../server/utils/schedule-times'
 
@@ -185,5 +186,92 @@ describe('estimateScheduledTimes', () => {
         timing({ date: null, timezone: 'Not/AZone' }),
       ),
     ).toEqual([null, null])
+  })
+})
+
+describe('estimateSequentialScheduledTimes', () => {
+  it('uses the duration of each match plus the break between matches', () => {
+    expect(
+      estimateSequentialScheduledTimes({
+        startAt: '2026-12-18T10:00:00.000Z',
+        durationsMinutes: [20, 30, 15, 40],
+        breakMinutes: 5,
+      }),
+    ).toEqual([
+      '2026-12-18T10:00:00.000Z',
+      '2026-12-18T10:25:00.000Z',
+      '2026-12-18T11:00:00.000Z',
+      '2026-12-18T11:20:00.000Z',
+    ])
+  })
+
+  it('adds durations in UTC so DST changes do not shift the sequence', () => {
+    expect(
+      estimateSequentialScheduledTimes({
+        startAt: '2026-03-29T00:30:00.000Z',
+        durationsMinutes: [60, 60],
+        breakMinutes: 0,
+      }),
+    ).toEqual(['2026-03-29T00:30:00.000Z', '2026-03-29T01:30:00.000Z'])
+  })
+
+  it('returns all nulls when the start is unknown', () => {
+    expect(
+      estimateSequentialScheduledTimes({
+        startAt: null,
+        durationsMinutes: [20, 30, null],
+        breakMinutes: 5,
+      }),
+    ).toEqual([null, null, null])
+  })
+
+  it('returns an empty list when there are no matches', () => {
+    expect(
+      estimateSequentialScheduledTimes({
+        startAt: '2026-12-18T10:00:00.000Z',
+        durationsMinutes: [],
+        breakMinutes: 5,
+      }),
+    ).toEqual([])
+  })
+
+  it('nulls a match and every later match after the first null duration', () => {
+    expect(
+      estimateSequentialScheduledTimes({
+        startAt: '2026-12-18T10:00:00.000Z',
+        durationsMinutes: [20, null, 30],
+        breakMinutes: 5,
+      }),
+    ).toEqual(['2026-12-18T10:00:00.000Z', null, null])
+  })
+
+  it('throws for an invalid start instant', () => {
+    expect(() =>
+      estimateSequentialScheduledTimes({
+        startAt: 'not-a-date',
+        durationsMinutes: [20],
+        breakMinutes: 0,
+      }),
+    ).toThrow(/start/i)
+  })
+
+  it('throws for a negative duration', () => {
+    expect(() =>
+      estimateSequentialScheduledTimes({
+        startAt: '2026-12-18T10:00:00.000Z',
+        durationsMinutes: [20, -1],
+        breakMinutes: 0,
+      }),
+    ).toThrow(/duration/i)
+  })
+
+  it('throws for a negative break', () => {
+    expect(() =>
+      estimateSequentialScheduledTimes({
+        startAt: '2026-12-18T10:00:00.000Z',
+        durationsMinutes: [20],
+        breakMinutes: -1,
+      }),
+    ).toThrow(/break/i)
   })
 })
