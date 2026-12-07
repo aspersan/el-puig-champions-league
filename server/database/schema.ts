@@ -13,6 +13,9 @@ import {
 const DEFAULT_TIEBREAKERS =
   '["points","head_to_head","goal_difference","goals_for","fair_play","manual"]'
 
+const DEFAULT_TV_DISPLAY_STATE =
+  '{"mode":"full","panel":"standings","showNextMatchPopup":false}'
+
 function nowIso(): string {
   return new Date().toISOString()
 }
@@ -46,6 +49,9 @@ export const tournaments = sqliteTable(
     pointsDraw: integer('points_draw').notNull().default(1),
     pointsLoss: integer('points_loss').notNull().default(0),
     tiebreakers: text('tiebreakers').notNull().default(DEFAULT_TIEBREAKERS),
+    tvDisplayState: text('tv_display_state')
+      .notNull()
+      .default(DEFAULT_TV_DISPLAY_STATE),
     qualifiersPerGroup: integer('qualifiers_per_group').notNull().default(1),
     thirdPlaceMatch: integer('third_place_match').notNull().default(0),
     knockoutStart: text('knockout_start', {

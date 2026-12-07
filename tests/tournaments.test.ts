@@ -189,7 +189,11 @@ describe('createTournament', () => {
       .get()
 
     expect(row?.tiebreakers).toBe(JSON.stringify(TIEBREAKER_CRITERIA))
+    expect(row?.tvDisplayState).toBe(
+      '{"mode":"full","panel":"standings","showNextMatchPopup":false}',
+    )
     expect(row?.thirdPlaceMatch).toBe(0)
+    expect(tournament).not.toHaveProperty('tvDisplayState')
   })
 
   it('creates a tournament with the full configuration', () => {

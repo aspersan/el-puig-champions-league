@@ -14,7 +14,7 @@ import {
 
 export type TournamentDto = Omit<
   Tournament,
-  'thirdPlaceMatch' | 'tiebreakers'
+  'thirdPlaceMatch' | 'tiebreakers' | 'tvDisplayState'
 > & {
   thirdPlaceMatch: boolean
   tiebreakers: TiebreakerCriterion[]
@@ -50,8 +50,11 @@ function parseStoredTiebreakers(value: string): TiebreakerCriterion[] {
 }
 
 export function toTournamentDto(row: Tournament): TournamentDto {
+  const { tvDisplayState: _tvDisplayState, ...tournament } = row
+  void _tvDisplayState
+
   return {
-    ...row,
+    ...tournament,
     thirdPlaceMatch: row.thirdPlaceMatch === 1,
     tiebreakers: parseStoredTiebreakers(row.tiebreakers),
   }

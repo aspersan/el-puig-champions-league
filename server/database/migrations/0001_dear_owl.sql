@@ -1,0 +1,1 @@
+ALTER TABLE `tournaments` ADD `tv_display_state` text DEFAULT '{"mode":"full","panel":"standings","showNextMatchPopup":false}' NOT NULL;
