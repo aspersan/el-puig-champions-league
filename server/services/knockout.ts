@@ -243,6 +243,24 @@ function labelForSource(
   return formatSeedLabel(seed.groupName, seed.position)
 }
 
+export function hasKnockoutMatches(
+  db: Pick<Database, 'select'>,
+  tournamentId: number,
+): boolean {
+  return (
+    db
+      .select({ id: matches.id })
+      .from(matches)
+      .where(
+        and(
+          eq(matches.tournamentId, tournamentId),
+          ne(matches.stage, 'group'),
+        ),
+      )
+      .get() !== undefined
+  )
+}
+
 export function generateKnockoutBracket(
   db: Database,
   tournamentId: number,
