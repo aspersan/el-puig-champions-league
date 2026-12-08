@@ -50,9 +50,20 @@ Precisiones de implementación:
 ## 5. Fases del torneo
 
 - Fase de grupos: todos contra todos dentro de cada grupo.
-- Clasifican `qualifiers_per_group` equipos por grupo **(configurable, por defecto 1)**.
-- La primera ronda eliminatoria es `quarterfinal` o `semifinal` **(configurable, por defecto semifinal)**, seguida de la final. El partido por el tercer puesto es opcional **(configurable)**.
-- Los cruces de cada ronda eliminatoria se definen de tres formas: **manual** (el administrador elige los equipos de cada partido), **aleatoria** (sorteo entre los equipos clasificados, con vista previa y repetible hasta confirmar) o **por clasificación** (botón que rellena los cruces según la tabla, cuando los grupos han terminado). Se pueden corregir mientras el partido no esté en directo.
+- Clasifican `qualifiers_per_group` equipos por grupo **(configurable, por defecto 1)**, según la clasificación **definitiva** (solo partidos `finished`). La clasificación provisional no decide cruces.
+- El cuadro exige **exactamente 4 clasificados** si la primera ronda es `semifinal` y **exactamente 8** si es `quarterfinal`. Cualquier otro total responde `qualifier_count_mismatch`. La primera ronda y el partido por el tercer puesto son configurables (por defecto semifinal y sin tercer puesto).
+- **Generación:** solo con todos los grupos completos (si algún partido de grupo no está `finished`, `groups_incomplete`). Un empate sin resolver que **cruza el corte** de clasificación bloquea con `unresolved_tie`; un empate íntegramente dentro o fuera del corte no bloquea. Dentro del corte, el orden de los equipos empatados es por `team_id` ascendente, y el administrador puede cambiarlo con una decisión manual de empate o reasignar los cruces a mano. Generar también se rechaza si ya hay algún partido de eliminatoria iniciado (`matches_started`).
+- **Orden de cabezas de serie:** por posición y después por grupo. Ejemplos:
+  - 4 grupos × 2 clasificados: A1, B1, C1, D1, A2, B2, C2, D2. Cruces por clasificación: QF1 A1-D2, QF2 B1-C2, QF3 C1-B2, QF4 D1-A2; semifinales: SF1 A1-B2, SF2 B1-A2.
+  - 2 grupos × 2 clasificados: A1, B1, A2, B2. Semifinales: SF1 A1-B2, SF2 B1-A2.
+- **Forma del cuadro:** cuartos → semifinales → (tercer puesto opcional) → final. Con 8 equipos hay 4 cuartos, 2 semifinales, tercer puesto opcional y final; con 4 hay 2 semifinales, tercer puesto opcional y final.
+- **Cruces:** modos implementados: `classification` (rellena la primera ronda con el orden anterior, 1-N, 2-(N-1)…) y `manual` (el administrador elige los equipos de cada partido). El sorteo aleatorio con vista previa **no está implementado todavía**. Los cruces se pueden corregir mientras los partidos implicados estén `scheduled`; un partido de primera ronda ya iniciado bloquea con `matches_started`, y un partido dependiente iniciado bloquea con `dependent_match_started`.
+- **Avance:** es una acción explícita del administrador. Rellena las rondas siguientes a partir de los ganadores (y perdedores, para el tercer puesto) de los partidos `finished`. Es idempotente: si no hay nada que rellenar responde `filledCount: 0` sin subir la revisión. **No hay cascada automática:** reabrir o corregir un partido de una ronda anterior no toca los partidos dependientes; un avance posterior repara los que sigan `scheduled`, pero si el dependiente ya está `live` o `finished` responde `dependent_match_started` y hay que reabrirlo o deshacer su inicio primero.
+- **Empates:** un partido de eliminatoria no puede finalizarse empatado, tampoco el tercer puesto. Los penaltis se anotan como marcador normal no empatado.
+- **Campeón y subcampeón:** el servidor no los calcula ni los guarda; `champion_name` y `runner_up_name` son campos manuales. La interfaz muestra como campeón al ganador de la final finalizada y como subcampeón a su perdedor, y usa los campos manuales cuando la edición no tiene final.
+- **Regenerar** sustituye el cuadro completo si ningún partido de eliminatoria ha empezado; los cruces vuelven a las etiquetas provisionales.
+- **Borrar** el cuadro solo se permite si ningún partido de eliminatoria está `live` o `finished`; borra únicamente los partidos de eliminatoria.
+- **Configuración bloqueada:** con un cuadro existente no se pueden cambiar de forma efectiva `knockout_start`, `third_place_match` ni `qualifiers_per_group`; responde `knockout_matches_exist` y no escribe nada. Enviar el mismo valor está permitido. Para cambiarlos hay que borrar el cuadro.
 
 ## 6. Asignación de equipos a grupos
 

@@ -50,14 +50,14 @@ docs/
 | `GET /api/tournaments/:id/standings` | `TournamentStandingsDto` calculado; `?provisional=true` añade el partido `live` (por defecto `false`). Un borrador responde igual que un torneo inexistente. Sin `captainEmail`, `tiebreakOverride` ni `notes` | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 | `GET /api/tournaments/:id/live` | `{ revision, liveMatch, upcomingMatches, display }`; con `?since=<revision>` igual a la revisión actual responde `{ changed: false }`. Un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 
-**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints implementados: torneos, equipos, grupos, sorteo, calendario, edición manual de partidos, control en directo, clasificación, decisiones manuales de empate y pantalla de TV:
+**Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints implementados: torneos, equipos, grupos, sorteo, calendario, edición manual de partidos, control en directo, clasificación, decisiones manuales de empate, pantalla de TV y eliminatorias:
 
 | Método y ruta | Comportamiento | Códigos |
 |---|---|---|
 | `GET /api/admin/tournaments` | Lista todos los torneos, incluidos borradores y `notes` | `200` |
 | `POST /api/admin/tournaments` | Valida con `tournamentCreateSchema` | `201`, `400 invalid_request` |
 | `GET /api/admin/tournaments/:id` | Detalle de administración | `200`, `400 invalid_id`, `404 not_found` |
-| `PATCH /api/admin/tournaments/:id` | Valida con `tournamentUpdateSchema`; permite editar torneos `finished` | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
+| `PATCH /api/admin/tournaments/:id` | Valida con `tournamentUpdateSchema`; permite editar torneos `finished`; rechaza cambios efectivos de la configuración de eliminatorias si hay cuadro | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 knockout_matches_exist` |
 | `DELETE /api/admin/tournaments/:id` | Cuerpo `{ confirmName }`; si el nombre no coincide no se borra nada | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 name_mismatch` |
 | `GET /api/admin/tournaments/:id/teams` | Lista de equipos (`TeamSummaryDto`, sin correo del capitán ni `tiebreakOverride`) | `200`, `400 invalid_id`, `404 not_found` |
 | `POST /api/admin/tournaments/:id/teams` | Valida con `teamCreateWithRosterSchema`; `roster` opcional y atómico | `201`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
@@ -78,6 +78,10 @@ docs/
 | `POST /api/admin/tournaments/:id/matches/shift` | Desplaza un número entero de minutos los partidos `scheduled` desde un partido de referencia | `200 { ok: true, shiftedCount }`, `400 invalid_id`, `400 invalid_request`, `400 match_not_found`, `404 not_found` |
 | `POST /api/admin/tournaments/:id/calendar/generate` | No lee el cuerpo; genera o sustituye el calendario de la fase de grupos | `200 { ok: true, matchCount }`, `400 invalid_id`, `404 not_found`, `409 no_groups`, `409 unassigned_teams`, `409 group_too_small`, `409 matches_started`, `409 knockout_matches_exist` |
 | `DELETE /api/admin/tournaments/:id/calendar` | Borra los partidos de la fase de grupos; las eliminatorias no se tocan | `200 { ok: true, count }`, `400 invalid_id`, `404 not_found`, `409 matches_started` |
+| `POST /api/admin/tournaments/:id/knockout/generate` | No lee el cuerpo; genera o sustituye el cuadro | `200 { ok: true, matchCount, revision }`, `400 invalid_id`, `404 not_found`, `409 no_groups`, `409 groups_incomplete`, `409 unresolved_tie`, `409 qualifier_count_mismatch`, `409 matches_started` |
+| `PUT /api/admin/tournaments/:id/knockout/pairings` | Cuerpo `{ mode: 'classification' }` o `{ mode: 'manual', pairings: [{ matchId, homeTeamId, awayTeamId }] }`; asigna la primera ronda | `200 { ok: true, revision }`, `400 invalid_id`, `400 invalid_request`, `400 pairings_mismatch`, `400 match_not_first_round`, `400 team_repeated`, `400 same_team`, `404 not_found`, `404 match_not_found`, `404 team_not_found`, `409 no_knockout_matches`, `409 bracket_incomplete`, `409 groups_incomplete`, `409 unresolved_tie`, `409 qualifier_count_mismatch`, `409 matches_started`, `409 team_not_qualified`, `409 dependent_match_started` |
+| `POST /api/admin/tournaments/:id/knockout/advance` | No lee el cuerpo; rellena las rondas siguientes con los resultados `finished` | `200 { ok: true, filledCount, revision }`, `400 invalid_id`, `404 not_found`, `409 no_knockout_matches`, `409 bracket_incomplete`, `409 round_incomplete`, `409 dependent_match_started` |
+| `DELETE /api/admin/tournaments/:id/knockout` | No lee el cuerpo; borra solo los partidos de eliminatoria | `200 { ok: true, count }`, `400 invalid_id`, `404 not_found`, `409 matches_started` |
 | `GET /api/admin/tournaments/:id/standings` | `TournamentStandingsDto` calculado, incluidos los borradores; `?provisional=true` añade el partido `live` | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 | `POST /api/admin/tournaments/:id/matches/:matchId/start` | Sin cuerpo; inicia un partido `scheduled` con ambos equipos y sin otro `live` | `200 { match, revision }`, `400 invalid_id`, `404 not_found`, `409 match_not_scheduled`, `409 teams_missing`, `409 another_match_live` |
 | `POST /api/admin/tournaments/:id/matches/:matchId/finish` | Sin cuerpo; finaliza un partido `live`; rechaza el empate en eliminatorias, incluido el tercer puesto | `200 { match, revision }`, `400 invalid_id`, `404 not_found`, `409 match_not_live`, `409 knockout_draw` |
@@ -89,7 +93,7 @@ docs/
 | `GET /api/admin/tournaments/:id/display` | Estado actual de la pantalla de TV | `200 { display, revision }`, `400 invalid_id`, `404 not_found` |
 | `PUT /api/admin/tournaments/:id/display` | Cuerpo `{ mode, panel, showNextMatchPopup }`; reemplazo completo; un `PUT` idéntico no sube la revisión | `200 { display, revision }`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 
-Los equipos y las plantillas ya están implementados; no hay endpoints individuales de jugadores, la plantilla se gestiona completa con `PUT .../roster`. Los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate y el estado de la pantalla de TV también están implementados en el servidor. Quedan para sus fases la definición de cruces de eliminatorias, la subida de escudos y la importación CSV. Los endpoints de autenticación se describen en §4.
+Los equipos, las plantillas, los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate, el estado de la pantalla de TV y las eliminatorias (generación, cruces por clasificación o manuales, avance y borrado) también están implementados en el servidor. Quedan para sus fases la subida de escudos, la importación CSV, el sorteo aleatorio de eliminatorias y las pantallas. Los endpoints de autenticación se describen en §4.
 
 **Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
 
@@ -176,6 +180,57 @@ Se añaden `server/utils/round-robin.ts` y `server/utils/schedule-times.ts` como
 - `DELETE /api/admin/tournaments/:id/calendar` borra solo los partidos de grupo. Comprueba el id (`400 invalid_id`), la existencia del torneo (`404 not_found`) y responde `409 matches_started` si algún partido de grupo no está `scheduled`; si no, `200 { ok: true, count }` (también con `count: 0`). Ninguno de los dos endpoints de calendario restringe el estado del torneo.
 - El orden de comprobación general es ids, cuerpo y existencia del recurso. Estos endpoints no leen cuerpo, así que un id inválido responde `invalid_id` antes de comprobar si el torneo existe.
 - `scheduledAt` es un instante ISO en UTC (`YYYY-MM-DDTHH:mm:ss.sssZ`). La interfaz debe mostrarlo en la zona horaria del torneo (`TOURNAMENT_TIMEZONE`, por defecto `Europe/Madrid`), no en la del navegador. Las horas son estimadas y editables: un retraso real no recalcula automáticamente el resto del calendario.
+
+### Eliminatorias
+
+Se añaden `server/utils/knockout.ts` (utilidades puras) y `server/services/knockout.ts` (acceso a datos). **No hay endpoints de lectura nuevos:** `GET /api/tournaments/:id/matches` ya devuelve los partidos de eliminatoria con `stage`, `homeLabel`, `awayLabel` y `homeTeam`/`awayTeam` nulos mientras no se conozcan; `/live` también los incluye en `upcomingMatches`.
+
+- `server/utils/knockout.ts` construye la forma del cuadro (`buildKnockoutBracket`), ordena las cabezas de serie por posición y grupo (`buildKnockoutSeedOrder`), empareja 1-N / 2-(N-1)… (`pairKnockoutSeeds`), formatea las etiquetas y planifica el avance (`planBracketAdvance`). La topología usa `stage` + `id` ascendente; `match_order` es solo presentación. `server/services/knockout.ts` lee la clasificación definitiva, genera, aplica cruces, avanza y borra, siempre en una transacción. `hasKnockoutMatches(db, tournamentId)` indica si existe al menos un partido que no sea de grupo.
+- Forma: con `knockout_start = 'quarterfinal'` hay 4 cuartos, 2 semifinales, tercer puesto opcional y final; con `'semifinal'`, 2 semifinales, tercer puesto opcional y final. El cuadro exige exactamente 4 u 8 clasificados; cualquier otro total es `qualifier_count_mismatch`. Los partidos de eliminatoria reciben `round_number = NULL` y `match_order` a continuación del máximo de la fase de grupos.
+- Orden de cabezas de serie: por posición y después por grupo. Con 4 grupos × 2 clasificados: A1, B1, C1, D1, A2, B2, C2, D2; los cruces por clasificación son QF1 A1-D2, QF2 B1-C2, QF3 C1-B2, QF4 D1-A2, y las semifinales SF1 A1-B2, SF2 B1-A2. Con 2 grupos × 2 clasificados: SF1 A1-B2, SF2 B1-A2.
+- `POST .../knockout/generate` no lee el cuerpo. Comprueba el id (`400 invalid_id`) y después el servicio: `tournament_not_found` (`404 not_found`), `no_groups`, `groups_incomplete`, `unresolved_tie`, `qualifier_count_mismatch` y `matches_started` (`409` con el nombre del estado). Genera o sustituye el cuadro completo y responde `200 { ok: true, matchCount, revision }`. Un empate que cruza el corte bloquea; uno íntegramente dentro o fuera del corte no.
+- `PUT .../knockout/pairings` valida primero el id y después el cuerpo con `knockoutPairingsSchema`: `{ mode: 'classification' }` o `{ mode: 'manual', pairings: [{ matchId, homeTeamId, awayTeamId }] }`. Los objetos son estrictos y los ids enteros positivos; la validación exige partidos y equipos no repetidos y local y visitante distintos. Un id inválido responde `invalid_id` aunque el cuerpo también sea inválido; un cuerpo inválido responde `invalid_request` aunque el torneo no exista. El servicio comprueba, en orden: torneo, existencia de cuadro, estructura completa, grupos completos, empate que cruce el corte, número de clasificados, primera ronda `scheduled`, validaciones del modo manual y partidos dependientes. Aplica la primera ronda y deja las etiquetas de las rondas siguientes en una transacción; responde `200 { ok: true, revision }` y sube la revisión siempre que aplica, aunque los equipos sean los mismos.
+- `POST .../knockout/advance` no lee el cuerpo. Rellena las rondas siguientes con ganadores/perdedores de los partidos `finished`; es idempotente y responde `200 { ok: true, filledCount, revision }` (con `filledCount: 0` y sin subir revisión si no hay nada que rellenar). No hay cascada automática: reabrir o corregir un partido anterior no toca a los dependientes; un avance posterior repara los `scheduled` y responde `dependent_match_started` si el dependiente ya está `live` o `finished`.
+- `DELETE .../knockout` no lee el cuerpo. Borra solo los partidos que no son de grupo, exige que ninguno esté `live` o `finished` y responde `200 { ok: true, count }`; sube la revisión solo si `count > 0`.
+- `PATCH /api/admin/tournaments/:id` comprueba el id, el cuerpo y la existencia del torneo y, antes de escribir, si el parche cambia de forma efectiva `knockoutStart`, `thirdPlaceMatch` o `qualifiersPerGroup` y existe al menos un partido de eliminatoria: responde `409 knockout_matches_exist` sin escribir nada. Enviar el mismo valor o cambiar otros campos sigue el comportamiento normal, incluida la regla de revisión de la fase 9.
+- `POST .../calendar/generate` mantiene la regla existente: si hay partidos de grupo no `scheduled` responde `matches_started`; solo si no los hay comprueba `knockout_matches_exist`. Es decir, `matches_started` tiene prioridad. El cuadro también se rechaza con `matches_started` si algún partido de eliminatoria ya no está `scheduled`.
+
+En los cuatro endpoints, un id inválido responde `400 invalid_id` antes de leer el cuerpo o llamar al servicio. `PUT .../pairings` añade `400 invalid_request` si el cuerpo no pasa `knockoutPairingsSchema`. Las tablas siguientes recogen el resto de resultados.
+
+**Generar el cuadro**
+
+| Resultado del servicio | HTTP | Código |
+|---|---|---|
+| `generated` | `200` | `{ ok: true, matchCount, revision }` |
+| `tournament_not_found` | `404` | `not_found` |
+| `no_groups` / `groups_incomplete` / `unresolved_tie` / `qualifier_count_mismatch` / `matches_started` | `409` | el mismo nombre |
+
+**Aplicar cruces**
+
+| Resultado del servicio | HTTP | Código |
+|---|---|---|
+| `applied` | `200` | `{ ok: true, revision }` |
+| `tournament_not_found` | `404` | `not_found` |
+| `match_not_found` / `team_not_found` | `404` | el mismo nombre |
+| `pairings_mismatch` / `match_not_first_round` | `400` | el mismo nombre |
+| `team_repeated` / `same_team` | `400` | el mismo nombre (defensivo: la validación ya los rechaza como `invalid_request`) |
+| `no_knockout_matches` / `bracket_incomplete` / `groups_incomplete` / `unresolved_tie` / `qualifier_count_mismatch` / `matches_started` / `team_not_qualified` / `dependent_match_started` | `409` | el mismo nombre |
+
+**Avanzar el cuadro**
+
+| Resultado del servicio | HTTP | Código |
+|---|---|---|
+| `advanced` | `200` | `{ ok: true, filledCount, revision }` |
+| `tournament_not_found` | `404` | `not_found` |
+| `no_knockout_matches` / `bracket_incomplete` / `round_incomplete` / `dependent_match_started` | `409` | el mismo nombre |
+
+**Borrar el cuadro**
+
+| Resultado del servicio | HTTP | Código |
+|---|---|---|
+| `deleted` | `200` | `{ ok: true, count }` |
+| `tournament_not_found` | `404` | `not_found` |
+| `matches_started` | `409` | `matches_started` |
 
 ### Límites de validación de la edición manual
 
@@ -289,12 +344,14 @@ Suben la revisión:
 - Decisiones manuales de empate: elegir un ganador; borrar las decisiones de un grupo solo si había alguna (`count > 0`).
 - Estado de la pantalla de TV: solo si el estado cambia.
 - Calendario: generar o regenerar siempre; borrar el calendario de grupo solo si había partidos.
+- Eliminatorias: generar o regenerar el cuadro siempre que la operación sea correcta; aplicar cruces siempre que se aplican, aunque los equipos sean los mismos; avanzar solo si rellena algún partido (`filledCount > 0`); borrar el cuadro solo si había partidos (`count > 0`).
 - Edición manual de partidos de la fase 8: toda operación correcta, aunque no cambie nada (mismo orden, cero desplazamientos o un `PATCH` con los mismos valores). Es una diferencia deliberada con el display.
-- `PATCH /api/admin/tournaments/:id`: solo si cambia de forma efectiva `pointsWin`, `pointsDraw`, `pointsLoss`, `tiebreakers` o `qualifiersPerGroup`. Los tiebreakers se comparan como listas ya parseadas, no como texto JSON.
+- `PATCH /api/admin/tournaments/:id`: solo si cambia de forma efectiva `pointsWin`, `pointsDraw`, `pointsLoss`, `tiebreakers` o `qualifiersPerGroup`. Los tiebreakers se comparan como listas ya parseadas, no como texto JSON. Si hay cuadro y el parche cambia de forma efectiva `knockoutStart`, `thirdPlaceMatch` o `qualifiersPerGroup`, se rechaza con `knockout_matches_exist` y no sube nada.
 
 Nunca la suben:
 
-- El resto de campos del torneo: `name`, `editionLabel`, `year`, `date`, `startTime`, `location`, `notes`, `articleUrl`, `status`, `completeness`, `championName`, `runnerUpName`, `thirdPlaceMatch`, `knockoutStart`, duraciones y `breakBetweenMin`. No afectan a la clasificación ni al estado en directo; `updatedAt` sí cambia en cualquier `PATCH` real.
+- El resto de campos del torneo: `name`, `editionLabel`, `year`, `date`, `startTime`, `location`, `notes`, `articleUrl`, `status`, `completeness`, `championName`, `runnerUpName`, `thirdPlaceMatch`, `knockoutStart`, duraciones y `breakBetweenMin`. No afectan a la clasificación ni al estado en directo; `updatedAt` sí cambia en cualquier `PATCH` real que no sea rechazado por el cuadro.
+- Un `PATCH` rechazado por el cuadro: no escribe nada, así que no cambia `updatedAt` ni la revisión.
 - La gestión de equipos, jugadores, grupos, asignaciones y sorteo.
 - Crear o borrar un torneo (la fila nace con revisión 0 y deja de existir).
 

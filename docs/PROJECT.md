@@ -50,7 +50,7 @@ Cada fase incluye sus tests y actualiza la documentación que toque. Las pantall
 | 7 | Grupos y sorteo | Servidor de grupos, asignación manual y sorteo con vista previa completado (endpoints públicos y de administración); pantallas pendientes | 6 |
 | 8 | Calendario | Servidor completo (generación round-robin entrelazada con horas estimadas, listado, generación y borrado del calendario y edición manual de partidos); pantallas pendientes | 7 |
 | 9 | Directo | Servidor completo: ciclo de vida del partido en directo (iniciar, finalizar, reabrir, deshacer inicio, contadores y control de un solo `live`), clasificación provisional/definitiva, decisiones manuales de empate (secuencia de override; en empates a tres se repite la elección; borrado por grupo), estado de la pantalla de TV y regla de revisión. Las pantallas de TV y de administración quedan para la fase de UI | 3, 8 |
-| 10 | Eliminatorias | Cruces manuales, por sorteo aleatorio o desde la clasificación; tercer puesto y cuartos opcionales; sin empates al finalizar | 9 |
+| 10 | Eliminatorias | Servidor completo: cuadro de 4/8 clasificados, cruces por clasificación y manuales (sorteo aleatorio pendiente), avance explícito, borrado y bloqueo de configuración con cuadro; sin empates al finalizar. Las pantallas quedan para la fase de UI | 9 |
 | 11 | Pulido de interfaz | Responsive (TV, escritorio, móvil), estados vacíos, overlay del próximo partido | 6–10 |
 | 12 | Histórico e importación CSV | Archivo de torneos terminados, edición para correcciones, importación desde Google Sheets | 10 |
 | 13 | Seguridad y pruebas | Revisión de seguridad, tests de integración y ensayo con datos simulados | 11 |

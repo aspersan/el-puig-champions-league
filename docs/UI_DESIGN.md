@@ -64,9 +64,26 @@ Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos,
 2. Configuración del torneo (puntos, criterios de desempate, clasificados por grupo, inicio de eliminatorias, tercer puesto, duraciones, pausa, hora de inicio).
 3. Sorteo de grupos (manual y aleatorio con vista previa).
 4. Calendario: generar, y editar a mano horas, orden y equipos.
-5. Cruces de eliminatorias (manual, aleatorio con vista previa, por clasificación).
+5. Cruces de eliminatorias (manual y por clasificación; el sorteo aleatorio con vista previa queda pendiente).
 6. Resolución manual de empate (ver §6).
 7. Estados vacíos y mensajes de error de todas las anteriores.
+
+**Pantalla de eliminatorias.** El cuadro se muestra por rondas (cuartos, semifinales, tercer puesto y final) y cada partido reutiliza la tarjeta de partido. La pantalla se adapta a estos estados:
+
+- **Sin cuadro:** mensaje y botón "Generar cuadro". Si los grupos no están completos, hay un empate que cruza el corte o el número de clasificados no es 4 (semifinal) u 8 (cuartos), se explica el motivo y no se envía la petición.
+- **Cuadro sin equipos:** las primeras rondas muestran las etiquetas ("1.º Grupo A", "2.º Grupo B"); se ofrecen "Cruces por clasificación" y "Cruces manuales". El editor manual elige un equipo clasificado para cada lado de cada partido de la primera ronda; no permite repetir equipo ni poner el mismo equipo en local y visitante.
+- **Cuadro con equipos:** se muestran los equipos y las etiquetas de las rondas pendientes ("Ganador SF1", "Perdedor SF1"). Los cruces se pueden corregir mientras los partidos de la primera ronda sigan `scheduled`.
+- **En curso:** los marcadores se actualizan con `revision`. La pantalla llama a `POST .../knockout/advance` después de finalizar o reabrir un partido de eliminatoria; un `409 round_incomplete` significa "todavía no hay nada que rellenar" y se trata como no-op, no como error. Cualquier otro `409` se muestra como aviso.
+- **Terminada:** la final finalizada resalta al campeón; el subcampeón es su perdedor. `champion_name`/`runner_up_name` solo se usan cuando la edición no tiene final.
+
+Acciones y avisos:
+
+- **Generar** sustituye el cuadro completo si no hay partidos de eliminatoria iniciados; pedir confirmación si ya existe un cuadro.
+- **Borrar** el cuadro exige confirmación explícita y solo está disponible si ningún partido de eliminatoria está `live` o `finished`.
+- **Configuración bloqueada:** con un cuadro existente no se puede cambiar el inicio de eliminatorias, el tercer puesto ni los clasificados por grupo; la pantalla de configuración lo explica y remite a borrar el cuadro.
+- **Reabrir un partido anterior no propaga el cambio:** los partidos dependientes conservan sus equipos hasta el siguiente avance; si ya estaban `live`/`finished`, hay que reabrirlos o deshacer su inicio antes de avanzar.
+- **Empates:** finalizar una eliminatoria empatada está bloqueado, también el tercer puesto; se explica que los penaltis se anotan como marcador normal.
+- **Empate sin resolver que cruza el corte:** se avisa y se enlaza con la decisión manual de empate; un empate íntegramente dentro o fuera del corte no bloquea.
 
 ## 6. Reglas de interfaz
 
