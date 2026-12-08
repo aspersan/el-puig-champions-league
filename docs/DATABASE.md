@@ -46,7 +46,7 @@ Fechas y horas: texto ISO 8601. `tournaments.date` (`YYYY-MM-DD`) y `tournaments
 | `article_url` | TEXT | noticia en la web del instituto |
 | `status` | TEXT NOT NULL | CHECK `draft` \| `in_progress` \| `finished`; por defecto `draft` |
 | `completeness` | TEXT NOT NULL | CHECK `complete` \| `partial` \| `basic`; por defecto `complete` |
-| `champion_name`, `runner_up_name` | TEXT | solo para ediciones sin final registrada; si existe la final, se deducen de ella |
+| `champion_name`, `runner_up_name` | TEXT | solo para ediciones sin final registrada; el servidor no los calcula |
 | `points_win` / `points_draw` / `points_loss` | INTEGER NOT NULL | por defecto 3 / 1 / 0 |
 | `tiebreakers` | TEXT NOT NULL | lista JSON ordenada de criterios (ver §5), validada en el servidor |
 | `qualifiers_per_group` | INTEGER NOT NULL | por defecto 1 |
@@ -105,10 +105,10 @@ Restricciones: índice único parcial `UNIQUE (team_id) WHERE is_captain = 1` (u
 | `tournament_id` | INTEGER NOT NULL | FK → `tournaments.id` **ON DELETE CASCADE** |
 | `stage` | TEXT NOT NULL | CHECK `group` \| `quarterfinal` \| `semifinal` \| `third_place` \| `final` |
 | `group_id` | INTEGER NULL | solo fase de grupos |
-| `round_number` | INTEGER NULL | jornada, solo fase de grupos |
-| `match_order` | INTEGER NOT NULL | orden global en el calendario |
+| `round_number` | INTEGER NULL | jornada, solo fase de grupos; NULL en eliminatorias |
+| `match_order` | INTEGER NOT NULL | orden global en el calendario; las eliminatorias van después de los partidos de grupo |
 | `home_team_id`, `away_team_id` | INTEGER NULL | nulos hasta conocerse (eliminatorias) |
-| `home_label`, `away_label` | TEXT NULL | etiqueta provisional, p. ej. "1.º Grupo A" |
+| `home_label`, `away_label` | TEXT NULL | etiqueta provisional, p. ej. "1.º Grupo A" o "Ganador SF1"; se limpia al asignar el equipo |
 | `scheduled_at`, `started_at`, `finished_at` | TEXT NULL | |
 | `status` | TEXT NOT NULL | CHECK `scheduled` \| `live` \| `finished`; por defecto `scheduled` |
 | `home_goals`, `away_goals`, `home_fouls`, `away_fouls` | INTEGER NOT NULL | por defecto 0; cada uno con CHECK `>= 0` |
@@ -147,7 +147,7 @@ Si el empate afecta a más de dos equipos, el enfrentamiento directo se calcula 
 
 ### Campeón y subcampeón
 
-Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se usan en ediciones sin final.
+El servidor no calcula ni guarda un campo de campeón: `champion_name` y `runner_up_name` son textos manuales. La deducción del campeón (ganador de la final) y del subcampeón (su perdedor) corresponde a la interfaz, que usa los campos manuales cuando la edición no tiene final registrada.
 
 ## 6. Reglas de negocio aplicadas en el servidor
 
@@ -157,7 +157,7 @@ Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se us
 - Un partido de fase de grupos debe tener `group_id` y ambos equipos pertenecer a ese grupo.
 - Un equipo con partidos de fase de grupos no puede cambiar de grupo ni quedar sin grupo; solo se permite mantener el mismo grupo. Un sorteo completo solo se aplica si no hay partidos de fase de grupos en el torneo y debe incluir exactamente una vez a todos los equipos del torneo. Los grupos omitidos en el sorteo quedan vacíos.
 - El calendario de fase de grupos se genera por el método de rotación (round-robin) dentro de cada grupo y se entrelaza por jornada en el orden de `groups.sort_order` e `id`, con los equipos de cada grupo ordenados por `id`. Los partidos de grupo reciben `match_order` 1..N en ese orden global, sin huecos.
-- Generar el calendario exige que existan grupos, que todos los equipos del torneo tengan grupo y que cada grupo tenga al menos dos equipos. Se rechaza si algún partido de grupo no está `scheduled` o si existe cualquier partido de eliminatoria (`knockout_matches_exist`); en ese caso no se renumeran los partidos existentes.
+- Generar el calendario exige que existan grupos, que todos los equipos del torneo tengan grupo y que cada grupo tenga al menos dos equipos. Se rechaza si algún partido de grupo no está `scheduled` o si existe cualquier partido de eliminatoria (`knockout_matches_exist`); en ese caso no se renumeran los partidos existentes. El orden de comprobación es `matches_started` y después `knockout_matches_exist`.
 - Generar o regenerar sustituye todos los partidos de grupo en una transacción y sube `tournaments.revision` una vez. Borrar el calendario de grupo solo elimina partidos de grupo, no toca las eliminatorias y no sube la revisión si no había ninguno.
 - Las horas estimadas se calculan desde `date`, `start_time`, `duration_group_min` y `break_between_min`; la fecha y la hora se interpretan en `TOURNAMENT_TIMEZONE` y `scheduled_at` se guarda en UTC. Son orientativas y editables: un retraso real no recalcula el resto.
 - La edición manual solo modifica partidos `scheduled`; un partido `live` o `finished` se corrige con las herramientas de partido en directo de la fase 9.
@@ -165,6 +165,17 @@ Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se us
 - Reordenar exige el conjunto completo de ids de los partidos del torneo y mantiene en su `match_order` los partidos no `scheduled`; los `scheduled` se renumeran 1..N de forma atómica.
 - Desplazar horas suma un delta entero de minutos a los partidos `scheduled` con hora no nula desde un partido pivote (incluido), omitiendo los partidos ya iniciados y los que no tienen hora.
 - Si ningún partido está `live`, la pantalla de TV muestra el próximo partido programado. Cuando hay un partido siguiente, un botón o imagen revela un overlay con ese partido al pasar el ratón por encima, y se oculta al retirarlo (en pantallas táctiles, al tocar). Se detallará en `UI_DESIGN.md`.
+
+### Cuadro de eliminatorias
+
+- La topología del cuadro se identifica por `stage` y el `id` ascendente de los partidos de esa fase (`quarterfinal`, `semifinal`, `third_place`, `final`). `match_order` solo es orden de presentación y puede reordenarse sin cambiar los emparejamientos; no se usa para decidir qué partido alimenta a cuál.
+- `round_number` es `NULL` en eliminatorias. `home_label` y `away_label` guardan los placeholders mientras no se conoce el equipo: "1.º Grupo A" para las cabezas de serie, "Ganador CF1", "Ganador SF1", "Perdedor SF1" para las rondas siguientes. En los flujos de cruces y avance, al asignar un equipo se guardan `NULL`; al aplicar cruces se rellenan de nuevo las etiquetas de las rondas dependientes. La edición manual de un partido puede fijar equipos o etiquetas y no las limpia automáticamente.
+- Generar el cuadro comprueba, en este orden: torneo inexistente, sin grupos, algún grupo incompleto, empate sin resolver que cruza el corte, número de clasificados distinto de 4/8 según `knockout_start` y algún partido de eliminatoria no `scheduled`. Después sustituye todo el cuadro en una transacción y coloca sus `match_order` a continuación del máximo de la fase de grupos.
+- Horas estimadas de eliminatorias: la primera empieza en el último `scheduled_at` de la fase de grupos + `duration_group_min` + `break_between_min`; después se suman las duraciones por fase (`duration_quarterfinal_min`, `duration_semifinal_min`, `duration_third_place_min`, `duration_final_min`) más la pausa. Si falta la hora o la duración de la fase de grupos, o la duración de una fase concreta, esa hora y las siguientes quedan `NULL`.
+- Aplicar cruces (`classification` o `manual`) exige que el cuadro esté completo, que los grupos estén completos y sin empate que cruce el corte, el número correcto de clasificados y la primera ronda `scheduled`. En modo manual se validan ids de partido y de equipo, que los equipos sean del torneo y estén clasificados, que no se repitan y que local y visitante sean distintos. La operación es todo o nada: rellena la primera ronda y deja las etiquetas de las rondas siguientes; sube la revisión siempre que se aplica, aunque los equipos sean los mismos.
+- El avance es una acción explícita: rellena las rondas siguientes con los ganadores (y perdedores, para el tercer puesto) de los partidos `finished`. Es idempotente (`filledCount: 0` sin subir revisión) y no hay cascada automática. Reabrir o corregir un partido anterior no toca a los dependientes; un avance posterior actualiza los que sigan `scheduled` y responde `dependent_match_started` si el dependiente ya está `live` o `finished`.
+- Borrar el cuadro elimina solo los partidos que no son de grupo, exige que ninguno esté `live` o `finished` y sube la revisión solo si había partidos.
+- Con un cuadro existente, el `PATCH` del torneo rechaza cambiar de forma efectiva `knockout_start`, `third_place_match` o `qualifiers_per_group` con `knockout_matches_exist`, sin escribir nada ni subir la revisión. Enviar el mismo valor está permitido.
 
 ### Regla de revisión
 
@@ -179,12 +190,16 @@ Se deducen de la final registrada. `champion_name` y `runner_up_name` solo se us
 | `PUT` del estado de la pantalla de TV | Solo si el estado es distinto |
 | Generar o regenerar el calendario | Sí |
 | Borrar el calendario de grupo | Solo si había partidos |
+| Generar o regenerar el cuadro de eliminatorias | Sí, siempre que la operación sea correcta |
+| Aplicar cruces de eliminatorias (clasificación o manual) | Sí, siempre que la operación sea correcta, aunque los equipos sean los mismos |
+| Avanzar el cuadro de eliminatorias | Solo si rellena algún partido (`filledCount > 0`) |
+| Borrar el cuadro de eliminatorias | Solo si había partidos (`count > 0`) |
 | Edición manual de partidos de la fase 8 | Sí, siempre, aunque el resultado sea idéntico (diferencia deliberada) |
-| `PATCH` del torneo | Solo si cambia de forma efectiva `pointsWin`, `pointsDraw`, `pointsLoss`, `tiebreakers` o `qualifiersPerGroup`; los tiebreakers se comparan como listas parseadas |
+| `PATCH` del torneo | Solo si cambia de forma efectiva `pointsWin`, `pointsDraw`, `pointsLoss`, `tiebreakers` o `qualifiersPerGroup`; los tiebreakers se comparan como listas parseadas. Si hay cuadro, un cambio efectivo de `knockoutStart`, `thirdPlaceMatch` o `qualifiersPerGroup` se rechaza con `knockout_matches_exist` y no sube la revisión |
 | Equipos, jugadores, grupos, asignaciones y sorteo | No |
 | Crear o borrar un torneo | No aplica: la fila nace con revisión 0 y deja de existir |
 
-El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `startTime`, `location`, `notes`, `articleUrl`, `status`, `completeness`, `championName`, `runnerUpName`, `thirdPlaceMatch`, `knockoutStart`, duraciones ni `breakBetweenMin`: no alteran la clasificación calculada ni el estado en directo. `updated_at` sí cambia en cualquier `PATCH` real.
+El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `startTime`, `location`, `notes`, `articleUrl`, `status`, `completeness`, `championName`, `runnerUpName`, `thirdPlaceMatch`, `knockoutStart`, duraciones ni `breakBetweenMin`: no alteran la clasificación calculada ni el estado en directo. `updated_at` sí cambia en cualquier `PATCH` real que no sea rechazado por el cuadro.
 
 ## 7. Índices
 

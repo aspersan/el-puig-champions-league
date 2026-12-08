@@ -11,10 +11,12 @@ import {
 } from '../server/database/schema'
 import {
   getTournamentStandings,
+  groupNeedsManualDecision,
   type GroupStandingsDto,
   type StandingsRowDto,
   type TournamentStandingsDto,
 } from '../server/services/tournament-standings'
+import type { StandingRow } from '../server/services/standings'
 import {
   createTestDatabase,
   destroyTestDatabase,
@@ -1242,5 +1244,89 @@ describe('getTournamentStandings', () => {
     expect(serialized).not.toContain('tournamentId')
     expect(serialized).not.toContain('captain@example.com')
     expect(serialized).not.toContain('beta@example.com')
+  })
+})
+
+function standingRow(teamId: number, position: number): StandingRow {
+  return {
+    teamId,
+    position,
+    played: 1,
+    won: 0,
+    drawn: 1,
+    lost: 0,
+    goalsFor: 1,
+    goalsAgainst: 1,
+    goalDifference: 0,
+    points: 1,
+    fouls: 0,
+    unresolvedTie: false,
+  }
+}
+
+describe('groupNeedsManualDecision', () => {
+  it('needs a decision when a tie crosses the qualification cut', () => {
+    expect(
+      groupNeedsManualDecision(
+        {
+          rows: [standingRow(1, 1), standingRow(2, 2), standingRow(3, 3)],
+          unresolvedTies: [{ teamIds: [1, 2] }],
+          complete: true,
+        },
+        1,
+      ),
+    ).toBe(true)
+  })
+
+  it('does not need a decision when the tie is entirely inside the cut', () => {
+    expect(
+      groupNeedsManualDecision(
+        {
+          rows: [standingRow(1, 1), standingRow(2, 2), standingRow(3, 3)],
+          unresolvedTies: [{ teamIds: [1, 2] }],
+          complete: true,
+        },
+        2,
+      ),
+    ).toBe(false)
+  })
+
+  it('does not need a decision when the tie is entirely outside the cut', () => {
+    expect(
+      groupNeedsManualDecision(
+        {
+          rows: [standingRow(1, 1), standingRow(2, 2), standingRow(3, 3)],
+          unresolvedTies: [{ teamIds: [2, 3] }],
+          complete: true,
+        },
+        1,
+      ),
+    ).toBe(false)
+  })
+
+  it('does not need a decision when the group is incomplete', () => {
+    expect(
+      groupNeedsManualDecision(
+        {
+          rows: [standingRow(1, 1), standingRow(2, 2)],
+          unresolvedTies: [{ teamIds: [1, 2] }],
+          complete: false,
+        },
+        1,
+      ),
+    ).toBe(false)
+  })
+
+  it('does not need a decision without unresolved ties', () => {
+    expect(
+      groupNeedsManualDecision(
+        {
+          rows: [standingRow(1, 1), standingRow(2, 2)],
+          unresolvedTies: [],
+          complete: true,
+        },
+        1,
+      ),
+    ).toBe(false)
   })
 })

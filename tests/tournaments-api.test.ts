@@ -10,7 +10,7 @@ import adminListTournamentsHandler from '../server/api/admin/tournaments/index.g
 import adminCreateTournamentHandler from '../server/api/admin/tournaments/index.post'
 import publicGetTournamentHandler from '../server/api/tournaments/[id].get'
 import publicListTournamentsHandler from '../server/api/tournaments/index.get'
-import { tournaments } from '../server/database/schema'
+import { matches, tournaments } from '../server/database/schema'
 import { createTournament } from '../server/services/tournaments'
 import { adminGuard } from '../server/utils/admin-guard'
 import { hashPassword } from '../server/utils/password'
@@ -50,6 +50,9 @@ interface TournamentBody {
   status: string
   notes: string | null
   tiebreakers: string[]
+  qualifiersPerGroup: number
+  thirdPlaceMatch: boolean
+  knockoutStart: string
   revision: number
   createdAt: string
   updatedAt: string
@@ -156,6 +159,29 @@ function seedTournament(overrides: Record<string, unknown> = {}) {
   })
 
   return createTournament(testDatabase.db, input)
+}
+
+function seedTournamentWithKnockout(overrides: Record<string, unknown> = {}) {
+  const tournament = seedTournament(overrides)
+
+  testDatabase.db
+    .insert(matches)
+    .values({
+      tournamentId: tournament.id,
+      stage: 'semifinal',
+      matchOrder: 1,
+    })
+    .run()
+
+  return tournament
+}
+
+function readTournamentRow(id: number) {
+  return testDatabase.db
+    .select()
+    .from(tournaments)
+    .where(eq(tournaments.id, id))
+    .get()
 }
 
 function expectIssues(body: unknown): Issue[] {
@@ -615,6 +641,213 @@ describe('admin tournaments CRUD flow', () => {
     const updated = (await patchResponse.json()) as TournamentBody
     expect(updated.name).toBe('Torneo terminado corregido')
     expect(updated.status).toBe('finished')
+  })
+})
+
+describe('knockout configuration guard', () => {
+  const knockoutChanges: ReadonlyArray<{
+    label: string
+    patch: Record<string, unknown>
+    bumpsRevision: boolean
+  }> = [
+    {
+      label: 'knockoutStart',
+      patch: { knockoutStart: 'quarterfinal' },
+      bumpsRevision: false,
+    },
+    {
+      label: 'thirdPlaceMatch',
+      patch: { thirdPlaceMatch: true },
+      bumpsRevision: false,
+    },
+    {
+      label: 'qualifiersPerGroup',
+      patch: { qualifiersPerGroup: 2 },
+      bumpsRevision: true,
+    },
+  ]
+
+  for (const change of knockoutChanges) {
+    it(`rejects changing ${change.label} while a bracket exists without writing anything`, async () => {
+      const tournament = seedTournamentWithKnockout()
+      testDatabase.db
+        .update(tournaments)
+        .set({ updatedAt: OLD_TIMESTAMP })
+        .where(eq(tournaments.id, tournament.id))
+        .run()
+      const before = readTournamentRow(tournament.id)
+      expect(before?.updatedAt).toBe(OLD_TIMESTAMP)
+
+      const response = await adminRequest(`/api/admin/tournaments/${tournament.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(change.patch),
+      })
+
+      expect(response.status).toBe(409)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(await response.json()).toEqual({ error: 'knockout_matches_exist' })
+      expect(readTournamentRow(tournament.id)).toEqual(before)
+      expect(readTournamentRow(tournament.id)?.revision).toBe(0)
+    })
+  }
+
+  it('rejects a mixed patch with a knockout change and writes none of the other fields', async () => {
+    const tournament = seedTournamentWithKnockout()
+    const before = readTournamentRow(tournament.id)
+
+    const response = await adminRequest(`/api/admin/tournaments/${tournament.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: 'Nombre nuevo',
+        notes: 'Notas nuevas',
+        knockoutStart: 'quarterfinal',
+      }),
+    })
+
+    expect(response.status).toBe(409)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ error: 'knockout_matches_exist' })
+    expect(readTournamentRow(tournament.id)).toEqual(before)
+  })
+
+  it('allows sending the same knockout values while a bracket exists', async () => {
+    const tournament = seedTournamentWithKnockout()
+    testDatabase.db
+      .update(tournaments)
+      .set({ updatedAt: OLD_TIMESTAMP })
+      .where(eq(tournaments.id, tournament.id))
+      .run()
+
+    const response = await adminRequest(`/api/admin/tournaments/${tournament.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        knockoutStart: 'semifinal',
+        thirdPlaceMatch: false,
+        qualifiersPerGroup: 1,
+      }),
+    })
+
+    expect(response.status).toBe(200)
+    const updated = (await response.json()) as TournamentBody
+    expect(updated.knockoutStart).toBe('semifinal')
+    expect(updated.thirdPlaceMatch).toBe(false)
+    expect(updated.qualifiersPerGroup).toBe(1)
+    expect(updated.revision).toBe(0)
+    expect(updated.updatedAt).not.toBe(OLD_TIMESTAMP)
+  })
+
+  it('allows unrelated fields while a bracket exists', async () => {
+    const tournament = seedTournamentWithKnockout()
+    testDatabase.db
+      .update(tournaments)
+      .set({ updatedAt: OLD_TIMESTAMP })
+      .where(eq(tournaments.id, tournament.id))
+      .run()
+
+    const response = await adminRequest(`/api/admin/tournaments/${tournament.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Torneo renombrado' }),
+    })
+
+    expect(response.status).toBe(200)
+    const updated = (await response.json()) as TournamentBody
+    expect(updated.name).toBe('Torneo renombrado')
+    expect(updated.revision).toBe(0)
+    expect(updated.updatedAt).not.toBe(OLD_TIMESTAMP)
+  })
+
+  for (const change of knockoutChanges) {
+    it(`allows changing ${change.label} when no bracket exists`, async () => {
+      const tournament = seedTournament()
+
+      const response = await adminRequest(`/api/admin/tournaments/${tournament.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(change.patch),
+      })
+
+      expect(response.status).toBe(200)
+      const updated = (await response.json()) as TournamentBody
+      expect(updated.revision).toBe(change.bumpsRevision ? 1 : 0)
+
+      if (change.label === 'knockoutStart') {
+        expect(updated.knockoutStart).toBe('quarterfinal')
+      }
+
+      if (change.label === 'thirdPlaceMatch') {
+        expect(updated.thirdPlaceMatch).toBe(true)
+      }
+
+      if (change.label === 'qualifiersPerGroup') {
+        expect(updated.qualifiersPerGroup).toBe(2)
+      }
+    })
+  }
+
+  it('allows the change after the bracket is deleted', async () => {
+    const tournament = seedTournamentWithKnockout()
+
+    testDatabase.db
+      .delete(matches)
+      .where(eq(matches.tournamentId, tournament.id))
+      .run()
+
+    const response = await adminRequest(`/api/admin/tournaments/${tournament.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ knockoutStart: 'quarterfinal' }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(((await response.json()) as TournamentBody).knockoutStart).toBe(
+      'quarterfinal',
+    )
+  })
+
+  it('checks the id, the body and the existence before the knockout guard', async () => {
+    const tournament = seedTournamentWithKnockout()
+    const before = readTournamentRow(tournament.id)
+
+    const invalidIdResponse = await adminRequest(
+      '/api/admin/tournaments/abc',
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ knockoutStart: 'quarterfinal' }),
+      },
+    )
+    expect(invalidIdResponse.status).toBe(400)
+    expect(await invalidIdResponse.json()).toEqual({ error: 'invalid_id' })
+
+    const invalidBodyResponse = await adminRequest(
+      `/api/admin/tournaments/${tournament.id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ qualifiersPerGroup: 0 }),
+      },
+    )
+    expect(invalidBodyResponse.status).toBe(400)
+    const invalidBody = (await invalidBodyResponse.json()) as { error: string }
+    expect(invalidBody.error).toBe('invalid_request')
+    expect(
+      expectIssues(invalidBody).some(
+        (issue) => issue.path === 'qualifiersPerGroup',
+      ),
+    ).toBe(true)
+    expect(readTournamentRow(tournament.id)).toEqual(before)
+
+    const missingResponse = await adminRequest(
+      `/api/admin/tournaments/${MISSING_ID}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ knockoutStart: 'quarterfinal' }),
+      },
+    )
+    expect(missingResponse.status).toBe(404)
+    expect(await missingResponse.json()).toEqual({ error: 'not_found' })
+
+    const missingWithInvalidBodyResponse = await adminRequest(
+      `/api/admin/tournaments/${MISSING_ID}`,
+      { method: 'PATCH', body: JSON.stringify({}) },
+    )
+    expect(missingWithInvalidBodyResponse.status).toBe(400)
   })
 })
 

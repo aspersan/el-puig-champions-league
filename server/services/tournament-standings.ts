@@ -250,6 +250,23 @@ function tieStraddlesQualificationCut(
   return hasQualifyingTeam && hasEliminatedTeam
 }
 
+export function groupNeedsManualDecision(
+  group: Pick<StandingsSnapshotGroup, 'rows' | 'unresolvedTies' | 'complete'>,
+  qualifiersPerGroup: number,
+): boolean {
+  if (!group.complete) {
+    return false
+  }
+
+  const positionByTeamId = new Map(
+    group.rows.map((row) => [row.teamId, row.position] as const),
+  )
+
+  return group.unresolvedTies.some((tie) =>
+    tieStraddlesQualificationCut(tie, positionByTeamId, qualifiersPerGroup),
+  )
+}
+
 export function toTournamentStandingsDto(
   snapshot: StandingsSnapshot,
 ): TournamentStandingsDto {
@@ -258,9 +275,6 @@ export function toTournamentStandingsDto(
     groups: snapshot.groups.map((group) => {
       const teamById = new Map(
         group.teams.map((team) => [team.id, team] as const),
-      )
-      const positionByTeamId = new Map(
-        group.rows.map((row) => [row.teamId, row.position] as const),
       )
       const rows = group.rows.map((row): StandingsRowDto => {
         const team = teamById.get(row.teamId)
@@ -294,15 +308,10 @@ export function toTournamentStandingsDto(
           teamIds: [...tie.teamIds],
         })),
         complete: group.complete,
-        needsManualDecision:
-          group.complete &&
-          group.unresolvedTies.some((tie) =>
-            tieStraddlesQualificationCut(
-              tie,
-              positionByTeamId,
-              snapshot.qualifiersPerGroup,
-            ),
-          ),
+        needsManualDecision: groupNeedsManualDecision(
+          group,
+          snapshot.qualifiersPerGroup,
+        ),
       }
     }),
   }
