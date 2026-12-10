@@ -18,6 +18,8 @@
     "auth:secret": "node scripts/generate-secret.mjs"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/inter": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "0.45.4",

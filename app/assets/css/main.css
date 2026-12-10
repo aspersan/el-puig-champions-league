@@ -1,1 +1,33 @@
 @import "tailwindcss";
+@import "@fontsource/barlow-condensed/latin-700.css";
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-600.css";
+
+@theme {
+  --color-bg: #030b24;
+  --color-surface: #091b40;
+  --color-card: #0c2855;
+  --color-primary: #1768ff;
+  --color-accent: #47d7ff;
+  --color-success: #61f0b0;
+  --color-danger: #f0a0a9;
+  --color-fg: #f3f7ff;
+  --color-on-primary: #fff;
+  --color-muted: color-mix(in srgb, #f3f7ff 72%, #0c2855);
+  --color-border: color-mix(in srgb, #f3f7ff 24%, #0c2855);
+  --color-qualified: color-mix(in srgb, var(--color-primary) 25%, var(--color-bg));
+
+  --font-sans: "Inter", sans-serif;
+  --font-display: "Barlow Condensed", "Inter", sans-serif;
+  --radius-panel: 0.5rem;
+  --spacing-gutter: 1rem;
+  --spacing-gutter-wide: 3.875rem;
+  --spacing-shell: 90rem;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+}
