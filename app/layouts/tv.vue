@@ -21,21 +21,21 @@ const dateLabel = computed(() => {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col border-t-4 border-primary bg-linear-to-b from-bg to-surface font-sans text-fg">
+  <div class="tv-layout flex min-h-dvh flex-col border-t-[0.25rem] border-primary bg-linear-to-b from-bg to-surface font-sans text-fg">
     <header class="border-b border-border">
-      <div class="mx-auto flex max-w-shell flex-wrap items-center justify-between gap-x-4 gap-y-2 px-gutter py-4 lg:px-gutter-wide">
-        <AppLogo class="max-w-full" />
-        <div v-if="title || date" class="min-w-0 text-right">
-          <h1 v-if="title" class="font-display text-xl leading-tight font-bold wrap-anywhere uppercase">{{ title }}</h1>
-          <time v-if="date" :datetime="date" class="text-sm font-semibold text-muted uppercase">{{ dateLabel }}</time>
+      <div class="mx-auto flex max-w-tv-shell flex-col items-start gap-x-4 gap-y-1 px-gutter py-2.5 md:flex-row md:items-center md:justify-between md:py-4 lg:px-gutter-wide">
+        <AppLogo class="max-w-full lg:h-12" />
+        <div v-if="title || date" class="flex min-w-0 flex-col text-left md:text-right">
+          <h1 v-if="title" class="font-display text-xl leading-tight font-bold wrap-anywhere uppercase lg:text-2xl">{{ title }}</h1>
+          <time v-if="date" :datetime="date" class="text-sm font-semibold text-muted uppercase lg:text-base">{{ dateLabel }}</time>
         </div>
       </div>
     </header>
-    <main class="mx-auto w-full max-w-shell flex-1 px-gutter py-8 lg:px-gutter-wide lg:py-12">
+    <main class="mx-auto flex w-full max-w-tv-shell flex-1 flex-col px-gutter pt-3 pb-4 md:pt-4 md:pb-5 lg:px-gutter-wide">
       <slot />
     </main>
     <footer class="border-t border-border text-xs text-muted uppercase">
-      <div class="mx-auto flex max-w-shell flex-wrap justify-between gap-2 px-gutter py-4 lg:px-gutter-wide">
+      <div class="mx-auto flex max-w-tv-shell flex-wrap justify-between gap-2 px-gutter py-3 lg:px-gutter-wide lg:text-sm">
         <span>Institut Puig Castellar</span>
         <span>Fútbol sala · Santa Coloma de Gramenet</span>
       </div>

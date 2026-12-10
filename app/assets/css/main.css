@@ -23,9 +23,16 @@
   --spacing-gutter: 1rem;
   --spacing-gutter-wide: 3.875rem;
   --spacing-shell: 90rem;
+  --spacing-tv-shell: 112rem;
 }
 
 @layer base {
+  @media (min-width: 1024px) {
+    :root:has(.tv-layout) {
+      font-size: clamp(14px, calc(100vw / 120), 40px);
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 3px;
