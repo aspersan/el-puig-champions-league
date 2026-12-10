@@ -76,7 +76,7 @@ Cuando aún no hay eliminatorias generadas: EmptyState "Las eliminatorias se pub
 
 ## Admin · Control en directo — prioridad 4
 
-Layout `admin`: barra lateral izquierda (≈ 237 px): logo, etiqueta "ADMINISTRACIÓN", enlaces numerados "01 Equipos", "02 Grupos", "03 Control en directo" (activo en azul primario; más enlaces según pantallas: Calendario, Eliminatorias, Torneos), al pie "TORNEO {año} · {fecha} · {n} equipos", botón "Volver al torneo ↗" (abre la web pública) y "Cerrar sesión". Cabecera superior: "PANEL DE ORGANIZACIÓN" (cian) y a la derecha indicador de guardado ("● Guardado" en verde; "Guardando…"/"Error al guardar" según estado).
+Layout `admin`: barra lateral izquierda (≈ 237 px): logo, etiqueta "ADMINISTRACIÓN" y enlaces solo a pantallas disponibles, numerados por posición desde «01» y sin saltos. Por ahora solo aparece "01 Control en directo" (activo en azul primario). Al pie: "TORNEO {año} · {fecha} · {n} equipos", botón "Volver al torneo ↗" (abre la web pública) y "Cerrar sesión". Cabecera superior: "PANEL DE ORGANIZACIÓN" (cian) y a la derecha indicador de guardado ("● Guardado" en verde; "Guardando…"/"Error al guardar" según estado).
 
 Contenido:
 1. Título "CONTROL EN DIRECTO", subtítulo "Los cambios se guardan automáticamente y actualizan la pantalla pública." Botón "Ver pantalla pública ↗" (abre /directo en pestaña nueva).
@@ -89,7 +89,7 @@ Reglas: "−" en 0 no hace nada (sin error). Cada pulsación llama al endpoint d
 
 Selector de modo de TV: bloque adicional (no está en el Figma) con "Vista de TV: Completa / Dividida", "Panel: Clasificación / Próximos", y "Mostrar aviso de siguiente partido" (conmutador).
 
-Aviso de desempate (solo si procede, regla de UI_DESIGN.md): cuando un empate cruza el corte de clasificación y el grupo está completo, diálogo "Desempate manual" para elegir el equipo que queda primero entre los empatados.
+Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): cuando un empate cruza el corte de clasificación y el grupo está completo, diálogo "Desempate manual" para elegir el equipo que queda primero entre los empatados.
 
 ## Inicio y móvil — prioridad 5 (después)
 
