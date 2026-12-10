@@ -63,7 +63,7 @@ Las decisiones se escriben aquí antes de implementarse.
 
 ## ADR-011 — Polling HTTP
 - **Estado:** Aceptada (2026-12-01)
-- **Decisión:** polling cada ~2 s en la pantalla de directo y el panel de administración; cada 10-15 s en el resto de pantallas públicas. Se apoya en `tournaments.revision` para devolver respuestas ligeras.
+- **Decisión:** polling cada 3 s en la pantalla pública de directo sin fallos, con pausa en pestañas ocultas y reintentos según `ARCHITECTURE.md` §3; cada ~2 s en el panel de administración; cada 10-15 s en el resto de pantallas públicas. Se apoya en `tournaments.revision` para devolver respuestas ligeras.
 - **Alternativas:** SSE o WebSockets, solo si el polling resulta insuficiente.
 
 ## ADR-012 — Reglas de competición por defecto

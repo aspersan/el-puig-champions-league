@@ -26,6 +26,13 @@ Este archivo lo lee el agente de implementación (OpenCode) antes de cada tarea.
 - El correo del capitán **nunca** aparece en respuestas de la API pública.
 - Ninguna contraseña, secreto, base de datos ni archivo subido va a Git. Usa variables de entorno y mantén `.env.example` al día.
 
+## Convenciones de UI
+
+- Define los tokens de diseño solo en `@theme` de `app/assets/css/main.css`.
+- Escribe todos los textos de interfaz en español.
+- Los componentes base reciben datos por props y emiten eventos; no consultan la API.
+- Usa Tailwind y componentes propios, sin librerías de componentes.
+
 ## Pruebas
 
 - La lógica de clasificación, desempates y calendario lleva tests unitarios exhaustivos (Vitest).

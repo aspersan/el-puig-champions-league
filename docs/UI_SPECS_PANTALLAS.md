@@ -56,7 +56,7 @@ A la derecha del título: cuatro botones de grupo (Grupo A–D) en escritorio co
 
 Insignia "EN DIRECTO · PROVISIONAL" (verde) cuando hay partido en juego. Leyenda a la derecha: "PJ jugados · PG ganados · PE empatados · PP perdidos · GF / GC goles · F faltas". (El Figma usa "GA"; usar GC, goles en contra.)
 
-Cuadrícula 2×2 de tarjetas de grupo (1 columna en móvil). Cada tarjeta: título "GRUPO A" (Barlow) y, si es el del directo, insignia "EN DIRECTO". Tabla con columnas `# · Equipo · PJ · PG · PE · PP · GF · GC · F · DG · PTS`; PTS en cian y negrita. Fila de clasificado (posiciones ≤ `qualifiersPerGroup`) resaltada con barra cian a la izquierda y fondo azul; el resto con fondo de tarjeta. En móvil: se ocultan PG/PE/PP/F o se permite scroll horizontal con `#` y Equipo fijos (decisión del implementador, a revisar con captura).
+Cuadrícula 2×2 de tarjetas de grupo (1 columna en móvil). Cada tarjeta: título "GRUPO A" (Barlow) y, si es el del directo, insignia "EN DIRECTO". Tabla con columnas `# · Equipo · PJ · PG · PE · PP · GF · GC · F · DG · PTS`; PTS en cian y negrita. Fila de clasificado (posiciones ≤ `qualifiersPerGroup`) resaltada con barra cian a la izquierda y fondo azul; el resto con fondo de tarjeta. Por debajo de 640 px se muestran solo `# · Equipo · PJ · DG · PTS`, sin desplazamiento horizontal y con los nombres de equipo en un máximo de dos líneas.
 
 Empates sin resolver en el corte de clasificación: icono/nota "Empate pendiente de desempate" visible solo para administración (en público no se muestra nada especial).
 

@@ -305,7 +305,7 @@ Todas las respuestas correctas incluyen `match` (`MatchDto`) y la `revision` del
 - `GET /api/tournaments/:id/live` devuelve el estado completo: `revision`, `liveMatch` (`MatchDto` o `null`), `upcomingMatches` (hasta dos partidos `scheduled` en orden de `match_order` e `id`) y `display`.
 - Si `since` coincide con la revisión actual, responde `{ changed: false }` sin recalcular el estado. Ausente, menor o mayor que la revisión devuelve el estado completo.
 - Un borrador se oculta con el mismo `404 not_found` que un torneo inexistente; el polling no recibe `{ changed: false }` en ese caso.
-- El cliente debe conservar los últimos datos ante cualquier fallo (400, 404, 5xx o red), mostrar un indicador discreto de "sin conexión" y reintentar con espera creciente hasta un máximo. Una pantalla de TV nunca queda en blanco.
+- El cliente debe conservar los últimos datos ante cualquier fallo (400, 404, 5xx o red), mostrar un indicador discreto de "sin conexión" y reintentar tras 6, 12, 24 y luego 30 s entre fallos consecutivos. Toda respuesta correcta restablece los 3 s. El polling se pausa mientras la pestaña está oculta. Una pantalla de TV nunca queda en blanco.
 - La comprobación de `since` ocurre después de validar el id y la query y de ocultar los borradores.
 
 ### Clasificación
@@ -387,7 +387,7 @@ La guardia de `/api` aplica este orden:
 
 ## 5. Actualización en directo
 
-- Polling HTTP. Pantalla de directo y panel de administración: cada ~2 s. Resto de pantallas públicas: cada 10-15 s.
+- Polling HTTP. Pantalla pública de directo: cada 3 s sin fallos. Panel de administración: cada ~2 s. Resto de pantallas públicas: cada 10-15 s.
 - `GET /live` devuelve `revision` (de `tournaments.revision`). El cliente envía `?since=<revision>`; si no hay cambios, el servidor responde con un cuerpo mínimo `{ changed: false }`. El protocolo completo está en §3.
 - Cada escritura de partido (control en directo y edición manual), cada decisión manual de empate y cada cambio real del estado de la pantalla de TV incrementan `tournaments.revision` en la misma transacción. Los no-ops (decremento en 0, borrar decisiones con `count: 0`, `PUT` de display idéntico) no suben la revisión. La regla completa está en §3.
 - La interfaz **conserva los últimos datos** si falla una petición, muestra un indicador discreto de "sin conexión" y reintenta (con espera creciente hasta un máximo). Una pantalla de TV nunca debe quedar en blanco por un fallo puntual.
