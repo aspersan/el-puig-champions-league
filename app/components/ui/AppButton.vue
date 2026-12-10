@@ -1,6 +1,6 @@
 <script setup lang="ts">
 withDefaults(defineProps<{
-  variant?: 'primary' | 'secondary' | 'ghost'
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
   type?: 'button' | 'submit' | 'reset'
   disabled?: boolean
 }>(), {
@@ -12,6 +12,7 @@ const variantClasses = {
   primary: 'border-transparent bg-primary text-on-primary enabled:hover:bg-primary/85',
   secondary: 'border-border bg-card text-fg enabled:hover:border-accent',
   ghost: 'border-transparent text-accent enabled:hover:bg-card',
+  danger: 'border-danger/50 bg-danger/10 text-danger enabled:hover:bg-danger/20',
 }
 </script>
 

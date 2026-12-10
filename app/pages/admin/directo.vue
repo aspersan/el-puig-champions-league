@@ -1,0 +1,239 @@
+<script setup lang="ts">
+import type { MatchDto } from '../../../server/services/calendar'
+import AdminDialog from '../../components/admin/AdminDialog.vue'
+import AdminTeamCounters from '../../components/admin/AdminTeamCounters.vue'
+import AdminTvControls from '../../components/admin/AdminTvControls.vue'
+import AppButton from '../../components/ui/AppButton.vue'
+import EmptyState from '../../components/ui/EmptyState.vue'
+import ErrorState from '../../components/ui/ErrorState.vue'
+import LiveBadge from '../../components/ui/LiveBadge.vue'
+import LoadingState from '../../components/ui/LoadingState.vue'
+import SectionHeader from '../../components/ui/SectionHeader.vue'
+import { useAdminLiveControl } from '../../composables/useAdminLiveControl'
+import { matchStageLabels, matchStatusLabels, type MatchAction } from '../../utils/admin-live'
+import { estimatedMatchTime, matchSideName } from '../../utils/match-display'
+import { formatGroupLabel, tournamentDate } from '../../utils/public-tournament'
+
+definePageMeta({ layout: false })
+useHead({
+  title: 'Control en directo · El Puig Champions League',
+  meta: [{ name: 'robots', content: 'noindex' }],
+})
+
+const {
+  tournament, loading, failed, loadTournament, teamCount, groupNames, saveState, saving,
+  matches, selectedId, selectedMatch, actions, display, loadingControls, loadError, saveError,
+  advanceNotice, advanceWarning, loadControls, saveMatch, saveDisplay,
+} = useAdminLiveControl()
+
+const dialog = ref<'select' | Exclude<MatchAction, 'start'>>()
+const dialogCopy = computed(() => {
+  if (dialog.value === 'finish' && selectedMatch.value) {
+    const { homeGoals, awayGoals } = selectedMatch.value
+    return {
+      title: 'Finalizar partido',
+      question: `¿Finalizar el partido con el resultado ${homeGoals} – ${awayGoals}?`,
+      confirm: 'Finalizar',
+    }
+  }
+  if (dialog.value === 'reopen') {
+    return {
+      title: 'Corregir partido',
+      question: '¿Reabrir el partido? Volverá a estar en directo y conservará el marcador y las faltas.',
+      confirm: 'Reabrir partido',
+    }
+  }
+  if (dialog.value === 'unstart') {
+    return {
+      title: 'Reiniciar partido',
+      question: '¿Deshacer el inicio? El partido volverá a estar programado y se pondrán a cero el marcador y las faltas.',
+      confirm: 'Deshacer inicio',
+    }
+  }
+})
+
+const tournamentSummary = computed(() => {
+  if (!tournament.value) return
+
+  const { year, date } = tournament.value
+  const teams = teamCount.value
+  return [
+    `TORNEO ${year}`,
+    tournamentDate(date),
+    teams === undefined ? undefined : `${teams} ${teams === 1 ? 'equipo' : 'equipos'}`,
+  ].filter(Boolean).join(' · ')
+})
+const savedMatchNames = computed(() => selectedMatch.value && {
+  home: matchSideName(selectedMatch.value.homeTeam, selectedMatch.value.homeLabel),
+  away: matchSideName(selectedMatch.value.awayTeam, selectedMatch.value.awayLabel),
+})
+const blockedReason = computed(() => {
+  const status = selectedMatch.value?.status
+  if (actions.value?.knockoutDraw) return 'Una eliminatoria no puede terminar en empate. Anota los penaltis en el marcador.'
+  if (status === 'scheduled' && actions.value?.teamsMissing) return 'El partido necesita los dos equipos para poder iniciarse.'
+  if (status !== 'live' && actions.value?.anotherLive) return 'Ya hay otro partido en directo.'
+})
+
+function matchContext(match: MatchDto): string {
+  if (match.stage !== 'group') return matchStageLabels[match.stage]
+
+  const groupName = match.groupId === null ? undefined : groupNames.value.get(match.groupId)
+  return [
+    match.roundNumber === null ? undefined : `Jornada ${match.roundNumber}`,
+    groupName ? formatGroupLabel(groupName) : undefined,
+  ].filter(Boolean).join(' / ') || matchStageLabels.group
+}
+
+function selectMatch(id: number) {
+  selectedId.value = id
+  dialog.value = undefined
+}
+
+function confirmAction() {
+  const action = dialog.value
+  if (!action || action === 'select') return
+
+  dialog.value = undefined
+  void saveMatch({ action })
+}
+</script>
+
+<template>
+  <NuxtLayout name="admin" :tournament-summary="tournamentSummary" :save-state="saveState">
+    <div class="space-y-5">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <SectionHeader
+          title="CONTROL EN DIRECTO"
+          subtitle="Los cambios se guardan automáticamente y actualizan la pantalla pública."
+        />
+        <NuxtLink
+          to="/directo"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex min-h-11 items-center rounded-panel border border-border bg-card px-4 py-2 text-sm font-semibold hover:border-accent"
+        >Ver pantalla pública ↗</NuxtLink>
+      </div>
+
+      <p v-if="saveError" role="alert" class="rounded-panel border border-danger/50 bg-surface px-4 py-3 text-sm text-danger">{{ saveError }}</p>
+      <p v-if="advanceWarning" role="alert" class="rounded-panel border border-danger/50 bg-surface px-4 py-3 text-sm text-danger">{{ advanceWarning }}</p>
+      <p v-if="advanceNotice" role="status" class="rounded-panel border border-success/50 bg-surface px-4 py-3 text-sm text-success">{{ advanceNotice }}</p>
+
+      <LoadingState v-if="loading || loadingControls" />
+      <ErrorState v-else-if="failed" message="No se pudo cargar el torneo." retryable @retry="loadTournament" />
+      <EmptyState v-else-if="!tournament" message="No hay un torneo actual." />
+      <ErrorState v-else-if="loadError" :message="loadError" retryable @retry="loadControls" />
+
+      <template v-else>
+        <section class="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-surface p-4">
+          <div class="space-y-1">
+            <h2 class="text-xs font-semibold tracking-widest text-accent">PARTIDO ACTUAL</h2>
+            <p v-if="selectedMatch && savedMatchNames" class="font-semibold">
+              {{ matchContext(selectedMatch) }} · {{ savedMatchNames.home }} — {{ savedMatchNames.away }}
+            </p>
+            <p v-else class="text-sm text-muted">Ningún partido seleccionado.</p>
+          </div>
+          <AppButton
+            variant="secondary"
+            :disabled="saving || !matches.length"
+            aria-haspopup="dialog"
+            @click="dialog = 'select'"
+          >Cambiar partido ▾</AppButton>
+        </section>
+
+        <template v-if="selectedMatch && savedMatchNames && actions">
+          <div class="grid gap-4 md:grid-cols-2">
+            <AdminTeamCounters
+              side="home"
+              :team="selectedMatch.homeTeam"
+              :name="savedMatchNames.home"
+              :goals="selectedMatch.homeGoals"
+              :fouls="selectedMatch.homeFouls"
+              :disabled="saving || !actions.counters"
+              @adjust="saveMatch({ action: 'counters', adjustment: $event })"
+            />
+            <AdminTeamCounters
+              side="away"
+              :team="selectedMatch.awayTeam"
+              :name="savedMatchNames.away"
+              :goals="selectedMatch.awayGoals"
+              :fouls="selectedMatch.awayFouls"
+              :disabled="saving || !actions.counters"
+              @adjust="saveMatch({ action: 'counters', adjustment: $event })"
+            />
+          </div>
+
+          <section aria-label="Estado del partido" class="space-y-3 rounded-panel border border-border bg-surface p-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <LiveBadge v-if="selectedMatch.status === 'live'" />
+              <p v-else class="text-xs font-semibold tracking-widest text-muted uppercase">
+                {{ matchStatusLabels[selectedMatch.status] }}
+              </p>
+              <div class="flex flex-wrap gap-2">
+                <AppButton variant="secondary" :disabled="saving || !actions.start" @click="saveMatch({ action: 'start' })">
+                  Iniciar partido
+                </AppButton>
+                <AppButton :disabled="saving || !actions.finish" aria-haspopup="dialog" @click="dialog = 'finish'">
+                  Finalizar
+                </AppButton>
+                <AppButton
+                  variant="danger"
+                  :disabled="saving || (!actions.reopen && !actions.unstart)"
+                  aria-haspopup="dialog"
+                  @click="dialog = actions.reopen ? 'reopen' : 'unstart'"
+                >Corregir / reiniciar</AppButton>
+              </div>
+            </div>
+            <p v-if="blockedReason" class="text-sm text-muted">{{ blockedReason }}</p>
+          </section>
+        </template>
+        <EmptyState
+          v-else
+          :message="matches.length ? 'Selecciona un partido para consultar o corregir el resultado.' : 'Todavía no hay partidos en el calendario.'"
+        />
+
+        <AdminTvControls v-if="display" :display="display" :disabled="saving" @change="saveDisplay" />
+      </template>
+
+      <AdminDialog v-if="dialog === 'select'" title="Seleccionar partido" @cancel="dialog = undefined">
+        <ul class="space-y-2">
+          <li
+            v-for="match in matches"
+            :key="match.id"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-card p-3"
+          >
+            <div class="space-y-1">
+              <p class="text-xs font-semibold text-accent">{{ matchContext(match) }}</p>
+              <p class="font-semibold">
+                {{ matchSideName(match.homeTeam, match.homeLabel) }} — {{ matchSideName(match.awayTeam, match.awayLabel) }}
+              </p>
+              <p class="text-sm text-muted">
+                <template v-if="match.scheduledAt">
+                  <time :datetime="match.scheduledAt">{{ estimatedMatchTime(match.scheduledAt, 'Europe/Madrid') }}</time> · hora estimada ·
+                </template>
+                {{ matchStatusLabels[match.status] }}<template v-if="match.id === selectedId"> · Seleccionado</template>
+              </p>
+            </div>
+            <AppButton
+              variant="secondary"
+              :aria-label="`Seleccionar: ${matchSideName(match.homeTeam, match.homeLabel)} contra ${matchSideName(match.awayTeam, match.awayLabel)}`"
+              @click="selectMatch(match.id)"
+            >Seleccionar →</AppButton>
+          </li>
+        </ul>
+        <div class="mt-4 flex justify-end">
+          <AppButton variant="secondary" @click="dialog = undefined">Cancelar</AppButton>
+        </div>
+      </AdminDialog>
+
+      <AdminDialog v-else-if="dialogCopy" :title="dialogCopy.title" @cancel="dialog = undefined">
+        <p>{{ dialogCopy.question }}</p>
+        <div class="mt-5 flex flex-wrap justify-end gap-2">
+          <AppButton variant="secondary" @click="dialog = undefined">Cancelar</AppButton>
+          <AppButton :variant="dialog === 'finish' ? 'primary' : 'danger'" @click="confirmAction">
+            {{ dialogCopy.confirm }}
+          </AppButton>
+        </div>
+      </AdminDialog>
+    </div>
+  </NuxtLayout>
+</template>
