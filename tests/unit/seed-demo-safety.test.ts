@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { assertDevelopment, assertSafeDemoTarget } from '../../scripts/seed-demo'
+import { assertDevelopment, assertSafeDemoTarget, parseDemoStage } from '../../scripts/seed-demo'
 
 let directory: string
 let target: string
@@ -18,6 +18,18 @@ afterEach(() => {
 })
 
 describe('demo database safety', () => {
+  it('defaults to the live stage and accepts the three knockout stages', () => {
+    expect(parseDemoStage([])).toBe('directo')
+    for (const stage of ['semifinales', 'final', 'campeon']) {
+      expect(parseDemoStage([`--stage=${stage}`])).toBe(stage)
+    }
+  })
+
+  it('rejects unknown stages and extra arguments', () => {
+    expect(() => parseDemoStage(['--stage=otro'])).toThrow('Fase no válida')
+    expect(() => parseDemoStage(['--stage=final', '--stage=campeon'])).toThrow('Fase no válida')
+  })
+
   it('refuses production in either environment source', () => {
     expect(() => assertDevelopment('production', undefined)).toThrow('NODE_ENV=production')
     expect(() => assertDevelopment(undefined, 'production')).toThrow('NODE_ENV=production')

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, shallowRef, type EffectScope } from 'vue'
-import { useTvStandings } from '../../app/composables/useTvStandings'
+import { useRevisionStandings } from '../../app/composables/useRevisionStandings'
 import type { MatchDto } from '../../server/services/calendar'
 import type { LiveStateDto } from '../../server/services/match-live'
 import type { TournamentStandingsDto } from '../../server/services/tournament-standings'
@@ -26,7 +26,7 @@ function table(revision: number): TournamentStandingsDto {
 }
 
 function start() {
-  const result = scope.run(() => useTvStandings(7, live))
+  const result = scope.run(() => useRevisionStandings(7, live))
   if (!result) throw new Error('Standings scope is not active')
   return result
 }
@@ -44,7 +44,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('useTvStandings', () => {
+describe('useRevisionStandings', () => {
   it('waits for live data, then loads each revision only once', async () => {
     fetch.mockResolvedValueOnce(table(0)).mockResolvedValueOnce(table(1))
     const { standings } = start()

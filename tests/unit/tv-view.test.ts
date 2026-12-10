@@ -6,7 +6,6 @@ import {
   nextMatchPopup,
   selectTvGroup,
   selectTvView,
-  tvGroupLabel,
   tvQualificationNote,
 } from '../../app/utils/tv-view'
 
@@ -72,11 +71,6 @@ describe('TV standings presentation', () => {
     expect(selectTvGroup(groups, 4, 2)).toBe(2)
     expect(selectTvGroup(groups, null, null)).toBe(1)
     expect(selectTvGroup([], null, 2)).toBeNull()
-  })
-
-  it('formats group labels without duplicating their prefix', () => {
-    expect(tvGroupLabel('A')).toBe('Grupo A')
-    expect(tvGroupLabel('Grupo A')).toBe('Grupo A')
   })
 
   it('uses the configured starting round and number of qualifying places', () => {
