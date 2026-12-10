@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import type { MatchDto } from '../../server/services/calendar'
+import { defaultMatchId, describeAdminError, matchActions } from '../../app/utils/admin-live'
+
+function match(overrides: Partial<MatchDto> = {}): MatchDto {
+  return {
+    id: 1,
+    tournamentId: 1,
+    stage: 'group',
+    groupId: 1,
+    roundNumber: 1,
+    matchOrder: 1,
+    homeTeam: { id: 1, name: 'Local', shirtColor: null, badgePath: null },
+    awayTeam: { id: 2, name: 'Visitante', shirtColor: null, badgePath: null },
+    homeLabel: null,
+    awayLabel: null,
+    scheduledAt: null,
+    status: 'scheduled',
+    homeGoals: 0,
+    awayGoals: 0,
+    homeFouls: 0,
+    awayFouls: 0,
+    ...overrides,
+  }
+}
+
+describe('default admin match', () => {
+  it('prefers the live match over earlier scheduled matches', () => {
+    expect(defaultMatchId([match(), match({ id: 2, status: 'live', matchOrder: 2 })])).toBe(2)
+  })
+
+  it('chooses by match order and then by ID, ignoring finished matches', () => {
+    expect(defaultMatchId([
+      match({ id: 3, matchOrder: 2 }),
+      match({ id: 8, matchOrder: 1 }),
+      match({ id: 1, status: 'finished', matchOrder: 0 }),
+      match({ id: 4, matchOrder: 1 }),
+    ])).toBe(4)
+  })
+
+  it('leaves selection empty if there are no scheduled or live matches', () => {
+    expect(defaultMatchId([match({ status: 'finished' })])).toBeUndefined()
+    expect(defaultMatchId([])).toBeUndefined()
+  })
+})
+
+describe('enabled match actions', () => {
+  it('only starts a scheduled match with two teams and no other live match', () => {
+    expect(matchActions(match(), undefined)).toMatchObject({
+      start: true, finish: false, reopen: false, unstart: false, counters: false,
+    })
+    expect(matchActions(match({ homeTeam: null }), undefined)).toMatchObject({ start: false, teamsMissing: true })
+    expect(matchActions(match({ awayTeam: null }), undefined).start).toBe(false)
+    expect(matchActions(match(), 2)).toMatchObject({ start: false, anotherLive: true })
+  })
+
+  it('permits counters, finish and undo during a live group match, including a draw', () => {
+    expect(matchActions(match({ status: 'live' }), 1)).toMatchObject({
+      start: false, finish: true, reopen: false, unstart: true, counters: true,
+    })
+  })
+
+  it.each(['quarterfinal', 'semifinal', 'third_place', 'final'] as const)('only finishes a %s with a winner', (stage) => {
+    expect(matchActions(match({ status: 'live', stage }), 1)).toMatchObject({
+      finish: false, knockoutDraw: true, unstart: true, counters: true,
+    })
+    expect(matchActions(match({ status: 'live', stage, awayGoals: 1 }), 1).finish).toBe(true)
+  })
+
+  it('only reopens a finished match if no other match is live', () => {
+    const finished = match({ status: 'finished' })
+    expect(matchActions(finished, undefined)).toMatchObject({
+      start: false, finish: false, reopen: true, unstart: false, counters: false,
+    })
+    expect(matchActions(finished, 2).reopen).toBe(false)
+  })
+})
+
+describe('admin error messages', () => {
+  it('translates known conflicts and uses safe fallbacks for network and unknown failures', () => {
+    expect(describeAdminError({ status: 409, error: { error: 'another_match_live' } })).toBe('Ya hay otro partido en directo.')
+    expect(describeAdminError({ status: 409, error: { error: 'match_not_live' } })).toBe('El partido ya no está en directo.')
+    expect(describeAdminError({ status: null, error: { error: 'request_failed' } })).toBe('No se pudo conectar con el servidor.')
+    expect(describeAdminError({ status: 500, error: { error: 'internal_error' } })).toBe('No se pudieron guardar los cambios.')
+  })
+})
