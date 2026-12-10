@@ -1,0 +1,53 @@
+<script setup lang="ts">
+import type { MatchDto } from '../../../server/services/calendar'
+import { estimatedMatchTime, matchSideName } from '../../utils/match-display'
+import LiveBadge from './LiveBadge.vue'
+import TeamBadge from './TeamBadge.vue'
+
+const props = withDefaults(defineProps<{
+  match: MatchDto
+  groupName?: string
+  timeZone?: string
+}>(), { timeZone: 'Europe/Madrid' })
+
+const homeName = computed(() => matchSideName(props.match.homeTeam, props.match.homeLabel))
+const awayName = computed(() => matchSideName(props.match.awayTeam, props.match.awayLabel))
+const scheduled = computed(() => props.match.status === 'scheduled')
+const time = computed(() => scheduled.value
+  ? estimatedMatchTime(props.match.scheduledAt, props.timeZone)
+  : null)
+</script>
+
+<template>
+  <article class="rounded-panel border-l-4 border-primary bg-card p-3 sm:p-4">
+    <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
+      <div class="flex min-w-0 flex-col items-center gap-2 sm:flex-row">
+        <TeamBadge v-if="match.homeTeam" :name="homeName" :src="match.homeTeam.badgePath" decorative />
+        <span class="min-w-0 text-center font-display text-xl leading-tight font-bold wrap-anywhere uppercase sm:text-left" :class="{ 'text-muted': !match.homeTeam }">
+          {{ homeName }}
+        </span>
+      </div>
+      <p class="font-display text-3xl leading-none font-bold whitespace-nowrap tabular-nums sm:text-4xl">
+        <span v-if="!scheduled" class="sr-only">Resultado: </span>
+        <span :aria-hidden="scheduled || undefined">
+          {{ scheduled ? '—' : match.homeGoals }} <span class="text-accent">:</span> {{ scheduled ? '—' : match.awayGoals }}
+        </span>
+      </p>
+      <div class="flex min-w-0 flex-col items-center gap-2 sm:flex-row-reverse">
+        <TeamBadge v-if="match.awayTeam" :name="awayName" :src="match.awayTeam.badgePath" decorative />
+        <span class="min-w-0 text-center font-display text-xl leading-tight font-bold wrap-anywhere uppercase sm:text-right" :class="{ 'text-muted': !match.awayTeam }">
+          {{ awayName }}
+        </span>
+      </div>
+    </div>
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted">
+      <div class="flex flex-wrap items-center gap-1">
+        <span v-if="groupName" class="font-semibold uppercase">{{ groupName }}</span>
+        <span v-if="groupName && time" aria-hidden="true">·</span>
+        <span v-if="time"><time :datetime="match.scheduledAt ?? undefined">{{ time }}</time> · hora estimada</span>
+      </div>
+      <LiveBadge v-if="match.status === 'live'" />
+      <span v-else class="font-semibold uppercase">{{ scheduled ? 'Próximamente' : 'Finalizado' }}</span>
+    </div>
+  </article>
+</template>
