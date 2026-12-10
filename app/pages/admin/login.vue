@@ -1,93 +1,62 @@
 <script setup lang="ts">
-const password = ref('')
-const errorMessage = ref('')
-const isSubmitting = ref(false)
+import AppButton from '../../components/ui/AppButton.vue'
+import AppLogo from '../../components/ui/AppLogo.vue'
+import SectionHeader from '../../components/ui/SectionHeader.vue'
+import { useApi } from '../../composables/useApi'
+import { adminReturnPath, describeLoginError } from '../../utils/admin-auth'
 
 useHead({
-  title: 'Acceso de administración',
+  title: 'Acceso de administración · El Puig Champions League',
   meta: [{ name: 'robots', content: 'noindex' }],
 })
 
+const route = useRoute()
+const api = useApi()
+const password = ref('')
+const visible = ref(false)
+const errorMessage = ref('')
+const isSubmitting = ref(false)
+const sessionCheck = new AbortController()
+const submission = new AbortController()
+
+function enterPanel() {
+  return navigateTo(adminReturnPath(route.query.redirect), { replace: true })
+}
+
 onMounted(async () => {
-  try {
-    await $fetch('/api/admin/session')
-    await navigateTo('/admin')
-  } catch {
-    // There is no active session; keep the login form visible.
-  }
+  const session = await api<{ authenticated: boolean }>('/api/admin/session', {
+    retry: 0,
+    timeout: 10000,
+    signal: sessionCheck.signal,
+  })
+  if (!sessionCheck.signal.aborted && session.ok && session.data.authenticated) await enterPanel()
+})
+onBeforeUnmount(() => {
+  sessionCheck.abort()
+  submission.abort()
 })
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function getStatusCode(error: unknown): number | undefined {
-  if (!isRecord(error) || typeof error.statusCode !== 'number') {
-    return undefined
-  }
-
-  return error.statusCode
-}
-
-function getRetryAfterMinutes(error: unknown): number {
-  if (!isRecord(error) || !isRecord(error.response)) {
-    return 1
-  }
-
-  const headers = error.response.headers
-
-  if (!(headers instanceof Headers)) {
-    return 1
-  }
-
-  const retryAfter = Number(headers.get('retry-after'))
-
-  if (!Number.isFinite(retryAfter) || retryAfter <= 0) {
-    return 1
-  }
-
-  return Math.max(1, Math.ceil(retryAfter / 60))
-}
-
-function describeLoginError(error: unknown): string {
-  const statusCode = getStatusCode(error)
-
-  if (statusCode === 401) {
-    return 'Contraseña incorrecta'
-  }
-
-  if (statusCode === 429) {
-    return `Demasiados intentos. Inténtalo de nuevo en ${getRetryAfterMinutes(error)} minutos.`
-  }
-
-  if (statusCode === 500) {
-    return 'El servidor no está configurado correctamente'
-  }
-
-  if (statusCode === undefined) {
-    return 'No se pudo conectar con el servidor'
-  }
-
-  return 'No se pudo iniciar sesión'
-}
-
 async function submit() {
-  if (isSubmitting.value) {
-    return
-  }
+  if (isSubmitting.value) return
 
+  sessionCheck.abort()
   errorMessage.value = ''
   isSubmitting.value = true
-
   try {
+    // Keep the response headers so the rate-limit message can use Retry-After.
     await $fetch('/api/admin/login', {
       method: 'POST',
       body: { password: password.value },
+      retry: 0,
+      timeout: 10000,
+      signal: submission.signal,
+    }).catch((error: unknown) => {
+      if (!submission.signal.aborted) errorMessage.value = describeLoginError(error)
     })
+    if (submission.signal.aborted || errorMessage.value) return
 
-    await navigateTo('/admin')
-  } catch (error) {
-    errorMessage.value = describeLoginError(error)
+    password.value = ''
+    await enterPanel()
   } finally {
     isSubmitting.value = false
   }
@@ -95,44 +64,54 @@ async function submit() {
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-slate-950 px-6 text-white">
-    <section class="w-full max-w-sm">
-      <h1 class="text-2xl font-bold">
-        Acceso de administración
-      </h1>
-      <p class="mt-2 text-sm text-slate-400">
-        Introduce la contraseña para entrar en el panel.
-      </p>
+  <div class="grid min-h-dvh grid-rows-[auto_1fr] bg-bg bg-[radial-gradient(ellipse_at_50%_0%,var(--color-card),transparent_65%)] font-sans text-fg">
+    <header class="px-gutter py-6 lg:px-gutter-wide">
+      <NuxtLink to="/" class="inline-block">
+        <AppLogo />
+      </NuxtLink>
+    </header>
 
-      <form class="mt-6 space-y-4" @submit.prevent="submit">
-        <div>
-          <label for="admin-password" class="mb-2 block text-sm font-medium">
-            Contraseña
-          </label>
-          <input
-            id="admin-password"
-            v-model="password"
-            type="password"
-            autocomplete="current-password"
-            autofocus
-            required
-            :disabled="isSubmitting"
-            class="w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-white outline-none focus:border-emerald-400 disabled:opacity-60"
-          >
-        </div>
+    <main class="grid place-items-center px-gutter pt-6 pb-16">
+      <section class="w-full max-w-lg space-y-6 rounded-panel border border-border bg-surface p-6 shadow-2xl sm:p-10">
+        <SectionHeader
+          eyebrow="ÁREA PRIVADA"
+          title="LISTOS PARA EL PARTIDO"
+          subtitle="Controla el torneo, sin perder una jugada."
+        />
+        <form class="space-y-4" @submit.prevent="submit">
+          <div class="space-y-2">
+            <label for="admin-password" class="block text-sm font-semibold">Contraseña</label>
+            <div class="flex rounded-panel border border-border bg-bg focus-within:border-accent">
+              <input
+                id="admin-password"
+                v-model="password"
+                :type="visible ? 'text' : 'password'"
+                autocomplete="current-password"
+                required
+                maxlength="200"
+                :disabled="isSubmitting"
+                :aria-describedby="errorMessage ? 'login-error' : undefined"
+                class="min-w-0 flex-1 rounded-panel bg-transparent px-3 py-2"
+              >
+              <AppButton variant="ghost" aria-controls="admin-password" @click="visible = !visible">
+                {{ visible ? 'Ocultar' : 'Mostrar' }}
+              </AppButton>
+            </div>
+          </div>
+          <p v-if="errorMessage" id="login-error" role="alert" class="text-sm text-danger">{{ errorMessage }}</p>
+          <AppButton type="submit" class="w-full" :disabled="isSubmitting">
+            {{ isSubmitting ? 'Entrando…' : 'Entrar al panel →' }}
+          </AppButton>
+        </form>
 
-        <p v-if="errorMessage" role="alert" class="text-sm text-red-400">
-          {{ errorMessage }}
-        </p>
-
-        <button
-          type="submit"
-          :disabled="isSubmitting"
-          class="w-full rounded-md bg-emerald-500 px-4 py-2 font-semibold text-slate-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+        <p class="text-center text-sm text-muted">Solo para la organización del torneo.</p>
+        <NuxtLink
+          to="/"
+          class="flex min-h-11 items-center justify-center rounded-panel border border-border bg-card px-4 py-2 text-sm font-semibold hover:border-accent"
         >
-          Entrar
-        </button>
-      </form>
-    </section>
-  </main>
+          ← Volver al torneo
+        </NuxtLink>
+      </section>
+    </main>
+  </div>
 </template>

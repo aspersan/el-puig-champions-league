@@ -1,17 +1,88 @@
 <script setup lang="ts">
+import AppButton from '../components/ui/AppButton.vue'
 import AppLogo from '../components/ui/AppLogo.vue'
+import { useApi } from '../composables/useApi'
+import type { SaveState } from '../utils/admin-live'
+
+const props = defineProps<{
+  tournamentSummary?: string
+  saveState: SaveState
+}>()
+const links = [{ to: '/admin/directo', label: 'Control en directo' }]
+const saveLabels: Record<SaveState, string> = {
+  saved: '● Guardado',
+  saving: 'Guardando…',
+  error: 'Error al guardar',
+}
+const saveColors: Record<SaveState, string> = {
+  saved: 'text-success',
+  saving: 'text-muted',
+  error: 'text-danger',
+}
+const api = useApi()
+const loggingOut = ref(false)
+const logoutError = ref('')
+
+async function logout() {
+  if (loggingOut.value || props.saveState === 'saving') return
+
+  loggingOut.value = true
+  logoutError.value = ''
+  try {
+    const result = await api('/api/admin/logout', { method: 'POST', retry: 0, timeout: 10000 })
+    if (result.ok || result.status === 401) await navigateTo('/admin/login', { replace: true })
+    else logoutError.value = 'No se pudo cerrar sesión. Inténtalo de nuevo.'
+  } finally {
+    loggingOut.value = false
+  }
+}
 </script>
 
 <template>
-  <div class="min-h-screen bg-bg font-sans text-fg">
-    <header class="border-b border-border bg-surface">
-      <div class="mx-auto flex max-w-shell flex-wrap items-center justify-between gap-4 px-gutter py-4 lg:px-gutter-wide">
+  <div class="min-h-dvh bg-bg font-sans text-fg md:grid md:grid-cols-[14.8125rem_minmax(0,1fr)]">
+    <aside class="flex flex-col gap-6 border-b border-border bg-surface px-4 py-5 md:sticky md:top-0 md:h-dvh md:self-start md:overflow-y-auto md:border-r md:border-b-0 md:py-7">
+      <div class="space-y-5">
         <AppLogo />
-        <span class="text-sm font-semibold text-accent uppercase">Administración</span>
+        <p class="text-xs font-semibold tracking-widest text-accent">ADMINISTRACIÓN</p>
+        <nav aria-label="Administración">
+          <ul class="space-y-1">
+            <li v-for="(link, index) in links" :key="link.to">
+              <NuxtLink
+                :to="link.to"
+                exact-active-class="bg-primary text-on-primary"
+                class="flex items-center gap-2 rounded-panel px-3 py-3 text-sm font-semibold hover:bg-primary/85"
+              >
+                <span aria-hidden="true" class="tabular-nums">{{ String(index + 1).padStart(2, '0') }}</span>
+                {{ link.label }}
+              </NuxtLink>
+            </li>
+          </ul>
+        </nav>
       </div>
-    </header>
-    <main class="mx-auto max-w-shell px-gutter py-8 lg:px-gutter-wide lg:py-12">
-      <slot />
-    </main>
+
+      <footer class="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-4 md:block md:space-y-3">
+        <p v-if="tournamentSummary" class="w-full text-xs font-semibold text-muted">{{ tournamentSummary }}</p>
+        <NuxtLink
+          to="/"
+          class="flex min-h-11 items-center justify-center rounded-panel border border-border bg-card px-3 py-2 text-sm font-semibold hover:border-accent"
+        >Volver al torneo ↗</NuxtLink>
+        <AppButton variant="ghost" class="md:w-full" :disabled="loggingOut || saveState === 'saving'" @click="logout">
+          {{ loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión' }}
+        </AppButton>
+        <p v-if="logoutError" role="alert" class="text-sm text-danger">{{ logoutError }}</p>
+      </footer>
+    </aside>
+
+    <div class="min-w-0">
+      <header class="border-b border-border bg-surface">
+        <div class="mx-auto flex max-w-shell flex-wrap items-center justify-between gap-3 px-gutter py-4 lg:px-8">
+          <p class="text-xs font-semibold tracking-widest text-accent">PANEL DE ORGANIZACIÓN</p>
+          <p role="status" class="text-sm font-semibold" :class="saveColors[saveState]">{{ saveLabels[saveState] }}</p>
+        </div>
+      </header>
+      <main class="mx-auto max-w-shell px-gutter py-7 lg:px-8 lg:py-10">
+        <slot />
+      </main>
+    </div>
   </div>
 </template>

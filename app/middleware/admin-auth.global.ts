@@ -1,16 +1,21 @@
-// This middleware is a UI convenience only: the real protection lives in the
-// server API guard. It keeps current and future admin pages from rendering
-// without a session.
+import { useApi } from '../composables/useApi'
+import { isAdminLogin, isAdminRoute } from '../utils/admin-auth'
+
 export default defineNuxtRouteMiddleware(async (to) => {
-  const isAdminPage = to.path === '/admin' || to.path.startsWith('/admin/')
+  if (!isAdminRoute(to.path) || isAdminLogin(to.path)) return
 
-  if (!isAdminPage || to.path === '/admin/login') {
-    return
+  const session = await useApi()<{ authenticated: boolean }>('/api/admin/session', {
+    retry: 0,
+    timeout: 10000,
+  })
+  if (session.ok && session.data.authenticated) return
+  if (session.ok || session.status === 401) {
+    return navigateTo({ path: '/admin/login', query: { redirect: to.fullPath } }, { replace: true })
   }
 
-  try {
-    await $fetch('/api/admin/session')
-  } catch {
-    return navigateTo('/admin/login')
-  }
+  return abortNavigation(createError({
+    statusCode: 503,
+    message: 'No se pudo comprobar la sesión. Recarga la página para reintentar.',
+    fatal: true,
+  }))
 })
