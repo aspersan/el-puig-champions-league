@@ -58,7 +58,7 @@ const columns = [
             <span class="flex items-center gap-2">
               <TeamBadge :name="row.team.name" :src="row.team.badgePath" size="small" decorative />
               <span class="min-w-0">
-                <span class="line-clamp-2 font-display text-base leading-tight font-bold wrap-anywhere uppercase sm:line-clamp-none">
+                <span class="line-clamp-3 font-display text-base leading-tight font-bold wrap-anywhere uppercase sm:line-clamp-none">
                   {{ row.team.name }}
                 </span>
                 <span v-if="row.qualifies" class="sr-only"> (puesto de clasificación)</span>
