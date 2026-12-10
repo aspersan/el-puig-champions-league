@@ -22,7 +22,7 @@ const time = computed(() => scheduled.value
 <template>
   <article class="rounded-panel border-l-[0.25rem] border-primary bg-card p-3 sm:p-4" :class="{ 'lg:p-5': large }">
     <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
-      <div class="flex min-w-0 flex-col items-center gap-2 sm:flex-row">
+      <div class="flex min-w-0 flex-col items-center gap-2 max-sm:self-start sm:flex-row">
         <TeamBadge v-if="match.homeTeam" :name="homeName" :src="match.homeTeam.badgePath" :class="{ 'lg:size-14 lg:text-2xl': large }" decorative />
         <span class="min-w-0 text-center font-display text-xl leading-tight font-bold wrap-anywhere uppercase sm:text-left" :class="{ 'text-muted': !match.homeTeam, 'lg:text-2xl': large }">
           {{ homeName }}
@@ -34,7 +34,7 @@ const time = computed(() => scheduled.value
           {{ scheduled ? '—' : match.homeGoals }} <span class="text-accent">:</span> {{ scheduled ? '—' : match.awayGoals }}
         </span>
       </p>
-      <div class="flex min-w-0 flex-col items-center gap-2 sm:flex-row-reverse">
+      <div class="flex min-w-0 flex-col items-center gap-2 max-sm:self-start sm:flex-row-reverse">
         <TeamBadge v-if="match.awayTeam" :name="awayName" :src="match.awayTeam.badgePath" :class="{ 'lg:size-14 lg:text-2xl': large }" decorative />
         <span class="min-w-0 text-center font-display text-xl leading-tight font-bold wrap-anywhere uppercase sm:text-right" :class="{ 'text-muted': !match.awayTeam, 'lg:text-2xl': large }">
           {{ awayName }}
