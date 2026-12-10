@@ -78,7 +78,7 @@ onUnmounted(() => {
   <aside
     v-if="authorized"
     aria-label="Controles de la pantalla en directo"
-    class="fixed inset-x-gutter bottom-gutter z-30 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-panel border border-border bg-surface p-2 focus-within:pointer-events-auto focus-within:opacity-100"
+    class="mx-auto mt-4 w-fit max-w-full rounded-panel border border-border bg-surface p-2 focus-within:pointer-events-auto focus-within:opacity-100"
     :class="awake || pointerPreview ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'"
   >
     <div class="flex flex-wrap items-center justify-center gap-2">
