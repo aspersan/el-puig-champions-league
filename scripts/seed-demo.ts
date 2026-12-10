@@ -8,6 +8,7 @@ import type { Database } from '../server/database'
 import * as schema from '../server/database/schema'
 import { generateGroupCalendar, listMatches, type MatchDto } from '../server/services/calendar'
 import { assignTeamToGroup, createGroup } from '../server/services/groups'
+import { advanceKnockoutBracket, applyKnockoutPairings, generateKnockoutBracket } from '../server/services/knockout'
 import { adjustMatchCounter, finishMatch, startMatch } from '../server/services/match-live'
 import { createTeam } from '../server/services/teams'
 import { createTournament } from '../server/services/tournaments'
@@ -27,6 +28,19 @@ const groups = [
   { name: 'Grupo D', teams: ['Quimeras del Este', 'Vórtice Azul', 'Fulgor Lunar', 'Dragones de Cobalto'] },
 ]
 type Result = readonly [homeGoals: number, awayGoals: number, homeFouls: number, awayFouls: number]
+type DemoStage = 'directo' | 'semifinales' | 'final' | 'campeon'
+
+export function parseDemoStage(args: readonly string[]): DemoStage {
+  if (args.length === 0) return 'directo'
+  if (args.length === 1) {
+    switch (args[0]) {
+      case '--stage=semifinales': return 'semifinales'
+      case '--stage=final': return 'final'
+      case '--stage=campeon': return 'campeon'
+    }
+  }
+  throw new Error('Fase no válida. Usa --stage=semifinales, --stage=final o --stage=campeon. Omite la opción para el partido en directo.')
+}
 
 const finishedResults: readonly Result[] = [
   [2, 0, 3, 1], [1, 1, 2, 4], [0, 3, 1, 2], [4, 2, 3, 3],
@@ -149,7 +163,57 @@ function recordResult(db: Database, match: MatchDto, result: Result, complete: b
   }
 }
 
-function seedTournament(db: Database): void {
+function seedLiveStage(db: Database, matches: MatchDto[], firstGroupId: number | undefined): void {
+  const secondRound = matches.filter(match => match.roundNumber === 2)
+  const completed = [...matches.filter(match => match.roundNumber === 1), ...secondRound.slice(0, 2)]
+  const live = secondRound.slice(2).find(match => match.groupId === firstGroupId)
+  if (completed.length !== finishedResults.length || !live) {
+    throw new Error('El calendario no contiene los partidos esperados para la demostración.')
+  }
+
+  for (const [index, result] of finishedResults.entries()) {
+    recordResult(db, completed[index], result, true)
+  }
+  recordResult(db, live, [2, 1, 3, 2], false)
+}
+
+function seedKnockoutStage(db: Database, tournamentId: number, matches: MatchDto[], stage: Exclude<DemoStage, 'directo'>): void {
+  for (const [index, match] of matches.entries()) {
+    if (!match.homeTeam || !match.awayTeam) throw new Error('Faltan equipos en el calendario de demostración.')
+
+    // Keep distinct points within each group while varying scores and fouls.
+    const winnerGoals = 1 + index % 4
+    const loserGoals = index % winnerGoals
+    const [homeGoals, awayGoals] = match.homeTeam.id < match.awayTeam.id
+      ? [winnerGoals, loserGoals]
+      : [loserGoals, winnerGoals]
+    recordResult(db, match, [homeGoals, awayGoals, index % 5, (index + 2) % 4], true)
+  }
+
+  const bracket = generateKnockoutBracket(db, tournamentId)
+  if (bracket.status !== 'generated') throw new Error(`No se pudo generar la eliminatoria de demostración (${bracket.status}).`)
+  const pairings = applyKnockoutPairings(db, tournamentId, { mode: 'classification' })
+  if (pairings.status !== 'applied') throw new Error(`No se pudieron asignar los cruces de demostración (${pairings.status}).`)
+  if (stage === 'semifinales') return
+
+  const semifinals = listMatches(db, tournamentId).filter(match => match.stage === 'semifinal')
+  const [first, second] = semifinals
+  if (semifinals.length !== 2) throw new Error('El cuadro de demostración no contiene dos semifinales.')
+  recordResult(db, first, [3, 1, 2, 4], true)
+  recordResult(db, second, [1, 2, 3, 1], true)
+
+  const advance = advanceKnockoutBracket(db, tournamentId)
+  if (advance.status !== 'advanced' || advance.filledCount !== 1) {
+    throw new Error('No se pudo completar el cruce de la final de demostración.')
+  }
+  if (stage === 'final') return
+
+  const final = listMatches(db, tournamentId).find(match => match.stage === 'final')
+  if (!final) throw new Error('No se encontró la final de demostración.')
+  recordResult(db, final, [3, 2, 3, 2], true)
+}
+
+function seedTournament(db: Database, stage: DemoStage): void {
   const tournament = createTournament(db, tournamentCreateSchema.parse({
     name: 'El Puig Champions League IX',
     editionLabel: 'IX',
@@ -159,6 +223,8 @@ function seedTournament(db: Database): void {
     location: 'Institut Puig Castellar · Santa Coloma de Gramenet',
     startTime: '09:00',
     durationGroupMin: 8,
+    durationSemifinalMin: stage === 'directo' ? null : 12,
+    durationFinalMin: stage === 'directo' ? null : 15,
     breakBetweenMin: 2,
   }))
 
@@ -183,20 +249,14 @@ function seedTournament(db: Database): void {
     throw new Error('No se pudo generar el calendario de demostración de 24 partidos.')
   }
   const matches = listMatches(db, tournament.id)
-  const secondRound = matches.filter(match => match.roundNumber === 2)
-  const completed = [...matches.filter(match => match.roundNumber === 1), ...secondRound.slice(0, 2)]
-  const live = secondRound.slice(2).find(match => match.groupId === firstGroupId)
-  if (completed.length !== finishedResults.length || !live) {
-    throw new Error('El calendario no contiene los partidos esperados para la demostración.')
+  if (stage === 'directo') {
+    seedLiveStage(db, matches, firstGroupId)
+  } else {
+    seedKnockoutStage(db, tournament.id, matches, stage)
   }
-
-  for (const [index, result] of finishedResults.entries()) {
-    recordResult(db, completed[index], result, true)
-  }
-  recordResult(db, live, [2, 1, 3, 2], false)
 }
 
-function seedDemo(): string {
+function seedDemo(stage: DemoStage): string {
   assertDevelopment(process.env.NODE_ENV)
   const dotenv = loadDotEnv()
   assertDevelopment(dotenv.NODE_ENV)
@@ -218,7 +278,7 @@ function seedDemo(): string {
       client.pragma('foreign_keys = ON')
       migrate(db, { migrationsFolder: join(ROOT, 'server/database/migrations') })
       process.env.TOURNAMENT_TIMEZONE ??= dotenv.TOURNAMENT_TIMEZONE ?? 'Europe/Madrid'
-      seedTournament(db)
+      seedTournament(db, stage)
       client.pragma(`application_id = ${DEMO_APPLICATION_ID}`)
     } finally {
       client.close()
@@ -239,7 +299,9 @@ function seedDemo(): string {
 
 if (import.meta.main) {
   try {
-    const target = seedDemo()
+    const stage = parseDemoStage(process.argv.slice(2))
+    const target = seedDemo(stage)
+    console.log(`Fase de demostración: ${stage}`)
     console.log(`Base de datos de demostración creada: ${target}`)
     console.log('Para abrirla en PowerShell:')
     console.log(`  $env:DATABASE_PATH="${DEMO_PATH}"; npm run dev`)
