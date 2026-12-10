@@ -31,10 +31,6 @@ export function selectTvGroup(
   return groups[0]?.id ?? null
 }
 
-export function tvGroupLabel(name: string): string {
-  return /^grupo(?:\s|$)/i.test(name) ? name : `Grupo ${name}`
-}
-
 export function tvQualificationNote(
   tournament: Pick<PublicTournamentDto, 'knockoutStart' | 'qualifiersPerGroup'>,
 ): string {

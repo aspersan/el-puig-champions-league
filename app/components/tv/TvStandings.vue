@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { MatchDto } from '../../../server/services/calendar'
 import type { GroupStandingsDto } from '../../../server/services/tournament-standings'
-import { selectTvGroup, tvGroupLabel } from '../../utils/tv-view'
+import { formatGroupLabel } from '../../utils/public-tournament'
+import { selectTvGroup } from '../../utils/tv-view'
 import EmptyState from '../ui/EmptyState.vue'
 import GroupTabs from '../ui/GroupTabs.vue'
 import LoadingState from '../ui/LoadingState.vue'
@@ -16,7 +17,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:manualGroup': [id: number] }>()
 
-const tabs = computed(() => props.groups?.map(group => ({ id: group.id, label: tvGroupLabel(group.name) })) ?? [])
+const tabs = computed(() => props.groups?.map(group => ({ id: group.id, label: formatGroupLabel(group.name) })) ?? [])
 const selected = computed(() => selectTvGroup(tabs.value, props.manualGroup, props.liveMatch.groupId))
 const group = computed(() => props.groups?.find(item => item.id === selected.value))
 const isLiveGroup = computed(() => group.value !== undefined && group.value.id === props.liveMatch.groupId)
@@ -53,13 +54,13 @@ const columns = [
         @update:selected="emit('update:manualGroup', $event)"
       />
       <div class="flex flex-wrap items-center gap-2 uppercase">
-        <h3 class="font-display text-2xl leading-none font-bold lg:text-3xl">{{ tvGroupLabel(group.name) }}</h3>
+        <h3 class="font-display text-2xl leading-none font-bold lg:text-3xl">{{ formatGroupLabel(group.name) }}</h3>
         <span v-if="isLiveGroup" class="text-xs font-semibold text-accent lg:text-sm">Partido actual</span>
       </div>
       <EmptyState v-if="!group.rows.length" message="No hay equipos en este grupo." />
       <div v-else class="overflow-x-auto rounded-panel border border-border">
         <table class="w-full border-separate border-spacing-0 text-sm tabular-nums">
-          <caption class="sr-only">Clasificación: {{ tvGroupLabel(group.name) }}</caption>
+          <caption class="sr-only">Clasificación: {{ formatGroupLabel(group.name) }}</caption>
           <thead class="bg-surface text-xs font-semibold text-muted lg:text-base">
             <tr>
               <th scope="col" class="w-8 py-3 lg:w-12" aria-label="Posición">#</th>

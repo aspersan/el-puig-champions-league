@@ -8,14 +8,14 @@ const POLL_INTERVAL = 3000
 const MAX_RETRY_INTERVAL = 30000
 const REQUEST_TIMEOUT = 10000
 
-export function useLivePolling(tournamentId: number) {
+export function useLivePolling(tournamentId: number, interval = POLL_INTERVAL) {
   const api = useApi()
   const data = shallowRef<LiveStateDto | null>(null)
   const offline = ref(false)
   let active = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let request: AbortController | undefined
-  let delay = POLL_INTERVAL
+  let delay = interval
 
   function canPoll() {
     return active && !document.hidden
@@ -49,7 +49,7 @@ export function useLivePolling(tournamentId: number) {
 
     offline.value = !result.ok
     if (result.ok) {
-      delay = POLL_INTERVAL
+      delay = interval
       if ('revision' in result.data) data.value = result.data
     } else {
       delay = Math.min(delay * 2, MAX_RETRY_INTERVAL)

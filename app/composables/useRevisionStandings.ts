@@ -6,7 +6,7 @@ import { useApi } from './useApi'
 
 const RETRY_DELAY = 6000
 
-export function useTvStandings(tournamentId: number, live: Readonly<Ref<DeepReadonly<LiveStateDto> | null>>) {
+export function useRevisionStandings(tournamentId: number, live: Readonly<Ref<DeepReadonly<LiveStateDto> | null>>) {
   const api = useApi()
   const standings = shallowRef<{ data: TournamentStandingsDto; provisionalMatchId: number | null } | null>(null)
   const offline = ref(false)

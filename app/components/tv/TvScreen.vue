@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { PublicTournamentDto } from '../../../server/services/tournaments'
 import { useLivePolling } from '../../composables/useLivePolling'
-import { useTvStandings } from '../../composables/useTvStandings'
-import { nextMatchPopup, selectTvView, tvGroupLabel, tvQualificationNote } from '../../utils/tv-view'
+import { useRevisionStandings } from '../../composables/useRevisionStandings'
+import { formatGroupLabel } from '../../utils/public-tournament'
+import { nextMatchPopup, selectTvView, tvQualificationNote } from '../../utils/tv-view'
 import EmptyState from '../ui/EmptyState.vue'
 import LoadingState from '../ui/LoadingState.vue'
 import MatchCard from '../ui/MatchCard.vue'
@@ -12,7 +13,7 @@ import TvStandings from './TvStandings.vue'
 
 const props = defineProps<{ tournament: PublicTournamentDto }>()
 const { data: live, offline } = useLivePolling(props.tournament.id)
-const { standings, offline: standingsOffline } = useTvStandings(props.tournament.id, live)
+const { standings, offline: standingsOffline } = useRevisionStandings(props.tournament.id, live)
 const localPreview = ref(false)
 const manualGroup = ref<number | null>(null)
 watch(() => live.value?.liveMatch?.id, () => { manualGroup.value = null })
@@ -30,7 +31,7 @@ const provisional = computed(() => {
 
 function groupLabel(groupId: number | null): string | undefined {
   const group = groups.value?.find(item => item.id === groupId)
-  return group ? tvGroupLabel(group.name) : undefined
+  return group ? formatGroupLabel(group.name) : undefined
 }
 </script>
 
