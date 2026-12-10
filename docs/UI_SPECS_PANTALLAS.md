@@ -52,11 +52,11 @@ Si `showNextMatchPopup` es true, mostrar una tarjeta superpuesta con el siguient
 
 Layout público. Eyebrow "LA COMPETICIÓN", título "CLASIFICACIÓN", subtítulo generado (p. ej. "Los líderes avanzan a semifinales" a partir de `qualifiersPerGroup`; si hay partido en juego, añadir "· Grupo A actualizado con el partido en curso").
 
-A la derecha del título: cuatro botones de grupo (Grupo A–D) en escritorio como atajos (anclas o filtro); en móvil, selector de grupos (pestañas con scroll horizontal).
+A la derecha del título: cuatro botones de grupo (Grupo A–D) en escritorio como atajos (anclas o filtro), alineados con el borde derecho del contenido; en móvil, selector de grupos (pestañas con scroll horizontal) alineado con el borde izquierdo.
 
 Insignia "EN DIRECTO · PROVISIONAL" (verde) cuando hay partido en juego. Leyenda a la derecha: "PJ jugados · PG ganados · PE empatados · PP perdidos · GF / GC goles · F faltas". (El Figma usa "GA"; usar GC, goles en contra.)
 
-Cuadrícula 2×2 de tarjetas de grupo (1 columna en móvil). Cada tarjeta: título "GRUPO A" (Barlow) y, si es el del directo, insignia "EN DIRECTO". Tabla con columnas `# · Equipo · PJ · PG · PE · PP · GF · GC · F · DG · PTS`; PTS en cian y negrita. Fila de clasificado (posiciones ≤ `qualifiersPerGroup`) resaltada con barra cian a la izquierda y fondo azul; el resto con fondo de tarjeta. Por debajo de 640 px se muestran solo `# · Equipo · PJ · DG · PTS`, sin desplazamiento horizontal y con los nombres de equipo en un máximo de dos líneas.
+Cuadrícula 2×2 de tarjetas de grupo (1 columna en móvil). Cada tarjeta: título "GRUPO A" (Barlow) y, si es el del directo, insignia "EN DIRECTO". Tabla con columnas `# · Equipo · PJ · PG · PE · PP · GF · GC · F · DG · PTS`; PTS en cian y negrita. Fila de clasificado (posiciones ≤ `qualifiersPerGroup`) resaltada con barra cian a la izquierda y fondo azul; el resto con fondo de tarjeta. Por debajo de 640 px se muestran solo `# · Equipo · PJ · DG · PTS`, sin desplazamiento horizontal y con los nombres de equipo en un máximo de tres líneas.
 
 Empates sin resolver en el corte de clasificación: icono/nota "Empate pendiente de desempate" visible solo para administración (en público no se muestra nada especial).
 
@@ -64,9 +64,9 @@ Empates sin resolver en el corte de clasificación: icono/nota "Empate pendiente
 
 Eyebrow "EL CALENDARIO", título "JORNADAS", subtítulo "Fútbol sala · {fecha larga}" (sin "Pista principal").
 
-Fila de filtros: a la izquierda pestañas de fase ("Fase de grupos", "Semifinales", "Final"; con cuartos o tercer puesto si existen en el torneo) y a la derecha, solo en fase de grupos, pestañas "Jornada 1/2/3…" (según calendario). La activa en azul primario.
+Fila de filtros: a la izquierda pestañas de fase ("Fase de grupos", "Semifinales", "Final"; con cuartos o tercer puesto si existen en el torneo) y a la derecha, solo en fase de grupos, pestañas "Jornada 1/2/3…" (según calendario). Cuando se apilan, ambas filas se alinean con el borde izquierdo del contenido. La activa en azul primario.
 
-Fase de grupos: cuadrícula de 2 columnas de MatchCard horizontales con barra azul a la izquierda. Orden: por número de partido dentro de la jornada. Cada tarjeta: fila superior con escudo y nombre local a la izquierda, marcador centrado ("2 : 0" Barlow grande), nombre y escudo visitante a la derecha; fila inferior pequeña: "GRUPO A · 09:00" a la izquierda y estado a la derecha ("FINALIZADO", "EN DIRECTO" en verde, "PRÓXIMAMENTE"). Nombres largos se parten en dos líneas (no truncar).
+Fase de grupos: cuadrícula de 2 columnas de MatchCard horizontales con barra azul a la izquierda. Orden: por número de partido dentro de la jornada. Cada tarjeta: fila superior con escudo y nombre local a la izquierda, marcador centrado ("2 : 0" Barlow grande), nombre y escudo visitante a la derecha; fila inferior pequeña: "GRUPO A · 09:00" a la izquierda y estado a la derecha ("FINALIZADO", "EN DIRECTO" en verde, "PRÓXIMAMENTE"). Nombres largos se parten en dos líneas (no truncar). En móvil, ambos escudos se alinean en la parte superior de sus columnas aunque los nombres ocupen distintas alturas.
 
 Semifinales: cabecera con fondo de estadio y título "A UN PASO DE LA GLORIA" (o equivalente en datos), tarjetas anchas con una por semifinal. Debajo, una línea de cruce por semifinal con la etiqueta de la regla ("SEMIFINAL 1 · 1.º GRUPO A vs. 1.º GRUPO B") tomada de `homeLabel/awayLabel`.
 

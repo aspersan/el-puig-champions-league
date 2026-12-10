@@ -41,6 +41,7 @@ Este archivo lo lee el agente de implementación (OpenCode) antes de cada tarea.
 ## Datos de demostración
 
 - Ejecuta `npm run db:seed:demo` para recrear `data/demo.sqlite` con datos ficticios. Si el servidor de desarrollo usa esa base, detenlo antes. El comando usa una ruta fija y no modifica la base de datos habitual.
+- Sin argumentos se prepara un partido de grupo en directo. También puedes recrear la base con `npm run db:seed:demo -- --stage=semifinales` (semifinales programadas), `npm run db:seed:demo -- --stage=final` (final programada) o `npm run db:seed:demo -- --stage=campeon` (final jugada).
 - Para abrir la demostración en PowerShell: `$env:DATABASE_PATH="data/demo.sqlite"; npm run dev`. Para el acceso de administración se usan las credenciales de `.env`.
 - `DATABASE_PATH` permanece definida durante toda la sesión de PowerShell. Para volver a la base habitual o generar de nuevo la demostración, detén el servidor y ejecuta `Remove-Item Env:DATABASE_PATH`. Después puedes iniciar `npm run dev` con la configuración habitual.
 
