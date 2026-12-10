@@ -54,9 +54,9 @@ function dismissMenu() {
             v-for="link in links"
             :key="link.to"
             :to="link.to"
-            exact-active-class="bg-primary text-on-primary"
+            :exact-active-class="link.to === '/directo' ? 'bg-card' : 'bg-primary text-on-primary'"
             class="rounded-panel px-3 py-2 text-sm font-semibold hover:bg-card"
-            :class="link.to === '/directo' && route.path !== link.to ? 'text-success' : ''"
+            :class="{ 'text-success': link.to === '/directo' }"
           >
             {{ link.label }}
           </NuxtLink>
@@ -73,9 +73,9 @@ function dismissMenu() {
             v-for="link in links"
             :key="link.to"
             :to="link.to"
-            exact-active-class="bg-primary text-on-primary"
+            :exact-active-class="link.to === '/directo' ? 'bg-card' : 'bg-primary text-on-primary'"
             class="flex min-h-11 items-center rounded-panel px-3 font-semibold hover:bg-card"
-            :class="link.to === '/directo' && route.path !== link.to ? 'text-success' : ''"
+            :class="{ 'text-success': link.to === '/directo' }"
             @click="menuOpen = false"
           >
             {{ link.label }}
