@@ -8,6 +8,7 @@ const props = withDefaults(defineProps<{
   match: MatchDto
   groupName?: string
   timeZone?: string
+  large?: boolean
 }>(), { timeZone: 'Europe/Madrid' })
 
 const homeName = computed(() => matchSideName(props.match.homeTeam, props.match.homeLabel))
@@ -19,28 +20,28 @@ const time = computed(() => scheduled.value
 </script>
 
 <template>
-  <article class="rounded-panel border-l-4 border-primary bg-card p-3 sm:p-4">
+  <article class="rounded-panel border-l-[0.25rem] border-primary bg-card p-3 sm:p-4" :class="{ 'lg:p-5': large }">
     <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
       <div class="flex min-w-0 flex-col items-center gap-2 sm:flex-row">
-        <TeamBadge v-if="match.homeTeam" :name="homeName" :src="match.homeTeam.badgePath" decorative />
-        <span class="min-w-0 text-center font-display text-xl leading-tight font-bold wrap-anywhere uppercase sm:text-left" :class="{ 'text-muted': !match.homeTeam }">
+        <TeamBadge v-if="match.homeTeam" :name="homeName" :src="match.homeTeam.badgePath" :class="{ 'lg:size-14 lg:text-2xl': large }" decorative />
+        <span class="min-w-0 text-center font-display text-xl leading-tight font-bold wrap-anywhere uppercase sm:text-left" :class="{ 'text-muted': !match.homeTeam, 'lg:text-2xl': large }">
           {{ homeName }}
         </span>
       </div>
-      <p class="font-display text-3xl leading-none font-bold whitespace-nowrap tabular-nums sm:text-4xl">
+      <p class="font-display text-3xl leading-none font-bold whitespace-nowrap tabular-nums sm:text-4xl" :class="{ 'lg:text-5xl': large }">
         <span v-if="!scheduled" class="sr-only">Resultado: </span>
         <span :aria-hidden="scheduled || undefined">
           {{ scheduled ? '—' : match.homeGoals }} <span class="text-accent">:</span> {{ scheduled ? '—' : match.awayGoals }}
         </span>
       </p>
       <div class="flex min-w-0 flex-col items-center gap-2 sm:flex-row-reverse">
-        <TeamBadge v-if="match.awayTeam" :name="awayName" :src="match.awayTeam.badgePath" decorative />
-        <span class="min-w-0 text-center font-display text-xl leading-tight font-bold wrap-anywhere uppercase sm:text-right" :class="{ 'text-muted': !match.awayTeam }">
+        <TeamBadge v-if="match.awayTeam" :name="awayName" :src="match.awayTeam.badgePath" :class="{ 'lg:size-14 lg:text-2xl': large }" decorative />
+        <span class="min-w-0 text-center font-display text-xl leading-tight font-bold wrap-anywhere uppercase sm:text-right" :class="{ 'text-muted': !match.awayTeam, 'lg:text-2xl': large }">
           {{ awayName }}
         </span>
       </div>
     </div>
-    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted">
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted" :class="{ 'lg:pt-4 lg:text-base': large }">
       <div class="flex flex-wrap items-center gap-1">
         <span v-if="groupName" class="font-semibold uppercase">{{ groupName }}</span>
         <span v-if="groupName && time" aria-hidden="true">·</span>
