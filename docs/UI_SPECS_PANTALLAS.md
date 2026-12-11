@@ -34,7 +34,7 @@ Dos columnas separadas por una línea vertical fina.
 
 **Derecha (≈ 55 %) — panel elegido:**
 - Panel "clasificación": título "CLASIFICACIÓN" (Barlow, grande). Insignia "EN VIVO / PROVISIONAL" solo si hay partido en juego y se usa `provisional=true`. Pestañas de grupo (Grupo A, B, C, D) con la activa en azul primario; por defecto el grupo del partido en juego, y si no hay partido, rotar cada ~10 s o dejar el último elegido. Subtítulo "GRUPO A" + "PARTIDO ACTUAL" en cian si el grupo es el del directo. Tabla: `# · Equipo · PTS · PJ · GF · GC · DG` (en TV basta con estas; el escudo pequeño precede al nombre). Filas de equipos del partido en juego resaltadas (barra cian a la izquierda y fondo azul). Pie de panel: texto de clasificación calculado de los datos ("Acceso a semifinales: primero de grupo" solo si así lo dice la configuración `qualifiersPerGroup`) y "El resultado en juego ya está incluido." si es provisional.
-- Panel "próximos": lista de todos los partidos pendientes, del siguiente al último (hora, grupo, equipos). Solo se desplaza la lista, con rueda, gesto táctil o barra de desplazamiento; el marcador permanece visible y no hay desplazamiento automático. La barra es fina, temática y siempre visible.
+- Panel "próximos": lista de todos los partidos pendientes, del siguiente al último (hora, grupo, equipos). La pantalla ocupa exactamente una ventana (la página no se desplaza) y el marcador permanece visible; solo se desplaza la lista, con rueda, gesto táctil o barra de desplazamiento, y no hay desplazamiento automático. La barra es fina, temática y siempre visible.
 
 ### Modo completo
 
