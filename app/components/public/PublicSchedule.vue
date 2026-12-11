@@ -43,7 +43,10 @@ function groupLabel(groupId: number | null): string | undefined {
 
 <template>
   <div class="space-y-6">
-    <SectionHeader eyebrow="El calendario" title="Jornadas" :subtitle="date ? `Fútbol sala · ${date}` : 'Fútbol sala'" />
+    <div class="space-y-2">
+      <SectionHeader eyebrow="El calendario" title="Jornadas" :subtitle="date ? `Fútbol sala · ${date}` : 'Fútbol sala'" />
+      <p class="text-xs text-muted sm:text-sm">Los horarios son orientativos y pueden variar.</p>
+    </div>
     <p v-if="offline || matchesOffline || standingsOffline" role="status" class="text-sm text-muted">Sin conexión · reintentando</p>
     <LoadingState v-if="!matches" message="Cargando las jornadas…" />
 

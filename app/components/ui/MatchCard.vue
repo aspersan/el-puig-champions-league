@@ -45,7 +45,7 @@ const time = computed(() => scheduled.value
       <div class="flex flex-wrap items-center gap-1">
         <span v-if="groupName" class="font-semibold uppercase">{{ groupName }}</span>
         <span v-if="groupName && time" aria-hidden="true">·</span>
-        <span v-if="time"><time :datetime="match.scheduledAt ?? undefined">{{ time }}</time> · hora estimada</span>
+        <span v-if="time"><time :datetime="match.scheduledAt ?? undefined">{{ time }}</time></span>
       </div>
       <LiveBadge v-if="match.status === 'live'" />
       <span v-else class="font-semibold uppercase">{{ scheduled ? 'Próximamente' : 'Finalizado' }}</span>

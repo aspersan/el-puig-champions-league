@@ -26,7 +26,7 @@ const sides = computed(() => [
         <h2 class="font-display text-6xl leading-none font-bold uppercase sm:text-8xl">Final</h2>
         <p v-if="date || time || tournament.location" class="text-sm font-semibold text-accent">
           <span v-if="date">{{ date }}</span>
-          <span v-if="time"><template v-if="date"> · </template><time :datetime="match.scheduledAt ?? undefined">{{ time }}</time> · hora estimada</span>
+          <span v-if="time"><template v-if="date"> · </template><time :datetime="match.scheduledAt ?? undefined">{{ time }}</time></span>
           <span v-if="tournament.location"><template v-if="date || time"> · </template>{{ tournament.location }}</span>
         </p>
       </header>

@@ -208,7 +208,7 @@ function confirmAction() {
               </p>
               <p class="text-sm text-muted">
                 <template v-if="match.scheduledAt">
-                  <time :datetime="match.scheduledAt">{{ estimatedMatchTime(match.scheduledAt, 'Europe/Madrid') }}</time> · hora estimada ·
+                  <time :datetime="match.scheduledAt">{{ estimatedMatchTime(match.scheduledAt, 'Europe/Madrid') }}</time> ·
                 </template>
                 {{ matchStatusLabels[match.status] }}<template v-if="match.id === selectedId"> · Seleccionado</template>
               </p>
