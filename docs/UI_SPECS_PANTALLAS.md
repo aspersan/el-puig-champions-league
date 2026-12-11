@@ -20,7 +20,7 @@ Layout `tv`, sin menú. Línea azul fina arriba (4 px, color primario). Cabecera
 
 Fondo: imagen de estadio muy oscurecida (opcional; si no hay asset, degradado de #030B24 a #091B40).
 
-El modo viene del estado de la TV (`display`: mode full|split, panel standings|upcoming, showNextMatchPopup). Se obtiene con `GET /api/tournaments/:id/live`.
+El modo viene del estado de la TV (`display`: mode full|split, panel standings|upcoming). Se obtiene con `GET /api/tournaments/:id/live`. El campo `showNextMatchPopup` sigue en la respuesta por compatibilidad, pero la interfaz ya no lo usa.
 
 ### Modo dividido (el del Figma)
 
@@ -44,9 +44,9 @@ Solo la parte izquierda, centrada a todo el ancho, con marcador aún mayor.
 
 Pantalla de espera: "PRÓXIMO PARTIDO" con los dos equipos, "hora estimada" y el grupo; si no hay ninguno programado, mensaje "A la espera del siguiente partido".
 
-### Popup de siguiente partido
+### Pantalla de TV y barra de administración
 
-Si `showNextMatchPopup` es true, mostrar una tarjeta superpuesta con el siguiente partido (equipos, hora estimada), que desaparece al ocultarse. También un botón discreto que aparece al mover el ratón. Una barra de control (también al pasar el ratón) permite cambiar modo y panel (llama a `PUT display`, requiere sesión de administración; si no hay sesión, no mostrar barra).
+La barra de administración aparece al mover el ratón por la pantalla de TV y solo si hay sesión; permite cambiar modo y panel (llama a `PUT display`). El antiguo popup de siguiente partido (`showNextMatchPopup`) ya no se muestra ni se configura desde la interfaz; el campo permanece en la API como resto documentado y se conserva al guardar. Los próximos partidos se ven en el panel "Próximos" del modo dividido.
 
 ## /clasificacion — prioridad 2
 
@@ -87,7 +87,7 @@ Contenido:
 
 Reglas: "−" en 0 no hace nada (sin error). Cada pulsación llama al endpoint de contadores; mientras responde se muestra estado "Guardando…"; si falla, se revierte y se avisa. Confirmación modal en "Finalizar" ("¿Finalizar el partido con el resultado 2 – 1?") y "Corregir / reiniciar". Tras finalizar un partido de eliminatoria, llamar a `knockout/advance` y mostrar si se han rellenado cruces.
 
-Selector de modo de TV: bloque adicional (no está en el Figma) con "Vista de TV: Completa / Dividida", "Panel: Clasificación / Próximos", y "Mostrar aviso de siguiente partido" (conmutador).
+Selector de modo de TV: bloque adicional (no está en el Figma) con "Vista de TV: Completa / Dividida" y "Panel: Clasificación / Próximos". No incluye el aviso de siguiente partido: el campo `showNextMatchPopup` queda como resto sin uso en la interfaz y se conserva al guardar.
 
 Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): cuando un empate cruza el corte de clasificación y el grupo está completo, diálogo "Desempate manual" para elegir el equipo que queda primero entre los empatados.
 

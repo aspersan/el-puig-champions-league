@@ -41,14 +41,14 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 | `/grupos` | Grupos con sus equipos. |
 | `/jornadas` | Pestañas Fase de grupos / Semifinales / Final (y Cuartos / Tercer puesto si existen) y por jornada. |
 | `/clasificacion` | Tabla por grupo. |
-| `/directo` | Pantalla de TV: partido en directo con marcador y faltas; modo completo o dividido, panel lateral y overlay del próximo partido; polling cada 3 s mediante `revision`. |
+| `/directo` | Pantalla de TV: partido en directo con marcador y faltas; modo completo o dividido y panel lateral; polling cada 3 s mediante `revision`. |
 | `/historico` | Ediciones anteriores (fase 12, si hay tiempo). |
 
-**Pantalla de TV sin partido en directo:** muestra el próximo partido programado. Si hay otro después, un botón o imagen revela un overlay con ese partido al pasar el ratón (al tocar en táctil) y se oculta al retirarlo (ver `DATABASE.md` §6).
+**Pantalla de TV sin partido en directo:** muestra el próximo partido programado.
 
-**Modos de la pantalla de TV:** el estado se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración. `mode` es `full` (marcador a pantalla completa) o `split` (marcador a la izquierda y panel derecho). En `split`, `panel` elige clasificación (`standings`) o próximos partidos (`upcoming`). `showNextMatchPopup` controla si se muestra el overlay del siguiente partido.
+**Modos de la pantalla de TV:** el estado se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración. `mode` es `full` (marcador a pantalla completa) o `split` (marcador a la izquierda y panel derecho). En `split`, `panel` elige clasificación (`standings`) o próximos partidos (`upcoming`). `showNextMatchPopup` sigue en el esquema y en la API como resto documentado: la interfaz ya no lo muestra ni lo configura, y lo conserva sin cambios al guardar el resto del estado.
 
-**Barra de administración en la TV:** al pasar el ratón por la pestaña de TV aparece una barra de acciones solo si hay sesión de administración; los espectadores no la ven. Permite alternar modo y panel y activar o desactivar el overlay. La pantalla hace polling cada 3 s con `?since=<revision>`, conserva los últimos datos si falla una petición y reintenta según el protocolo de `ARCHITECTURE.md` §3.
+**Barra de administración en la TV:** al pasar el ratón por la pestaña de TV aparece una barra de acciones solo si hay sesión de administración; los espectadores no la ven. Permite alternar modo y panel. La pantalla hace polling cada 3 s con `?since=<revision>`, conserva los últimos datos si falla una petición y reintenta según el protocolo de `ARCHITECTURE.md` §3.
 
 **Móvil:** el menú se pliega en hamburguesa; las tarjetas de partido pasan a una columna.
 
