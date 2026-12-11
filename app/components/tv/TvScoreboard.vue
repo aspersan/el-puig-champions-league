@@ -6,10 +6,8 @@ import TeamBadge from '../ui/TeamBadge.vue'
 
 const props = defineProps<{ match: MatchDto; group?: string; full: boolean }>()
 
-const teams = computed(() => [
-  { side: 'Local', team: props.match.homeTeam, name: matchSideName(props.match.homeTeam, props.match.homeLabel) },
-  { side: 'Visitante', team: props.match.awayTeam, name: matchSideName(props.match.awayTeam, props.match.awayLabel) },
-])
+const homeName = computed(() => matchSideName(props.match.homeTeam, props.match.homeLabel))
+const awayName = computed(() => matchSideName(props.match.awayTeam, props.match.awayLabel))
 </script>
 
 <template>
@@ -28,13 +26,13 @@ const teams = computed(() => [
       <LiveBadge class="lg:text-sm" />
     </header>
 
-    <div class="grid grid-cols-2 gap-3 text-center sm:gap-6">
-      <div v-for="{ side, team, name } in teams" :key="side" class="flex min-w-0 flex-col items-center gap-3">
-        <span class="sr-only">{{ side }}:</span>
+    <div class="grid grid-cols-[minmax(0,1fr)_4rem_minmax(0,1fr)] items-center gap-x-2 gap-y-3 text-center">
+      <div class="col-start-1 row-start-1 flex min-w-0 flex-col items-center gap-3">
+        <span class="sr-only">Local:</span>
         <TeamBadge
-          v-if="team"
-          :name="name"
-          :src="team.badgePath"
+          v-if="match.homeTeam"
+          :name="homeName"
+          :src="match.homeTeam.badgePath"
           size="large"
           class="sm:size-24 sm:text-4xl lg:size-26"
           :class="{ 'xl:size-36': full }"
@@ -42,27 +40,62 @@ const teams = computed(() => [
         />
         <span
           class="font-display text-2xl leading-tight font-bold wrap-anywhere uppercase sm:text-[2rem]"
-          :class="{ 'text-muted': !team, 'lg:text-[2.75rem]': full }"
+          :class="{ 'text-muted': !match.homeTeam, 'lg:text-[2.75rem]': full }"
         >
-          {{ name }}
+          {{ homeName }}
         </span>
       </div>
-    </div>
 
-    <div class="text-center">
+      <div class="col-start-3 row-start-1 flex min-w-0 flex-col items-center gap-3">
+        <span class="sr-only">Visitante:</span>
+        <TeamBadge
+          v-if="match.awayTeam"
+          :name="awayName"
+          :src="match.awayTeam.badgePath"
+          size="large"
+          class="sm:size-24 sm:text-4xl lg:size-26"
+          :class="{ 'xl:size-36': full }"
+          decorative
+        />
+        <span
+          class="font-display text-2xl leading-tight font-bold wrap-anywhere uppercase sm:text-[2rem]"
+          :class="{ 'text-muted': !match.awayTeam, 'lg:text-[2.75rem]': full }"
+        >
+          {{ awayName }}
+        </span>
+      </div>
+
       <p
-        class="font-display text-[4rem] leading-none font-bold tabular-nums sm:text-[6rem]"
+        class="col-start-1 row-start-2 font-display text-[4rem] leading-none font-bold tabular-nums sm:text-[6rem]"
         :class="{
           'lg:text-[13rem]': full,
           'lg:text-[9.375rem]': !full,
         }"
       >
-        <span class="sr-only">Resultado: </span>{{ match.homeGoals }} <span class="text-accent">:</span> {{ match.awayGoals }}
+        <span class="sr-only">Resultado: goles del local: </span>{{ match.homeGoals }}
       </p>
-      <p class="mt-1 text-sm font-semibold tracking-widest text-muted uppercase lg:text-base">Goles</p>
+      <p
+        aria-hidden="true"
+        class="col-start-2 row-start-2 font-display text-[4rem] leading-none font-bold text-accent sm:text-[6rem]"
+        :class="{
+          'lg:text-[13rem]': full,
+          'lg:text-[9.375rem]': !full,
+        }"
+      >:</p>
+      <p
+        class="col-start-3 row-start-2 font-display text-[4rem] leading-none font-bold tabular-nums sm:text-[6rem]"
+        :class="{
+          'lg:text-[13rem]': full,
+          'lg:text-[9.375rem]': !full,
+        }"
+      >
+        <span class="sr-only">Goles del visitante: </span>{{ match.awayGoals }}
+      </p>
     </div>
 
-    <div class="grid grid-cols-3 items-center gap-2 rounded-panel border border-border bg-card p-3 text-center lg:p-4">
+    <p class="text-center text-sm font-semibold tracking-widest text-muted uppercase lg:text-base">Goles</p>
+
+    <div class="grid grid-cols-[minmax(0,1fr)_4rem_minmax(0,1fr)] items-center gap-2 rounded-panel border border-border bg-card p-3 text-center lg:p-4">
       <p class="font-display text-4xl leading-none font-bold tabular-nums lg:text-5xl">
         <span class="sr-only">Faltas del local: </span>{{ match.homeFouls }}
       </p>
