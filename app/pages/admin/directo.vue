@@ -194,7 +194,7 @@ function confirmAction() {
         <AdminTvControls v-if="display" :display="display" :disabled="saving" @change="saveDisplay" />
       </template>
 
-      <AdminDialog v-if="dialog === 'select'" title="Seleccionar partido" @cancel="dialog = undefined">
+      <AdminDialog v-if="dialog === 'select'" title="Seleccionar partido" :busy="saving" @cancel="dialog = undefined">
         <ul class="space-y-2">
           <li
             v-for="match in matches"
@@ -225,7 +225,7 @@ function confirmAction() {
         </div>
       </AdminDialog>
 
-      <AdminDialog v-else-if="dialogCopy" :title="dialogCopy.title" @cancel="dialog = undefined">
+      <AdminDialog v-else-if="dialogCopy" :title="dialogCopy.title" :busy="saving" @cancel="dialog = undefined">
         <p>{{ dialogCopy.question }}</p>
         <div class="mt-5 flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" @click="dialog = undefined">Cancelar</AppButton>
