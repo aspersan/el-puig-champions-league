@@ -22,6 +22,36 @@ export function buildDisplayUpdate(
   return { ...response.display, ...change }
 }
 
+export function displayStatesEqual(
+  current: TvDisplayState | undefined,
+  next: TvDisplayState,
+): boolean {
+  return current?.mode === next.mode
+    && current.panel === next.panel
+    && current.showNextMatchPopup === next.showNextMatchPopup
+}
+
+/**
+ * Merges a polled server display into the admin state. A save in progress
+ * always wins, and older revisions are ignored so a request that started
+ * before a save cannot overwrite the saved value. Equal values keep the
+ * current object to avoid unnecessary re-renders.
+ */
+export function mergeServerDisplay(
+  current: AdminDisplayResponse | undefined,
+  server: AdminDisplayResponse,
+  saving: boolean,
+): AdminDisplayResponse | undefined {
+  if (saving) return current
+  if (current !== undefined && server.revision < current.revision) return current
+  if (current !== undefined && displayStatesEqual(current.display, server.display)) {
+    return current.revision === server.revision
+      ? current
+      : { display: current.display, revision: server.revision }
+  }
+  return server
+}
+
 export const matchStatusLabels: Record<MatchStatus, string> = {
   scheduled: 'Programado',
   live: 'En directo',

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { MatchDto } from '../../server/services/calendar'
 import { tvDisplayStateSchema } from '../../server/validation/tv-display'
-import { buildDisplayUpdate, defaultMatchId, describeAdminError, matchActions } from '../../app/utils/admin-live'
+import {
+  buildDisplayUpdate,
+  defaultMatchId,
+  describeAdminError,
+  matchActions,
+  mergeServerDisplay,
+  type AdminDisplayResponse,
+} from '../../app/utils/admin-live'
 
 function match(overrides: Partial<MatchDto> = {}): MatchDto {
   return {
@@ -96,6 +103,46 @@ describe('admin TV display updates', () => {
       panel: 'upcoming',
       showNextMatchPopup: true,
     })
+  })
+})
+
+describe('admin TV display sync', () => {
+  const current: AdminDisplayResponse = {
+    display: { mode: 'full', panel: 'standings', showNextMatchPopup: false },
+    revision: 9,
+  }
+
+  it('never overwrites a display while a save is in progress', () => {
+    const server = {
+      display: { mode: 'split' as const, panel: 'upcoming' as const, showNextMatchPopup: true },
+      revision: 10,
+    }
+
+    expect(mergeServerDisplay(current, server, true)).toBe(current)
+  })
+
+  it('ignores older revisions and keeps the current object when values match', () => {
+    const older = { ...current, revision: 8 }
+    const same = { ...current }
+    for (const server of [older, same]) {
+      expect(mergeServerDisplay(current, server, false)).toBe(current)
+    }
+  })
+
+  it('applies a newer server state and bumps the revision when only the revision changed', () => {
+    const changed = {
+      display: { mode: 'split' as const, panel: 'upcoming' as const, showNextMatchPopup: true },
+      revision: 10,
+    }
+    const bumped = { ...current, revision: 11 }
+
+    expect(mergeServerDisplay(current, changed, false)).toBe(changed)
+    expect(mergeServerDisplay(current, bumped, false)).toEqual(bumped)
+    expect(mergeServerDisplay(current, bumped, false)?.display).toBe(current.display)
+  })
+
+  it('initialises the state with the first server response', () => {
+    expect(mergeServerDisplay(undefined, current, false)).toBe(current)
   })
 })
 

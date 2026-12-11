@@ -7,11 +7,14 @@ import {
   defaultMatchId,
   describeAdminError,
   matchActions,
+  mergeServerDisplay,
   type AdminDisplayResponse,
   type MatchAction,
 } from '../utils/admin-live'
 import { useAdminPanel } from './useAdminPanel'
 import { useApi } from './useApi'
+
+const DISPLAY_SYNC_INTERVAL = 3000
 
 export function useAdminLiveControl() {
   const panel = useAdminPanel()
@@ -21,13 +24,16 @@ export function useAdminLiveControl() {
   const endpoint = computed(() => panel.tournament.value && `/api/admin/tournaments/${panel.tournament.value.id}`)
   const matches = shallowRef<MatchDto[]>([])
   const groupList = shallowRef<GroupListDto>()
-  const display = shallowRef<TvDisplayState>()
+  const displayState = shallowRef<AdminDisplayResponse>()
+  const display = computed(() => displayState.value?.display)
   const selectedId = ref<number>()
   const loadingControls = ref(false)
   const loadError = ref('')
   const saveError = ref('')
   const advanceNotice = ref('')
   const advanceWarning = ref('')
+  let syncTimer: ReturnType<typeof setInterval> | undefined
+  let syncRequest: AbortController | undefined
 
   const teamCount = computed(() => groupList.value && groupList.value.groups.reduce(
     (count, group) => count + group.teams.length,
@@ -65,7 +71,7 @@ export function useAdminLiveControl() {
 
       if (matchResult.ok) applyMatches(matchResult.data.matches)
       if (groupResult.ok) groupList.value = groupResult.data
-      if (displayResult.ok) display.value = displayResult.data.display
+      if (displayResult.ok) displayState.value = displayResult.data
       if (!matchResult.ok || !groupResult.ok || !displayResult.ok) {
         loadError.value = 'No se pudo cargar el control en directo.'
       }
@@ -74,8 +80,45 @@ export function useAdminLiveControl() {
     }
   }
 
+  async function syncDisplay() {
+    const base = endpoint.value
+    if (!base || !displayState.value || panel.saving.value || loadingControls.value || loadError.value) return
+    if (document.hidden || syncRequest) return
+
+    const controller = new AbortController()
+    syncRequest = controller
+    try {
+      const result = await api<AdminDisplayResponse>(`${base}/display`, {
+        retry: 0,
+        timeout: 10000,
+        signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+
+      if (result.ok) {
+        const merged = mergeServerDisplay(displayState.value, result.data, panel.saving.value)
+        if (merged) displayState.value = merged
+      }
+    } finally {
+      if (syncRequest === controller) syncRequest = undefined
+    }
+  }
+
+  function stopDisplaySync() {
+    if (syncTimer !== undefined) clearInterval(syncTimer)
+    syncTimer = undefined
+    syncRequest?.abort()
+    syncRequest = undefined
+  }
+
   watch(endpoint, loadControls, { immediate: true })
-  onBeforeUnmount(() => request.abort())
+  onMounted(() => {
+    syncTimer = setInterval(() => { void syncDisplay() }, DISPLAY_SYNC_INTERVAL)
+  })
+  onBeforeUnmount(() => {
+    request.abort()
+    stopDisplaySync()
+  })
 
   async function refreshMatches(base: string) {
     const result = await api<{ matches: MatchDto[] }>(`${base}/matches`, options)
@@ -146,7 +189,7 @@ export function useAdminLiveControl() {
       // The public TV controls can also update these settings. Merge with the latest saved values.
       const current = await api<AdminDisplayResponse>(`${base}/display`, options)
       const result = current.ok
-        ? await api<{ display: TvDisplayState }>(`${base}/display`, {
+        ? await api<AdminDisplayResponse>(`${base}/display`, {
             ...options,
             method: 'PUT',
             body: buildDisplayUpdate(current.data, change),
@@ -154,10 +197,10 @@ export function useAdminLiveControl() {
         : current
       if (request.signal.aborted) return false
 
-      if (result.ok) display.value = result.data.display
+      if (result.ok) displayState.value = result.data
       else if (result.status === 401) await panel.redirectToLogin()
       else {
-        if (current.ok) display.value = current.data.display
+        if (current.ok) displayState.value = current.data
         saveError.value = describeAdminError(result)
       }
       return result.ok
