@@ -8,6 +8,18 @@ export function selectTvView(state: Pick<LiveStateDto, 'display' | 'liveMatch'>)
   return state.display.panel
 }
 
+/**
+ * The TV panel lists every pending match, not only the two the live feed
+ * exposes. The public matches endpoint is ordered by match order, so the
+ * filtered list keeps that order.
+ */
+export function selectTvUpcomingMatches(
+  matches: readonly MatchDto[] | undefined,
+  liveMatchId: number | undefined,
+): MatchDto[] {
+  return matches?.filter(match => match.status === 'scheduled' && match.id !== liveMatchId) ?? []
+}
+
 export function includesLiveGroupResult(match: MatchDto | null): boolean {
   return match?.stage === 'group' && match.groupId !== null
 }

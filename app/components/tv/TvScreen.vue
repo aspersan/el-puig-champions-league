@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { PublicTournamentDto } from '../../../server/services/tournaments'
 import { useLivePolling } from '../../composables/useLivePolling'
+import { useRevisionMatches } from '../../composables/useRevisionMatches'
 import { useRevisionStandings } from '../../composables/useRevisionStandings'
 import { formatGroupLabel } from '../../utils/public-tournament'
-import { selectTvView, tvQualificationNote } from '../../utils/tv-view'
+import { selectTvUpcomingMatches, selectTvView, tvQualificationNote } from '../../utils/tv-view'
 import EmptyState from '../ui/EmptyState.vue'
 import LoadingState from '../ui/LoadingState.vue'
 import MatchCard from '../ui/MatchCard.vue'
@@ -13,12 +14,14 @@ import TvStandings from './TvStandings.vue'
 
 const props = defineProps<{ tournament: PublicTournamentDto }>()
 const { data: live, offline } = useLivePolling(props.tournament.id)
+const { matches, offline: matchesOffline } = useRevisionMatches(props.tournament.id, () => live.value?.revision)
 const { standings, offline: standingsOffline } = useRevisionStandings(props.tournament.id, live)
 const manualGroup = ref<number | null>(null)
 watch(() => live.value?.liveMatch?.id, () => { manualGroup.value = null })
 
 const view = computed(() => live.value ? selectTvView(live.value) : null)
 const split = computed(() => view.value === 'standings' || view.value === 'upcoming')
+const upcomingMatches = computed(() => selectTvUpcomingMatches(matches.value, live.value?.liveMatch?.id))
 const groups = computed(() => standings.value?.data.groups)
 const qualificationNote = computed(() => tvQualificationNote(props.tournament))
 const provisional = computed(() => {
@@ -33,16 +36,16 @@ function groupLabel(groupId: number | null): string | undefined {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col">
+  <div class="flex min-h-0 flex-1 flex-col">
     <p role="status" class="text-right text-xs text-muted lg:text-sm">
-      <span v-if="offline || standingsOffline">Sin conexión · reintentando</span>
+      <span v-if="offline || matchesOffline || standingsOffline">Sin conexión · reintentando</span>
     </p>
 
     <template v-if="live">
       <div
         :class="split
-          ? 'grid flex-1 gap-y-6 min-[900px]:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] min-[900px]:grid-rows-[1fr_auto] min-[900px]:gap-y-0'
-          : 'flex flex-1 flex-col'"
+          ? 'grid min-h-0 flex-1 gap-y-6 min-[900px]:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] min-[900px]:grid-rows-[minmax(0,1fr)_auto] min-[900px]:gap-y-0 min-[900px]:overflow-hidden'
+          : 'flex min-h-0 flex-1 flex-col'"
       >
         <TvScoreboard
           v-if="live.liveMatch"
@@ -55,7 +58,7 @@ function groupLabel(groupId: number | null): string | undefined {
         />
         <div
           v-if="live.liveMatch && split"
-          class="min-w-0 border-t border-border pt-6 min-[900px]:col-start-2 min-[900px]:row-start-1 min-[900px]:border-t-0 min-[900px]:border-l min-[900px]:pt-0 min-[900px]:pl-6 xl:pl-8"
+          class="flex min-h-0 min-w-0 flex-col border-t border-border pt-6 min-[900px]:col-start-2 min-[900px]:row-start-1 min-[900px]:overflow-hidden min-[900px]:border-t-0 min-[900px]:border-l min-[900px]:pt-0 min-[900px]:pl-6 xl:pl-8"
         >
           <TvStandings
             v-if="view === 'standings'"
@@ -66,10 +69,12 @@ function groupLabel(groupId: number | null): string | undefined {
             :manual-group="manualGroup"
             @update:manual-group="manualGroup = $event"
           />
-          <section v-else class="space-y-4 lg:space-y-5">
-            <h2 class="font-display text-4xl leading-none font-bold uppercase lg:text-5xl">Próximos partidos</h2>
-            <MatchCard v-for="match in live.upcomingMatches" :key="match.id" :match="match" :group-name="groupLabel(match.groupId)" large />
-            <EmptyState v-if="!live.upcomingMatches.length" message="No hay próximos partidos programados." />
+          <section v-else class="flex min-h-0 flex-1 flex-col gap-4 lg:gap-5">
+            <h2 class="shrink-0 font-display text-4xl leading-none font-bold uppercase lg:text-5xl">Próximos partidos</h2>
+            <div class="tv-scroll min-h-0 max-h-[50dvh] space-y-4 overflow-y-auto overscroll-contain pr-2 lg:space-y-5 min-[900px]:max-h-none">
+              <MatchCard v-for="match in upcomingMatches" :key="match.id" :match="match" :group-name="groupLabel(match.groupId)" large />
+              <EmptyState v-if="!upcomingMatches.length" message="No hay próximos partidos programados." />
+            </div>
           </section>
         </div>
 

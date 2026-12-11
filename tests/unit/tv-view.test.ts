@@ -4,6 +4,7 @@ import type { LiveStateDto } from '../../server/services/match-live'
 import {
   includesLiveGroupResult,
   selectTvGroup,
+  selectTvUpcomingMatches,
   selectTvView,
   tvQualificationNote,
 } from '../../app/utils/tv-view'
@@ -33,6 +34,24 @@ describe('TV view selection', () => {
   it('selects the configured panel in split mode', () => {
     expect(selectTvView(live)).toBe('standings')
     expect(selectTvView({ liveMatch: match, display: { ...live.display, panel: 'upcoming' } })).toBe('upcoming')
+  })
+})
+
+describe('TV upcoming matches', () => {
+  const scheduled = [
+    { ...match, id: 2, matchOrder: 2, status: 'scheduled' as const },
+    { ...match, id: 3, matchOrder: 3, status: 'finished' as const },
+    { ...match, id: 4, matchOrder: 4, status: 'scheduled' as const },
+  ]
+
+  it('keeps every pending match in match order and excludes the live one', () => {
+    expect(selectTvUpcomingMatches(scheduled, 1).map(item => item.id)).toEqual([2, 4])
+    expect(selectTvUpcomingMatches([match, ...scheduled], 1).map(item => item.id)).toEqual([2, 4])
+  })
+
+  it('returns an empty list when matches have not loaded yet', () => {
+    expect(selectTvUpcomingMatches(undefined, 1)).toEqual([])
+    expect(selectTvUpcomingMatches([], 1)).toEqual([])
   })
 })
 

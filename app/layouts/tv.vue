@@ -31,7 +31,7 @@ const dateLabel = computed(() => {
         </div>
       </div>
     </header>
-    <main class="mx-auto flex w-full max-w-tv-shell flex-1 flex-col px-gutter pt-3 pb-4 md:pt-4 md:pb-5 lg:px-gutter-wide">
+    <main class="mx-auto flex min-h-0 w-full max-w-tv-shell flex-1 flex-col px-gutter pt-3 pb-4 md:pt-4 md:pb-5 lg:px-gutter-wide">
       <slot />
     </main>
     <footer class="border-t border-border text-xs text-muted uppercase">

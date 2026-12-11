@@ -26,6 +26,27 @@
   --spacing-tv-shell: 112rem;
 }
 
+@utility tv-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-primary) var(--color-card);
+
+  &::-webkit-scrollbar {
+    width: 0.5rem;
+    height: 0.5rem;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: var(--color-card);
+    border-radius: 9999px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--color-primary);
+    border-radius: 9999px;
+  }
+}
+
 @layer base {
   @media (min-width: 1024px) {
     :root:has(.tv-layout) {
