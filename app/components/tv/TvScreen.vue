@@ -71,8 +71,15 @@ function groupLabel(groupId: number | null): string | undefined {
           />
           <section v-else class="flex min-h-0 flex-1 flex-col gap-4 lg:gap-5">
             <h2 class="shrink-0 font-display text-4xl leading-none font-bold uppercase lg:text-5xl">Próximos partidos</h2>
-            <div class="tv-scroll min-h-0 max-h-[50dvh] space-y-4 overflow-y-auto overscroll-contain pr-2 lg:space-y-5 min-[900px]:max-h-none">
-              <MatchCard v-for="match in upcomingMatches" :key="match.id" :match="match" :group-name="groupLabel(match.groupId)" large />
+            <div class="tv-scroll min-h-0 max-h-[50dvh] space-y-4 touch-pan-y overflow-y-auto overscroll-contain pr-2 lg:space-y-5 min-[900px]:max-h-none">
+              <MatchCard
+                v-for="match in upcomingMatches"
+                :key="match.id"
+                :match="match"
+                :group-name="groupLabel(match.groupId)"
+                class="pointer-events-none"
+                large
+              />
               <EmptyState v-if="!upcomingMatches.length" message="No hay próximos partidos programados." />
             </div>
           </section>

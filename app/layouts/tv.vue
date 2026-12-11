@@ -21,7 +21,7 @@ const dateLabel = computed(() => {
 </script>
 
 <template>
-  <div class="tv-layout flex min-h-dvh flex-col border-t-[0.25rem] border-primary bg-linear-to-b from-bg to-surface font-sans text-fg">
+  <div class="tv-layout flex h-dvh flex-col overflow-hidden border-t-[0.25rem] border-primary bg-linear-to-b from-bg to-surface font-sans text-fg">
     <header class="border-b border-border">
       <div class="mx-auto flex max-w-tv-shell flex-col items-start gap-x-4 gap-y-1 px-gutter py-2.5 md:flex-row md:items-center md:justify-between md:py-4 lg:px-gutter-wide">
         <AppLogo class="max-w-full lg:h-12" />
