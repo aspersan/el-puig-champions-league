@@ -3,7 +3,6 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { LiveStateDto } from '../../server/services/match-live'
 import {
   includesLiveGroupResult,
-  nextMatchPopup,
   selectTvGroup,
   selectTvView,
   tvQualificationNote,
@@ -14,11 +13,9 @@ const match: MatchDto = {
   homeTeam: null, awayTeam: null, homeLabel: null, awayLabel: null, scheduledAt: null,
   status: 'live', homeGoals: 2, awayGoals: 1, homeFouls: 0, awayFouls: 0,
 }
-const first = { ...match, id: 2, status: 'scheduled' } satisfies MatchDto
-const second = { ...first, id: 3 }
 const live: LiveStateDto = {
   liveMatch: match,
-  upcomingMatches: [first, second],
+  upcomingMatches: [],
   display: { mode: 'split', panel: 'standings', showNextMatchPopup: false },
   revision: 6,
 }
@@ -36,24 +33,6 @@ describe('TV view selection', () => {
   it('selects the configured panel in split mode', () => {
     expect(selectTvView(live)).toBe('standings')
     expect(selectTvView({ liveMatch: match, display: { ...live.display, panel: 'upcoming' } })).toBe('upcoming')
-  })
-})
-
-describe('next-match overlay', () => {
-  const shared = { ...live, display: { ...live.display, showNextMatchPopup: true } }
-
-  it('uses the shared flag or a transient local preview', () => {
-    expect(nextMatchPopup(live, false)).toBeUndefined()
-    expect(nextMatchPopup(live, true)).toEqual(first)
-    expect(nextMatchPopup(live, false)).toBeUndefined()
-    expect(nextMatchPopup(shared, false)).toEqual(first)
-  })
-
-  it('previews the second match in the waiting view, or nothing if there is no second match', () => {
-    expect(nextMatchPopup({ ...shared, liveMatch: null }, false)).toEqual(second)
-    expect(nextMatchPopup({ ...live, liveMatch: null }, true)).toEqual(second)
-    expect(nextMatchPopup({ ...shared, liveMatch: null, upcomingMatches: [first] }, false)).toBeUndefined()
-    expect(nextMatchPopup({ ...shared, upcomingMatches: [] }, false)).toBeUndefined()
   })
 })
 

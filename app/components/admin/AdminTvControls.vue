@@ -39,26 +39,6 @@ const panels = [{ value: 'standings', label: 'Clasificación' }, { value: 'upcom
           >{{ panel.label }}</AppButton>
         </div>
       </fieldset>
-      <AppButton
-        variant="secondary"
-        role="switch"
-        :aria-checked="display.showNextMatchPopup"
-        :disabled="disabled"
-        class="gap-2"
-        @click="emit('change', { showNextMatchPopup: !display.showNextMatchPopup })"
-      >
-        <span
-          aria-hidden="true"
-          class="relative h-5 w-9 shrink-0 rounded-full border border-border"
-          :class="display.showNextMatchPopup ? 'bg-primary' : 'bg-bg'"
-        >
-          <span
-            class="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-fg"
-            :class="{ 'translate-x-4': display.showNextMatchPopup }"
-          />
-        </span>
-        Mostrar aviso de siguiente partido
-      </AppButton>
     </div>
   </section>
 </template>

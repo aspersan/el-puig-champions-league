@@ -4,15 +4,12 @@ import { useApi } from '../../composables/useApi'
 import AppButton from '../ui/AppButton.vue'
 
 const props = defineProps<{ tournamentId: number; revision: number; display: TvDisplayState }>()
-const emit = defineEmits<{ preview: [visible: boolean] }>()
 
 type SavedDisplay = { display: TvDisplayState; revision: number }
 const api = useApi()
 const request = new AbortController()
 const authorized = ref(false)
 const awake = ref(false)
-const pointerPreview = ref(false)
-const focusPreview = ref(false)
 const saving = ref(false)
 const failed = ref(false)
 const saved = shallowRef<SavedDisplay>()
@@ -21,13 +18,21 @@ let idleTimer: ReturnType<typeof setTimeout> | undefined
 const displayedControls = computed(() => saved.value && saved.value.revision > props.revision
   ? saved.value.display
   : props.display)
-const preview = computed(() => authorized.value && (pointerPreview.value || focusPreview.value))
-watch(preview, visible => emit('preview', visible))
 
 function wake(event: PointerEvent) {
   if (!authorized.value || event.pointerType !== 'mouse') return
 
   awake.value = true
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => { awake.value = false }, 3000)
+}
+
+function keepAwake() {
+  clearTimeout(idleTimer)
+  awake.value = true
+}
+
+function sleep() {
   clearTimeout(idleTimer)
   idleTimer = setTimeout(() => { awake.value = false }, 3000)
 }
@@ -70,7 +75,6 @@ onUnmounted(() => {
   request.abort()
   clearTimeout(idleTimer)
   window.removeEventListener('pointermove', wake)
-  if (preview.value) emit('preview', false)
 })
 </script>
 
@@ -79,7 +83,9 @@ onUnmounted(() => {
     v-if="authorized"
     aria-label="Controles de la pantalla en directo"
     class="mx-auto mt-4 w-fit max-w-full rounded-panel border border-border bg-surface p-2 focus-within:pointer-events-auto focus-within:opacity-100"
-    :class="awake || pointerPreview ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'"
+    :class="awake ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'"
+    @mouseenter="keepAwake"
+    @mouseleave="sleep"
   >
     <div class="flex flex-wrap items-center justify-center gap-2">
       <div role="group" aria-label="Modo de pantalla" class="flex flex-wrap gap-1">
@@ -110,16 +116,6 @@ onUnmounted(() => {
           @click="save({ panel: 'upcoming' })"
         >Próximos</AppButton>
       </div>
-      <AppButton
-        :variant="displayedControls.showNextMatchPopup ? 'primary' : 'secondary'"
-        :aria-pressed="displayedControls.showNextMatchPopup"
-        :aria-disabled="saving || undefined"
-        @mouseenter="pointerPreview = true"
-        @mouseleave="pointerPreview = false"
-        @focus="focusPreview = true"
-        @blur="focusPreview = false"
-        @click="save({ showNextMatchPopup: !displayedControls.showNextMatchPopup })"
-      >Siguiente partido</AppButton>
     </div>
     <p v-if="saving" role="status" class="mt-2 text-center text-xs text-muted">Guardando…</p>
     <p v-if="failed" role="alert" class="mt-2 text-center text-xs text-danger">No se han podido guardar los cambios.</p>

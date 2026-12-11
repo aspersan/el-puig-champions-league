@@ -4,7 +4,7 @@ import { matchSideName } from '../../utils/match-display'
 import LiveBadge from '../ui/LiveBadge.vue'
 import TeamBadge from '../ui/TeamBadge.vue'
 
-const props = defineProps<{ match: MatchDto; group?: string; full: boolean; compact?: boolean }>()
+const props = defineProps<{ match: MatchDto; group?: string; full: boolean }>()
 
 const teams = computed(() => [
   { side: 'Local', team: props.match.homeTeam, name: matchSideName(props.match.homeTeam, props.match.homeLabel) },
@@ -16,7 +16,7 @@ const teams = computed(() => [
   <section
     aria-label="Marcador en directo"
     class="mx-auto w-full space-y-4 md:space-y-5"
-    :class="{ 'max-w-5xl': full, 'lg:space-y-6': full && !compact, 'lg:space-y-4': compact }"
+    :class="{ 'max-w-5xl': full, 'lg:space-y-6': full }"
   >
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div class="space-y-1">
@@ -37,7 +37,7 @@ const teams = computed(() => [
           :src="team.badgePath"
           size="large"
           class="sm:size-24 sm:text-4xl lg:size-26"
-          :class="{ 'xl:size-36': full && !compact, 'xl:size-28': compact }"
+          :class="{ 'xl:size-36': full }"
           decorative
         />
         <span
@@ -53,8 +53,7 @@ const teams = computed(() => [
       <p
         class="font-display text-[4rem] leading-none font-bold tabular-nums sm:text-[6rem]"
         :class="{
-          'lg:text-[13rem]': full && !compact,
-          'lg:text-[11rem]': compact,
+          'lg:text-[13rem]': full,
           'lg:text-[9.375rem]': !full,
         }"
       >

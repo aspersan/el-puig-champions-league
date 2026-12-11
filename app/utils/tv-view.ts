@@ -8,15 +8,6 @@ export function selectTvView(state: Pick<LiveStateDto, 'display' | 'liveMatch'>)
   return state.display.panel
 }
 
-export function nextMatchPopup(
-  state: Pick<LiveStateDto, 'display' | 'liveMatch'> & { upcomingMatches: readonly MatchDto[] },
-  localPreview: boolean,
-): MatchDto | undefined {
-  if (!state.display.showNextMatchPopup && !localPreview) return
-
-  return state.upcomingMatches[state.liveMatch ? 0 : 1]
-}
-
 export function includesLiveGroupResult(match: MatchDto | null): boolean {
   return match?.stage === 'group' && match.groupId !== null
 }

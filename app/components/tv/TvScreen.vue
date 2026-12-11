@@ -3,7 +3,7 @@ import type { PublicTournamentDto } from '../../../server/services/tournaments'
 import { useLivePolling } from '../../composables/useLivePolling'
 import { useRevisionStandings } from '../../composables/useRevisionStandings'
 import { formatGroupLabel } from '../../utils/public-tournament'
-import { nextMatchPopup, selectTvView, tvQualificationNote } from '../../utils/tv-view'
+import { selectTvView, tvQualificationNote } from '../../utils/tv-view'
 import EmptyState from '../ui/EmptyState.vue'
 import LoadingState from '../ui/LoadingState.vue'
 import MatchCard from '../ui/MatchCard.vue'
@@ -14,14 +14,11 @@ import TvStandings from './TvStandings.vue'
 const props = defineProps<{ tournament: PublicTournamentDto }>()
 const { data: live, offline } = useLivePolling(props.tournament.id)
 const { standings, offline: standingsOffline } = useRevisionStandings(props.tournament.id, live)
-const localPreview = ref(false)
 const manualGroup = ref<number | null>(null)
 watch(() => live.value?.liveMatch?.id, () => { manualGroup.value = null })
 
 const view = computed(() => live.value ? selectTvView(live.value) : null)
 const split = computed(() => view.value === 'standings' || view.value === 'upcoming')
-const popup = computed(() => live.value ? nextMatchPopup(live.value, localPreview.value) : undefined)
-const panelMatches = computed(() => live.value?.upcomingMatches.filter(match => match.id !== popup.value?.id) ?? [])
 const groups = computed(() => standings.value?.data.groups)
 const qualificationNote = computed(() => tvQualificationNote(props.tournament))
 const provisional = computed(() => {
@@ -52,7 +49,6 @@ function groupLabel(groupId: number | null): string | undefined {
           :match="live.liveMatch"
           :group="groupLabel(live.liveMatch.groupId)"
           :full="!split"
-          :compact="!split && !!popup"
           :class="split
             ? 'self-start min-[900px]:col-start-1 min-[900px]:row-span-2 min-[900px]:pr-6 xl:pr-8'
             : 'md:my-auto'"
@@ -72,7 +68,7 @@ function groupLabel(groupId: number | null): string | undefined {
           />
           <section v-else class="space-y-4 lg:space-y-5">
             <h2 class="font-display text-4xl leading-none font-bold uppercase lg:text-5xl">Próximos partidos</h2>
-            <MatchCard v-for="match in panelMatches" :key="match.id" :match="match" :group-name="groupLabel(match.groupId)" large />
+            <MatchCard v-for="match in live.upcomingMatches" :key="match.id" :match="match" :group-name="groupLabel(match.groupId)" large />
             <EmptyState v-if="!live.upcomingMatches.length" message="No hay próximos partidos programados." />
           </section>
         </div>
@@ -84,22 +80,11 @@ function groupLabel(groupId: number | null): string | undefined {
           </template>
           <EmptyState v-else message="A la espera del siguiente partido" />
         </section>
-
-        <aside
-          v-if="popup"
-          aria-label="Siguiente partido"
-          class="mt-4 ml-auto w-full max-w-2xl rounded-panel border border-accent bg-surface p-3 shadow-xl"
-          :class="{ 'min-[900px]:col-start-2 min-[900px]:row-start-2': split }"
-        >
-          <h2 class="mb-2 font-display text-2xl leading-none font-bold uppercase lg:text-3xl">Siguiente partido</h2>
-          <MatchCard :match="popup" :group-name="groupLabel(popup.groupId)" />
-        </aside>
       </div>
       <TvDisplayControls
         :tournament-id="tournament.id"
         :revision="live.revision"
         :display="live.display"
-        @preview="localPreview = $event"
       />
     </template>
     <LoadingState v-else message="Cargando el directo…" />
