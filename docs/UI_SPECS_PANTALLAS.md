@@ -11,7 +11,7 @@ Fuente: Figma "Champions" (lectura del 2026-12-09) + correcciones de docs/UI_DES
 - Escudo: imagen del equipo; si no hay, círculo con iniciales sobre color de superficie.
 - Nombre de equipo: Barlow Condensed Bold, mayúsculas. Si el equipo aún no existe en un cruce, mostrar la etiqueta (homeLabel/awayLabel) en gris y sin escudo.
 - Estados de partido: `scheduled` → "PRÓXIMAMENTE" (marcador "— : —"), `live` → "EN DIRECTO" en verde, `finished` → "FINALIZADO".
-- Las horas son orientativas: mostrar "hora estimada" donde el Figma pone una hora de partido no jugado (p. ej. "09:20 · hora estimada" o un asterisco con nota al pie); en partidos finalizados no hace falta.
+- Las horas son orientativas: mostrar solo la hora en los partidos no jugados ("09:20"), sin etiqueta adicional; en partidos finalizados no hace falta. En /jornadas, bajo el subtítulo, se añade la nota pequeña "Los horarios son orientativos y pueden variar."
 - Datos obsoletos o sin conexión: se mantiene lo último recibido y se muestra una pequeña indicación "Sin conexión · reintentando" (no vaciar la pantalla).
 
 ## /directo (TV) — prioridad 1
@@ -28,13 +28,13 @@ Dos columnas separadas por una línea vertical fina.
 
 **Izquierda (≈ 45 %) — partido en curso:**
 1. Fila superior: a la izquierda "JORNADA {n}" (cian) y debajo "GRUPO {X}" (gris; sin "Pista principal"); a la derecha "EN DIRECTO" (verde). **Sin recuadro de reloj.**
-2. Dos columnas centradas: escudo grande (≈ 105 px), nombre en Barlow Condensed ≈ 32 px.
-3. Marcador gigante centrado: "2 : 1" en Barlow Condensed Bold ≈ 150 px, blanco; los dos puntos en cian. Debajo, la etiqueta "GOLES" en gris pequeño.
-4. Franja inferior con fondo de tarjeta: faltas local · "FALTAS" · faltas visitante (números en blanco grande, etiqueta central gris).
+2. Dos columnas centradas: escudo grande (≈ 105 px), nombre en Barlow Condensed ≈ 32 px y, debajo, los goles de ese equipo en Barlow Condensed Bold ≈ 150 px, blancos.
+3. Los dos puntos en cian van entre las dos columnas, alineados verticalmente con los goles. Debajo de ambas columnas, centrada, la etiqueta "GOLES" en gris pequeño.
+4. Franja inferior con fondo de tarjeta: cada número de faltas centrado bajo su columna de equipo y "FALTAS" en el centro (números en blanco grande, etiqueta gris).
 
 **Derecha (≈ 55 %) — panel elegido:**
 - Panel "clasificación": título "CLASIFICACIÓN" (Barlow, grande). Insignia "EN VIVO / PROVISIONAL" solo si hay partido en juego y se usa `provisional=true`. Pestañas de grupo (Grupo A, B, C, D) con la activa en azul primario; por defecto el grupo del partido en juego, y si no hay partido, rotar cada ~10 s o dejar el último elegido. Subtítulo "GRUPO A" + "PARTIDO ACTUAL" en cian si el grupo es el del directo. Tabla: `# · Equipo · PTS · PJ · GF · GC · DG` (en TV basta con estas; el escudo pequeño precede al nombre). Filas de equipos del partido en juego resaltadas (barra cian a la izquierda y fondo azul). Pie de panel: texto de clasificación calculado de los datos ("Acceso a semifinales: primero de grupo" solo si así lo dice la configuración `qualifiersPerGroup`) y "El resultado en juego ya está incluido." si es provisional.
-- Panel "próximos": lista de próximos partidos (hora estimada, grupo, equipos).
+- Panel "próximos": lista de todos los partidos pendientes, del siguiente al último (hora, grupo, equipos). Solo se desplaza la lista, con rueda, gesto táctil o barra de desplazamiento; el marcador permanece visible y no hay desplazamiento automático. La barra es fina, temática y siempre visible.
 
 ### Modo completo
 
@@ -42,7 +42,7 @@ Solo la parte izquierda, centrada a todo el ancho, con marcador aún mayor.
 
 ### Sin partido en juego
 
-Pantalla de espera: "PRÓXIMO PARTIDO" con los dos equipos, "hora estimada" y el grupo; si no hay ninguno programado, mensaje "A la espera del siguiente partido".
+Pantalla de espera: "PRÓXIMO PARTIDO" con los dos equipos, la hora y el grupo; si no hay ninguno programado, mensaje "A la espera del siguiente partido".
 
 ### Pantalla de TV y barra de administración
 
@@ -62,7 +62,7 @@ Empates sin resolver en el corte de clasificación: icono/nota "Empate pendiente
 
 ## /jornadas — prioridad 3
 
-Eyebrow "EL CALENDARIO", título "JORNADAS", subtítulo "Fútbol sala · {fecha larga}" (sin "Pista principal").
+Eyebrow "EL CALENDARIO", título "JORNADAS", subtítulo "Fútbol sala · {fecha larga}" (sin "Pista principal"). Justo debajo del subtítulo, en texto pequeño y gris: "Los horarios son orientativos y pueden variar."
 
 Fila de filtros: a la izquierda pestañas de fase ("Fase de grupos", "Semifinales", "Final"; con cuartos o tercer puesto si existen en el torneo) y a la derecha, solo en fase de grupos, pestañas "Jornada 1/2/3…" (según calendario). Cuando se apilan, ambas filas se alinean con el borde izquierdo del contenido. La activa en azul primario.
 
@@ -70,7 +70,7 @@ Fase de grupos: cuadrícula de 2 columnas de MatchCard horizontales con barra az
 
 Semifinales: cabecera con fondo de estadio y título "A UN PASO DE LA GLORIA" (o equivalente en datos), tarjetas anchas con una por semifinal. Debajo, una línea de cruce por semifinal con la etiqueta de la regla ("SEMIFINAL 1 · 1.º GRUPO A vs. 1.º GRUPO B") tomada de `homeLabel/awayLabel`.
 
-Final: fondo de estadio a toda la pantalla, título "FINAL" muy grande, "{fecha} · {hora estimada} · PUIG CASTELLAR" en cian, dos escudos grandes a los lados, marcador central "— : —" con estado "PRÓXIMAMENTE", nombres en Barlow con la etiqueta debajo en gris ("GANADOR SEMIFINAL 1") **solo si el equipo aún no está decidido**. En la franja inferior, en lugar del lema del Figma, el título del torneo tal como se escribe al crearlo (p. ej. "El Puig Champions League IX"), en Barlow Condensed, mayúsculas. Es el campo nombre/título del torneo; si el modelo actual no distingue un título de edición del nombre interno, usar `name` y no crear columnas nuevas sin consultarlo. Si la final está jugada: mostrar campeón con trofeo y "CAMPEÓN".
+Final: fondo de estadio a toda la pantalla, título "FINAL" muy grande, "{fecha} · {hora} · PUIG CASTELLAR" en cian, dos escudos grandes a los lados, marcador central "— : —" con estado "PRÓXIMAMENTE", nombres en Barlow con la etiqueta debajo en gris ("GANADOR SEMIFINAL 1") **solo si el equipo aún no está decidido**. En la franja inferior, en lugar del lema del Figma, el título del torneo tal como se escribe al crearlo (p. ej. "El Puig Champions League IX"), en Barlow Condensed, mayúsculas. Es el campo nombre/título del torneo; si el modelo actual no distingue un título de edición del nombre interno, usar `name` y no crear columnas nuevas sin consultarlo. Si la final está jugada: mostrar campeón con trofeo y "CAMPEÓN".
 
 Cuando aún no hay eliminatorias generadas: EmptyState "Las eliminatorias se publicarán cuando termine la fase de grupos".
 
@@ -80,14 +80,14 @@ Layout `admin`: barra lateral izquierda (≈ 237 px): logo, etiqueta "ADMINISTRA
 
 Contenido:
 1. Título "CONTROL EN DIRECTO", subtítulo "Los cambios se guardan automáticamente y actualizan la pantalla pública." Botón "Ver pantalla pública ↗" (abre /directo en pestaña nueva).
-2. Barra "PARTIDO ACTUAL": "Jornada 2 / Grupo A · Pineda FC — Control-Z FC" y a la derecha "Cambiar partido ▾" que abre el modal "SELECCIONAR PARTIDO" (lista de partidos de la jornada y grupo: equipos, hora estimada, estado y "Seleccionar →"; botón "Cancelar").
+2. Barra "PARTIDO ACTUAL": "Jornada 2 / Grupo A · Pineda FC — Control-Z FC" y a la derecha "Cambiar partido ▾" que abre el modal "SELECCIONAR PARTIDO" (lista de partidos de la jornada y grupo: equipos, hora, estado y "Seleccionar →"; botón "Cancelar").
 3. Dos tarjetas (local/visitante): escudo, nombre, etiqueta "LOCAL"/"VISITANTE" (cian). Marcador grande al centro con botones "−" (secundario) y "+" (primario, grande). Debajo, fila "FALTAS" con botones "−" y "+" más pequeños.
 4. Barra de estado del partido: "EN DIRECTO" (verde) (**sin "12:34 · Primera parte"**, no hay cronómetro) y botones "Iniciar partido", "Finalizar" (primario), "Corregir / reiniciar" (peligro, rojo apagado, con confirmación). Habilitar solo las acciones válidas según el estado: iniciar solo si programado y no hay otro en juego; finalizar solo si en juego; reabrir si finalizado; "reiniciar" = deshacer inicio (`unstart`).
 5. **Se elimina** "REGISTRO DE GOLES" (no hay goleadores).
 
 Reglas: "−" en 0 no hace nada (sin error). Cada pulsación llama al endpoint de contadores; mientras responde se muestra estado "Guardando…"; si falla, se revierte y se avisa. Confirmación modal en "Finalizar" ("¿Finalizar el partido con el resultado 2 – 1?") y "Corregir / reiniciar". Tras finalizar un partido de eliminatoria, llamar a `knockout/advance` y mostrar si se han rellenado cruces.
 
-Selector de modo de TV: bloque adicional (no está en el Figma) con "Vista de TV: Completa / Dividida" y "Panel: Clasificación / Próximos". No incluye el aviso de siguiente partido: el campo `showNextMatchPopup` queda como resto sin uso en la interfaz y se conserva al guardar.
+Selector de modo de TV: bloque adicional (no está en el Figma) con "Vista de TV: Completa / Dividida" y "Panel: Clasificación / Próximos". Se refresca desde el servidor cada 3 s mientras la pestaña está visible, sin pisar un guardado en curso. No incluye el aviso de siguiente partido: el campo `showNextMatchPopup` queda como resto sin uso en la interfaz y se conserva al guardar.
 
 Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): cuando un empate cruza el corte de clasificación y el grupo está completo, diálogo "Desempate manual" para elegir el equipo que queda primero entre los empatados.
 

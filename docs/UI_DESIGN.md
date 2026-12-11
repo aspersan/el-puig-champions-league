@@ -46,7 +46,7 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 
 **Pantalla de TV sin partido en directo:** muestra el próximo partido programado.
 
-**Modos de la pantalla de TV:** el estado se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración. `mode` es `full` (marcador a pantalla completa) o `split` (marcador a la izquierda y panel derecho). En `split`, `panel` elige clasificación (`standings`) o próximos partidos (`upcoming`). `showNextMatchPopup` sigue en el esquema y en la API como resto documentado: la interfaz ya no lo muestra ni lo configura, y lo conserva sin cambios al guardar el resto del estado.
+**Modos de la pantalla de TV:** el estado se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración; el selector de administración se refresca cada 3 s mientras la pestaña está visible. `mode` es `full` (marcador a pantalla completa) o `split` (marcador a la izquierda y panel derecho). En `split`, `panel` elige clasificación (`standings`) o próximos partidos (`upcoming`). `showNextMatchPopup` sigue en el esquema y en la API como resto documentado: la interfaz ya no lo muestra ni lo configura, y lo conserva sin cambios al guardar el resto del estado.
 
 **Barra de administración en la TV:** al pasar el ratón por la pestaña de TV aparece una barra de acciones solo si hay sesión de administración; los espectadores no la ven. Permite alternar modo y panel. La pantalla hace polling cada 3 s con `?since=<revision>`, conserva los últimos datos si falla una petición y reintenta según el protocolo de `ARCHITECTURE.md` §3.
 
@@ -104,12 +104,12 @@ Acciones y avisos:
 | "Pista principal del Puig Castellar" | No hay campo de pista en la base de datos. Se muestra solo `location` del torneo. |
 | Fechas incoherentes entre pantallas | Todas las fechas salen de `tournament.date`. |
 | Cifras fijas (4 grupos, 16 equipos, 112 jugadores) | Siempre calculadas desde los datos. |
-| Una jornada por hora (09:00, 09:10…) | Horas estimadas por el calendario, editables (ver `BUSINESS_RULES.md` §8). |
+| Una jornada por hora (09:00, 09:10…) | Horas calculadas por el calendario, editables (ver `BUSINESS_RULES.md` §8). |
 
 ## 8. Decisiones del propietario (2026-12-05)
 
 - `notes` del torneo: **solo administración**. Si hace falta un aviso público, se añadirá un campo aparte (p. ej. `public_notice`).
-- Las horas de los partidos son **orientativas**: se calculan desde la hora de inicio, la duración y la pausa, son editables y no se recalculan solas. La web pública las etiqueta como "hora estimada".
+- Las horas de los partidos son **orientativas**: se calculan desde la hora de inicio, la duración y la pausa, son editables y no se recalculan solas. La web pública muestra solo la hora, sin etiqueta adicional; `/jornadas` añade bajo el subtítulo la nota "Los horarios son orientativos y pueden variar."
 - Estado de la pantalla de TV (2026-12-07): se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración. No se usa `localStorage` ni parámetros de URL por pestaña.
 
 ## 9. Pendiente
