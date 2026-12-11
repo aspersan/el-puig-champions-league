@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MatchDto } from '../../server/services/calendar'
-import { defaultMatchId, describeAdminError, matchActions } from '../../app/utils/admin-live'
+import { tvDisplayStateSchema } from '../../server/validation/tv-display'
+import { buildDisplayUpdate, defaultMatchId, describeAdminError, matchActions } from '../../app/utils/admin-live'
 
 function match(overrides: Partial<MatchDto> = {}): MatchDto {
   return {
@@ -73,6 +74,28 @@ describe('enabled match actions', () => {
       start: false, finish: false, reopen: true, unstart: false, counters: false,
     })
     expect(matchActions(finished, 2).reopen).toBe(false)
+  })
+})
+
+describe('admin TV display updates', () => {
+  const response = {
+    display: { mode: 'full' as const, panel: 'standings' as const, showNextMatchPopup: true },
+    revision: 9,
+  }
+
+  it('unwraps the admin response and sends only the strict display fields', () => {
+    const payload = buildDisplayUpdate(response, { mode: 'split' })
+
+    expect(payload).toEqual({ mode: 'split', panel: 'standings', showNextMatchPopup: true })
+    expect(tvDisplayStateSchema.safeParse(payload).success).toBe(true)
+  })
+
+  it('preserves the next-match flag and the other field while changing the panel', () => {
+    expect(buildDisplayUpdate(response, { panel: 'upcoming' })).toEqual({
+      mode: 'full',
+      panel: 'upcoming',
+      showNextMatchPopup: true,
+    })
   })
 })
 

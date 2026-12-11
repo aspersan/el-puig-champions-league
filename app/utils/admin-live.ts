@@ -1,8 +1,26 @@
 import type { MatchDto, MatchStage, MatchStatus } from '../../server/services/calendar'
 import type { ApiErrorBody } from '../../server/utils/http-errors'
+import type { TvDisplayState } from '../../server/validation/tv-display'
 
 export type MatchAction = 'start' | 'finish' | 'reopen' | 'unstart'
 export type SaveState = 'saved' | 'saving' | 'error'
+
+export interface AdminDisplayResponse {
+  display: TvDisplayState
+  revision: number
+}
+
+/**
+ * The admin display endpoint wraps the state together with the revision.
+ * Unwrap it before building a PUT body so the strict schema only receives
+ * the three display fields.
+ */
+export function buildDisplayUpdate(
+  response: AdminDisplayResponse,
+  change: Partial<TvDisplayState>,
+): TvDisplayState {
+  return { ...response.display, ...change }
+}
 
 export const matchStatusLabels: Record<MatchStatus, string> = {
   scheduled: 'Programado',

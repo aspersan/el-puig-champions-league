@@ -2,7 +2,14 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { GroupListDto } from '../../server/services/groups'
 import type { MatchCounterAdjustment } from '../../server/services/match-live'
 import type { TvDisplayState } from '../../server/validation/tv-display'
-import { defaultMatchId, describeAdminError, matchActions, type MatchAction } from '../utils/admin-live'
+import {
+  buildDisplayUpdate,
+  defaultMatchId,
+  describeAdminError,
+  matchActions,
+  type AdminDisplayResponse,
+  type MatchAction,
+} from '../utils/admin-live'
 import { useAdminPanel } from './useAdminPanel'
 import { useApi } from './useApi'
 
@@ -48,7 +55,7 @@ export function useAdminLiveControl() {
       const [matchResult, groupResult, displayResult] = await Promise.all([
         api<{ matches: MatchDto[] }>(`${base}/matches`, options),
         api<GroupListDto>(`${base}/groups`, options),
-        api<TvDisplayState>(`${base}/display`, options),
+        api<AdminDisplayResponse>(`${base}/display`, options),
       ])
       if (request.signal.aborted) return
       if ([matchResult, groupResult, displayResult].some(result => !result.ok && result.status === 401)) {
@@ -58,7 +65,7 @@ export function useAdminLiveControl() {
 
       if (matchResult.ok) applyMatches(matchResult.data.matches)
       if (groupResult.ok) groupList.value = groupResult.data
-      if (displayResult.ok) display.value = displayResult.data
+      if (displayResult.ok) display.value = displayResult.data.display
       if (!matchResult.ok || !groupResult.ok || !displayResult.ok) {
         loadError.value = 'No se pudo cargar el control en directo.'
       }
@@ -137,12 +144,12 @@ export function useAdminLiveControl() {
     await panel.runSave(async () => {
       saveError.value = ''
       // The public TV controls can also update these settings. Merge with the latest saved values.
-      const current = await api<TvDisplayState>(`${base}/display`, options)
+      const current = await api<AdminDisplayResponse>(`${base}/display`, options)
       const result = current.ok
         ? await api<{ display: TvDisplayState }>(`${base}/display`, {
             ...options,
             method: 'PUT',
-            body: { ...current.data, ...change },
+            body: buildDisplayUpdate(current.data, change),
           })
         : current
       if (request.signal.aborted) return false
@@ -150,7 +157,7 @@ export function useAdminLiveControl() {
       if (result.ok) display.value = result.data.display
       else if (result.status === 401) await panel.redirectToLogin()
       else {
-        if (current.ok) display.value = current.data
+        if (current.ok) display.value = current.data.display
         saveError.value = describeAdminError(result)
       }
       return result.ok
