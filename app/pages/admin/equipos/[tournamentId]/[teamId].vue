@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TeamDto } from '../../../../../server/services/teams'
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
+import AdminRosterEditor from '../../../../components/admin/AdminRosterEditor.vue'
 import AdminTeamForm from '../../../../components/admin/AdminTeamForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
@@ -8,7 +9,10 @@ import LoadingState from '../../../../components/ui/LoadingState.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import TeamBadge from '../../../../components/ui/TeamBadge.vue'
 import { useAdminTeams, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
-import { buildTeamCreate, buildTeamPatch, describeTeamIssues, isTeamRouteId, teamForm, type TeamFieldErrors } from '../../../../utils/admin-teams'
+import {
+  buildRosterPayload, buildTeamCreate, buildTeamPatch, describeTeamIssues, isTeamRouteId, rosterChanged,
+  rosterDraft, teamForm, type RosterRow, type TeamValidationErrors,
+} from '../../../../utils/admin-teams'
 
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Ficha de equipo · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
@@ -18,32 +22,48 @@ const tournamentId = String(route.params.tournamentId)
 const teamId = String(route.params.teamId)
 const listPath = isTeamRouteId(tournamentId) ? `/admin/equipos/${tournamentId}` : '/admin/equipos'
 const {
-  team, tournament, tournamentSummary, loading, loadError, saveState, saving, saveError, fieldErrors,
+  team, tournament, tournamentSummary, loading, loadError, saveState, saving, saveError, saveMethod, fieldErrors, rosterErrors,
   missing, sessionExpired, load, save, clearSaveErrors,
 } = useAdminTeams(tournamentId, teamId)
 const original = shallowRef<TeamDto>()
 const form = ref(teamForm())
-const validation = ref<{ fields: TeamFieldErrors; message: string }>()
+const validation = ref<TeamValidationErrors>()
+const rosterValidation = ref<TeamValidationErrors>()
+const savedRoster = shallowRef<TeamDto['players']>([])
+const roster = ref<RosterRow[]>([])
 const deleting = ref(false)
 const dirty = computed(() => {
   const baseline = teamForm(original.value)
   return Object.entries(baseline).some(([field, value]) => form.value[field as keyof typeof baseline] !== value)
 })
 const canSave = computed(() => !!team.value && !missing.value && !loading.value && !saving.value)
-useTeamDraftGuard(() => dirty.value, () => saving.value, () => sessionExpired.value)
+const rosterDirty = computed(() => rosterChanged(roster.value, savedRoster.value))
+useTeamDraftGuard(() => dirty.value || rosterDirty.value, () => saving.value, () => sessionExpired.value)
 
 function resetForm(snapshot: TeamDto) {
   original.value = snapshot
   form.value = teamForm(snapshot)
 }
 
+function resetRoster(snapshot: TeamDto) {
+  savedRoster.value = snapshot.players
+  roster.value = rosterDraft(snapshot.players)
+}
+
 watch(team, (snapshot) => {
-  if (snapshot && !dirty.value) resetForm(snapshot)
+  if (!snapshot) return
+  if (!dirty.value) resetForm(snapshot)
+  if (!rosterDirty.value) resetRoster(snapshot)
 })
 
 watch(form, () => {
   validation.value = undefined
-  clearSaveErrors()
+  if (saveMethod.value === 'PATCH') clearSaveErrors()
+})
+
+watch(roster, () => {
+  rosterValidation.value = undefined
+  if (saveMethod.value === 'PUT') clearSaveErrors()
 })
 
 async function update() {
@@ -62,14 +82,24 @@ async function update() {
   if (result && 'id' in result) resetForm(result)
 }
 
+async function updateRoster() {
+  if (!canSave.value || !rosterDirty.value) return
+  const parsed = buildRosterPayload(roster.value)
+  if (!parsed.success) {
+    rosterValidation.value = describeTeamIssues(parsed.issues)
+    return
+  }
+  const result = await save({ method: 'PUT', body: parsed.data })
+  if (result && 'id' in result) resetRoster(result)
+}
+
 function openDelete() {
-  clearSaveErrors()
   deleting.value = true
 }
 
 function closeDelete() {
   deleting.value = false
-  clearSaveErrors()
+  if (saveMethod.value === 'DELETE') clearSaveErrors()
 }
 
 async function remove() {
@@ -77,7 +107,10 @@ async function remove() {
   const result = await save({ method: 'DELETE' })
   if (!result || !('ok' in result)) return
 
-  if (team.value) resetForm(team.value)
+  if (team.value) {
+    resetForm(team.value)
+    resetRoster(team.value)
+  }
   closeDelete()
   await navigateTo(listPath)
 }
@@ -102,11 +135,27 @@ async function remove() {
         <div class="space-y-4 rounded-panel border border-border bg-surface p-4 sm:p-6">
           <h2 class="font-display text-2xl font-bold">Datos del equipo</h2>
           <form novalidate class="space-y-5" @submit.prevent="update">
-            <AdminTeamForm v-model="form" :errors="validation?.fields ?? fieldErrors" :disabled="!canSave" />
-            <p v-if="validation?.message || (!deleting && saveError)" role="alert" class="text-sm text-danger">
+            <AdminTeamForm v-model="form" :errors="validation?.fields ?? (saveMethod === 'PATCH' ? fieldErrors : {})" :disabled="!canSave" />
+            <p v-if="validation?.message || (saveMethod === 'PATCH' && saveError)" role="alert" class="text-sm text-danger">
               {{ validation?.message || saveError }}
             </p>
-            <AppButton type="submit" :disabled="!canSave || !dirty">{{ saving && !deleting ? 'Guardando…' : 'Guardar datos' }}</AppButton>
+            <AppButton type="submit" :disabled="!canSave || !dirty">{{ saving && saveMethod === 'PATCH' ? 'Guardando…' : 'Guardar datos' }}</AppButton>
+          </form>
+        </div>
+        <div class="space-y-4 rounded-panel border border-border bg-surface p-4 sm:p-6">
+          <h2 class="font-display text-2xl font-bold">Plantilla</h2>
+          <form novalidate class="space-y-4" @submit.prevent="updateRoster">
+            <AdminRosterEditor
+              v-model="roster"
+              :errors="rosterValidation?.roster ?? (saveMethod === 'PUT' ? rosterErrors : undefined)"
+              :disabled="!canSave"
+            />
+            <p v-if="rosterValidation?.message || (saveMethod === 'PUT' && saveError)" role="alert" class="text-sm text-danger">
+              {{ rosterValidation?.message || saveError }}
+            </p>
+            <AppButton type="submit" :disabled="!canSave || !rosterDirty">
+              {{ saving && saveMethod === 'PUT' ? 'Guardando…' : 'Guardar plantilla' }}
+            </AppButton>
           </form>
         </div>
         <AppButton variant="danger" :disabled="!canSave" @click="openDelete">Eliminar equipo</AppButton>
@@ -115,7 +164,7 @@ async function remove() {
     <AdminDialog v-if="deleting && team" title="Eliminar equipo" :busy="saving" @cancel="closeDelete">
       <div class="space-y-5">
         <p>¿Eliminar <strong class="wrap-anywhere">{{ team.name }}</strong>? También se eliminará permanentemente toda su plantilla.</p>
-        <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+        <p v-if="saveMethod === 'DELETE' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" :disabled="saving" @click="closeDelete">Cancelar</AppButton>
           <AppButton variant="danger" :disabled="!canSave" @click="remove">{{ saving ? 'Eliminando…' : 'Eliminar equipo' }}</AppButton>

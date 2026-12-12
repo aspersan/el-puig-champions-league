@@ -1,12 +1,16 @@
 import type { TeamDto, TeamSummaryDto } from '../../server/services/teams'
 import type { TournamentDto } from '../../server/services/tournaments'
-import type { TeamCreateInput, TeamUpdateInput } from '../../server/validation/team'
-import { describeTeamError, isTeamRouteId, type TeamFieldErrors } from '../utils/admin-teams'
+import type { RosterInput, TeamCreateInput, TeamUpdateInput } from '../../server/validation/team'
+import { describeTeamError, isTeamRouteId, type RosterErrors, type TeamFieldErrors } from '../utils/admin-teams'
 import { tournamentDate } from '../utils/public-tournament'
 import { useAdminSaveState } from './useAdminPanel'
 import { useApi } from './useApi'
 
 const requestOptions = { retry: 0, timeout: 10000 }
+type TeamChange = { method: 'POST'; body: TeamCreateInput }
+  | { method: 'PATCH'; body: Partial<TeamUpdateInput> }
+  | { method: 'PUT'; body: RosterInput }
+  | { method: 'DELETE' }
 
 export function useAdminTeams(tournamentId?: string, teamId?: string) {
   const api = useApi()
@@ -23,7 +27,9 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
   const loading = ref(false)
   const loadError = ref('')
   const saveError = ref('')
+  const saveMethod = ref<TeamChange['method']>()
   const fieldErrors = ref<TeamFieldErrors>({})
+  const rosterErrors = ref<RosterErrors>()
   const missing = ref(false)
   const sessionExpired = ref(false)
 
@@ -40,6 +46,7 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
   function clearSaveErrors() {
     saveError.value = ''
     fieldErrors.value = {}
+    rosterErrors.value = undefined
   }
 
   async function redirectToLogin() {
@@ -101,16 +108,16 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
     }
   }
 
-  async function save(change: { method: 'POST'; body: TeamCreateInput }
-    | { method: 'PATCH'; body: Partial<TeamUpdateInput> }
-    | { method: 'DELETE' }) {
+  async function save(change: TeamChange) {
     let updated: TeamDto | { ok: true } | undefined
     if (loading.value || missing.value || !tournament.value) return updated
 
     await panel.runSave(async () => {
       clearSaveErrors()
+      saveMethod.value = change.method
+      const url = change.method === 'POST' ? teamsUrl : change.method === 'PUT' ? `${teamUrl}/roster` : teamUrl
       const result = await api<TeamDto | { ok: true }>(
-        change.method === 'POST' ? teamsUrl : teamUrl,
+        url,
         { ...requestOptions, ...change, signal: request.signal },
       )
       if (request.signal.aborted) return false
@@ -125,6 +132,7 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
         const error = describeTeamError(result.error, change.method === 'POST' ? 'tournament' : 'team', 'write')
         saveError.value = error.message
         fieldErrors.value = error.fields ?? {}
+        rosterErrors.value = error.roster
         if (result.status === 404) missing.value = true
       }
       return false
@@ -136,7 +144,7 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
   onUnmounted(() => request.abort())
 
   return {
-    ...panel, tournaments, tournament, teams, team, loading, loadError, saveError, fieldErrors,
+    ...panel, tournaments, tournament, teams, team, loading, loadError, saveError, saveMethod, fieldErrors, rosterErrors,
     missing, sessionExpired, tournamentSummary, load, save, clearSaveErrors,
   }
 }
