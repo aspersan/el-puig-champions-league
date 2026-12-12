@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
+import type { GroupListDto } from '../../server/services/groups'
 import {
-  buildGroupName, decideTeamDrop, describeGroupError, describeGroupIssues, groupFixtureLocks, groupIsTooSmall,
+  buildGroupName, decideTeamDrop, describeGroupError, describeGroupIssues, groupFixtureLocks, groupIsTooSmall, resolveDrawPreview,
   teamInsertionIndex,
 } from '../../app/utils/admin-groups'
 
 const firstTeam = { id: 11, name: 'Cometas', badgePath: null, shirtColor: null }
 const secondTeam = { id: 12, name: 'Meteoros', badgePath: null, shirtColor: '#DC2626' }
+const membership: GroupListDto = {
+  groups: [
+    { id: 1, tournamentId: 7, name: 'Grupo A', sortOrder: 1, teams: [firstTeam] },
+    { id: 2, tournamentId: 7, name: 'Grupo B', sortOrder: 2, teams: [] },
+  ],
+  unassignedTeams: [secondTeam],
+}
+
 describe('admin group names and validation', () => {
   it('collapses whitespace using the server schema and preserves the display case', () => {
     expect(buildGroupName('  Grupo \t Azul  ')).toMatchObject({ success: true, data: { name: 'Grupo Azul' } })
@@ -21,8 +30,14 @@ describe('admin group names and validation', () => {
     expect(describeGroupIssues([{ path: 'name', code: 'unrecognized_keys' }])).toBe('Revisa los datos del formulario.')
   })
 
-  it('translates duplicate names', () => {
+  it('translates duplicate name and draw issues using the action context', () => {
     expect(describeGroupError({ error: 'duplicate_name' }, 'rename')).toBe('Ya existe un grupo con ese nombre en este torneo.')
+    expect(describeGroupError({
+      error: 'invalid_request',
+      issues: [{ path: 'assignments.1.teamIds.0', code: 'custom', message: 'Team IDs must be unique' }],
+    }, 'apply')).toBe('El reparto contiene grupos o equipos repetidos.')
+    expect(describeGroupError({ error: 'team_not_found' }, 'apply')).toBe('Un equipo del reparto ya no está disponible.')
+    expect(describeGroupError({ error: 'team_not_found' }, 'assign')).toBe('El equipo ya no está disponible en este torneo.')
   })
 })
 
@@ -97,7 +112,23 @@ describe('team placeholder order', () => {
   })
 })
 
-describe('group size indicator', () => {
+describe('draw preview', () => {
+  it('resolves assigned and unassigned teams in the exact preview order without changing membership', () => {
+    expect(resolveDrawPreview(membership, [
+      { groupId: 2, teamIds: [12, 11] }, { groupId: 1, teamIds: [] },
+    ])).toEqual([
+      { id: 2, name: 'Grupo B', teams: [secondTeam, firstTeam] },
+      { id: 1, name: 'Grupo A', teams: [] },
+    ])
+    expect(membership.groups[0]?.teams).toEqual([firstTeam])
+    expect(membership.unassignedTeams).toEqual([secondTeam])
+  })
+
+  it('rejects a preview that cannot be displayed in full', () => {
+    expect(resolveDrawPreview(membership, [{ groupId: 3, teamIds: [] }])).toBeNull()
+    expect(resolveDrawPreview(membership, [{ groupId: 1, teamIds: [99] }])).toBeNull()
+  })
+
   it('flags empty and one-team groups, but not groups with at least two', () => {
     expect([0, 1, 2, 3].map(groupIsTooSmall)).toEqual([true, true, false, false])
   })

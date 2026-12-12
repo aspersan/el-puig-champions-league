@@ -1,18 +1,20 @@
 import type { MatchDto } from '../../server/services/calendar'
 import type { GroupDto, GroupListDto } from '../../server/services/groups'
 import type { TournamentDto } from '../../server/services/tournaments'
-import type { GroupCreateInput, TeamGroupAssignmentInput } from '../../server/validation/group'
+import type { DrawAssignmentInput, GroupCreateInput, TeamGroupAssignmentInput } from '../../server/validation/group'
 import { describeGroupError, groupFixtureLocks } from '../utils/admin-groups'
 import { isTeamRouteId } from '../utils/admin-teams'
 import { tournamentDate } from '../utils/public-tournament'
 import { useAdminSaveState } from './useAdminPanel'
 import { useApi } from './useApi'
 
+type Draw = { assignments: DrawAssignmentInput[] }
 type GroupChange =
   | { action: 'create'; body: GroupCreateInput }
   | { action: 'rename'; groupId: number; body: GroupCreateInput }
   | { action: 'delete'; groupId: number }
   | { action: 'assign'; teamId: number; body: TeamGroupAssignmentInput }
+  | { action: 'apply'; body: Draw }
 
 export function useAdminGroups(tournamentId: string) {
   const api = useApi()
@@ -25,6 +27,7 @@ export function useAdminGroups(tournamentId: string) {
   const membership = shallowRef<GroupListDto>()
   const matches = shallowRef<MatchDto[]>([])
   const loading = ref(false)
+  const previewing = ref(false)
   const loadError = ref('')
   const saveError = ref('')
   const missing = ref(false)
@@ -41,7 +44,7 @@ export function useAdminGroups(tournamentId: string) {
   }
 
   async function load() {
-    if (loading.value || panel.saving.value) return
+    if (loading.value || panel.saving.value || previewing.value) return
     if (!isTeamRouteId(tournamentId)) {
       missing.value = true
       loadError.value = describeGroupError({ error: 'invalid_id' }, 'read')
@@ -82,8 +85,23 @@ export function useAdminGroups(tournamentId: string) {
     saveError.value = ''
   }
 
+  async function preview() {
+    if (loading.value || panel.saving.value || previewing.value || missing.value || !membership.value) return
+    previewing.value = true
+    clearSaveError()
+    try {
+      const result = await api<Draw>(`${groupsUrl}/draw/preview`, { ...options, method: 'POST' })
+      if (request.signal.aborted) return
+      if (result.ok) return result.data.assignments
+      if (result.status === 401) await expireSession()
+      else saveError.value = describeGroupError(result.error, 'preview')
+    } finally {
+      previewing.value = false
+    }
+  }
+
   async function save(change: GroupChange) {
-    if (loading.value || missing.value || !membership.value) return false
+    if (loading.value || previewing.value || missing.value || !membership.value) return false
 
     let saved = false
     await panel.runSave(async () => {
@@ -107,6 +125,7 @@ export function useAdminGroups(tournamentId: string) {
       case 'rename': return api<GroupDto>(`${groupsUrl}/${change.groupId}`, { ...options, method: 'PATCH', body: change.body })
       case 'delete': return api<{ ok: true }>(`${groupsUrl}/${change.groupId}`, { ...options, method: 'DELETE' })
       case 'assign': return api<{ ok: true }>(`${base}/teams/${change.teamId}/group`, { ...options, method: 'PUT', body: change.body })
+      case 'apply': return api<{ ok: true }>(`${groupsUrl}/draw`, { ...options, method: 'POST', body: change.body })
     }
   }
 
@@ -114,7 +133,7 @@ export function useAdminGroups(tournamentId: string) {
   onUnmounted(() => request.abort())
 
   return {
-    ...panel, tournament, tournamentSummary, membership, locks, loading, missing, sessionExpired,
-    loadError, saveError, clearSaveError, load, save,
+    ...panel, tournament, tournamentSummary, membership, locks, loading, previewing, missing, sessionExpired,
+    loadError, saveError, clearSaveError, load, preview, save,
   }
 }

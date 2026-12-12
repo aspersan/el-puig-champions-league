@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { GroupDto, GroupTeamDto } from '../../../../../server/services/groups'
+import type { DrawAssignmentInput } from '../../../../../server/validation/group'
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
+import AdminDrawPreview from '../../../../components/admin/AdminDrawPreview.vue'
 import AdminGroupCard from '../../../../components/admin/AdminGroupCard.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
@@ -9,19 +11,20 @@ import LoadingState from '../../../../components/ui/LoadingState.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import { useAdminGroups } from '../../../../composables/useAdminGroups'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
-import { buildGroupName, decideTeamDrop, describeGroupError, describeGroupIssues } from '../../../../utils/admin-groups'
+import { buildGroupName, decideTeamDrop, describeGroupError, describeGroupIssues, resolveDrawPreview } from '../../../../utils/admin-groups'
 
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Grupos · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
 
 type Dialog = { kind: 'name'; group?: GroupDto }
   | { kind: 'delete'; group: GroupDto }
+  | { kind: 'draw' }
 
 const teamDragType = 'application/x-el-puig-team'
 const tournamentId = String(useRoute().params.tournamentId)
 const {
-  tournament, tournamentSummary, membership, locks, loading, missing, sessionExpired,
-  saveState, saving, loadError, saveError, clearSaveError, load, save,
+  tournament, tournamentSummary, membership, locks, loading, previewing, missing, sessionExpired,
+  saveState, saving, loadError, saveError, clearSaveError, load, preview, save,
 } = useAdminGroups(tournamentId)
 const dialog = shallowRef<Dialog>()
 const name = ref('')
@@ -29,10 +32,27 @@ const validation = ref('')
 const draggedTeam = shallowRef<{ team: GroupTeamDto; fromGroupId: number | null }>()
 const dropTarget = ref<number | null>()
 const pendingDrop = shallowRef<{ team: GroupTeamDto; groupId: number | null }>()
-const busy = saving
+const assignments = shallowRef<DrawAssignmentInput[]>()
+const draw = computed(() => membership.value && assignments.value
+  ? resolveDrawPreview(membership.value, assignments.value)
+  : null,
+)
+const busy = computed(() => saving.value || previewing.value)
 const disabled = computed(() => busy.value || loading.value || missing.value)
 const dragDisabled = computed(() => disabled.value || !!dialog.value)
-const dirty = computed(() => dialog.value?.kind === 'name' && name.value !== (dialog.value.group?.name ?? ''))
+const drawBlocked = computed(() => {
+  if (!membership.value?.groups.length) return describeGroupError({ error: 'no_groups' }, 'preview')
+  if (!membership.value.unassignedTeams.length && !membership.value.groups.some(group => group.teams.length)) {
+    return describeGroupError({ error: 'no_teams' }, 'preview')
+  }
+  if (locks.value.hasGroupMatches) return describeGroupError({ error: 'matches_exist' }, 'preview')
+  return ''
+})
+const dirty = computed(() => {
+  const current = dialog.value
+  if (current?.kind === 'name') return name.value !== (current.group?.name ?? '')
+  return current?.kind === 'draw' && !!assignments.value
+})
 useTeamDraftGuard(() => dirty.value, () => busy.value, () => sessionExpired.value)
 
 watch(name, () => {
@@ -53,6 +73,7 @@ function dropSlotFor(groupId: number | null) {
 function open(next: Dialog) {
   validation.value = ''
   clearSaveError()
+  assignments.value = undefined
   if (next.kind === 'name') name.value = next.group?.name ?? ''
   dialog.value = next
 }
@@ -164,6 +185,22 @@ const dragEvents = {
   zoneDrop: dropTeam,
 }
 
+async function redraw() {
+  if (disabled.value || drawBlocked.value || dialog.value?.kind !== 'draw') return
+  const next = await preview()
+  if (next) assignments.value = next
+}
+
+async function openDraw() {
+  if (disabled.value || drawBlocked.value) return
+  open({ kind: 'draw' })
+  await redraw()
+}
+
+async function applyDraw() {
+  if (disabled.value || drawBlocked.value || !draw.value || !assignments.value) return
+  await afterSave(await save({ action: 'apply', body: { assignments: assignments.value } }))
+}
 </script>
 
 <template>
@@ -177,6 +214,7 @@ const dragEvents = {
             {{ loading ? 'Actualizando…' : 'Actualizar' }}
           </AppButton>
           <AppButton :disabled="disabled" @click="open({ kind: 'name' })">Crear grupo</AppButton>
+          <AppButton variant="secondary" :disabled="disabled || !!drawBlocked" @click="openDraw">Vista previa del sorteo</AppButton>
         </div>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!membership && !missing" @retry="load" />
@@ -184,6 +222,7 @@ const dragEvents = {
       <template v-if="membership">
         <p class="text-sm text-muted">Arrastra un equipo a otro grupo para cambiarlo.</p>
         <p v-if="!dialog && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+        <p v-if="drawBlocked" class="text-sm text-muted">{{ drawBlocked }}</p>
         <EmptyState v-if="!membership.groups.length" message="Todavía no hay grupos." />
         <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div v-if="membership.groups.length" class="grid min-w-0 gap-4 xl:grid-cols-2">
@@ -248,6 +287,23 @@ const dragEvents = {
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" :disabled="busy" @click="cancel">Cancelar</AppButton>
           <AppButton variant="danger" :disabled="disabled || locks.groups.has(dialog.group.id)" @click="deleteGroup">Eliminar grupo</AppButton>
+        </div>
+      </div>
+    </AdminDialog>
+
+    <AdminDialog v-else-if="dialog?.kind === 'draw'" title="Vista previa del sorteo" :busy="busy" @cancel="cancel">
+      <div class="space-y-4">
+        <LoadingState v-if="previewing" message="Generando la vista previa…" />
+        <template v-if="draw">
+          <AdminDrawPreview :groups="draw" />
+          <p>Se sustituirán todas las asignaciones actuales.</p>
+        </template>
+        <p v-else-if="assignments" role="alert" class="text-sm text-danger">No se pudo mostrar el reparto. Cierra la vista previa y actualiza los grupos.</p>
+        <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="secondary" :disabled="busy" @click="cancel">Cancelar</AppButton>
+          <AppButton variant="secondary" :disabled="disabled || !!drawBlocked" @click="redraw">Volver a sortear</AppButton>
+          <AppButton :disabled="disabled || !!drawBlocked || !draw" @click="applyDraw">{{ saving ? 'Guardando…' : 'Aplicar sorteo' }}</AppButton>
         </div>
       </div>
     </AdminDialog>

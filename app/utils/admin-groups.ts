@@ -1,7 +1,7 @@
 import type { MatchDto } from '../../server/services/calendar'
 import type { GroupListDto } from '../../server/services/groups'
 import type { ApiErrorBody, ApiIssue } from '../../server/utils/http-errors'
-import { groupCreateSchema } from '../../server/validation/group'
+import { groupCreateSchema, type DrawAssignmentInput } from '../../server/validation/group'
 
 export function buildGroupName(name: string) {
   return groupCreateSchema.safeParse({ name })
@@ -67,7 +67,31 @@ export function groupIsTooSmall(teamCount: number) {
   return teamCount < 2
 }
 
-export type GroupAction = 'read' | 'create' | 'rename' | 'delete' | 'assign'
+export function resolveDrawPreview(groups: GroupListDto, assignments: readonly DrawAssignmentInput[]) {
+  const groupsById = new Map(groups.groups.map(group => [group.id, group]))
+  const teamsById = new Map([
+    ...groups.unassignedTeams,
+    ...groups.groups.flatMap(group => group.teams),
+  ].map(team => [team.id, team]))
+
+  const preview = []
+  for (const assignment of assignments) {
+    const group = groupsById.get(assignment.groupId)
+    if (!group) return null
+
+    const teams = []
+    for (const id of assignment.teamIds) {
+      const team = teamsById.get(id)
+      if (!team) return null
+      teams.push(team)
+    }
+
+    preview.push({ id: group.id, name: group.name, teams })
+  }
+  return preview
+}
+
+export type GroupAction = 'read' | 'create' | 'rename' | 'delete' | 'assign' | 'preview' | 'apply'
 type FieldIssue = Pick<ApiIssue, 'code'> & { path: string | readonly PropertyKey[] }
 
 export function describeGroupIssues(issues: readonly FieldIssue[] = []) {
@@ -84,6 +108,11 @@ export function describeGroupError(error: ApiErrorBody, action: GroupAction): st
     case 'invalid_id': return 'El enlace no es válido.'
     case 'invalid_request':
       if (action === 'assign') return 'Selecciona un grupo válido.'
+      if (action === 'apply') {
+        return error.issues?.some(issue => issue.code === 'custom' && issue.path.startsWith('assignments.'))
+          ? 'El reparto contiene grupos o equipos repetidos.'
+          : 'El reparto no es válido. Vuelve a generar la vista previa.'
+      }
       return describeGroupIssues(error.issues)
     case 'not_found':
       return action === 'rename' || action === 'delete'
@@ -93,13 +122,23 @@ export function describeGroupError(error: ApiErrorBody, action: GroupAction): st
     case 'group_has_matches': return 'No se puede eliminar el grupo porque tiene partidos asociados.'
     case 'team_has_group_matches': return 'No se puede mover ni quitar este equipo porque tiene partidos de grupo.'
     case 'team_not_found':
-      return 'El equipo ya no está disponible en este torneo.'
+      return action === 'apply' ? 'Un equipo del reparto ya no está disponible.' : 'El equipo ya no está disponible en este torneo.'
     case 'group_not_found':
-      return 'El grupo ya no está disponible en este torneo.'
+      return action === 'apply' ? 'Un grupo del reparto ya no está disponible.' : 'El grupo ya no está disponible en este torneo.'
+    case 'no_groups': return 'Crea al menos un grupo.'
+    case 'no_teams': return 'No hay equipos inscritos.'
+    case 'matches_exist':
+      return action === 'apply'
+        ? 'No se puede aplicar el sorteo mientras existan partidos de la fase de grupos.'
+        : 'No se puede sortear mientras existan partidos de la fase de grupos.'
+    case 'group_repeated':
+    case 'team_repeated': return 'El reparto contiene grupos o equipos repetidos.'
+    case 'teams_missing': return 'El reparto debe incluir a todos los equipos del torneo.'
     case 'unauthorized': return 'La sesión ha caducado. Vuelve a iniciar sesión.'
     case 'forbidden_origin': return 'No se pudo completar la solicitud. Recarga el panel e inténtalo de nuevo.'
     default:
       if (action === 'read') return 'No se pudieron cargar los datos. Inténtalo de nuevo.'
+      if (action === 'preview') return 'No se pudo generar la vista previa. Inténtalo de nuevo.'
       return 'No se pudo confirmar el guardado. Actualiza los datos antes de volver a intentarlo.'
   }
 }
