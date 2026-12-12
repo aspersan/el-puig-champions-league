@@ -3,7 +3,7 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { GroupListDto } from '../../server/services/groups'
 import type { TournamentDto } from '../../server/services/tournaments'
 import type { ApiErrorBody, ApiIssue } from '../../server/utils/http-errors'
-import { DEFAULT_TOURNAMENT_TIMEZONE } from '../../server/utils/schedule-times'
+import { DEFAULT_TOURNAMENT_TIMEZONE, estimateScheduledTimes } from '../../server/utils/schedule-times'
 import { tournamentUpdateSchema } from '../../server/validation/tournament'
 import { groupIsTooSmall } from './admin-groups'
 import { groupSchedule, tournamentDate } from './public-tournament'
@@ -105,6 +105,13 @@ export function calendarRounds(matches: readonly MatchDto[]) {
   return rounds.map(number => ({ number, matches: byRound.get(number) ?? [] }))
 }
 
+export function publicationBlock(matches: readonly Pick<MatchDto, 'stage' | 'scheduledAt'>[]) {
+  const groups = matches.filter(match => match.stage === 'group')
+  if (!groups.length) return 'Genera el calendario de grupos antes de publicar.'
+  if (groups.some(match => match.scheduledAt === null)) return 'Asigna una hora a todos los partidos de grupo antes de publicar.'
+  return ''
+}
+
 export function kickoffToLocal(instant: string | null): LocalKickoff {
   if (instant === null) return { date: '', time: '' }
   const parts = madridDateTime.formatToParts(new Date(instant))
@@ -115,20 +122,42 @@ export function kickoffToLocal(instant: string | null): LocalKickoff {
   }
 }
 
+export function localKickoffToUtc({ date, time }: LocalKickoff):
+  { ok: true; scheduledAt: string | null } | { ok: false; message: string } {
+  if (!date && !time) return { ok: true, scheduledAt: null }
+  if (!tournamentUpdateSchema.safeParse({ date, startTime: time }).success) {
+    return { ok: false, message: 'Introduce una fecha y hora válidas.' }
+  }
+
+  // Use the generator's earlier instant for repeated clock times. A skipped
+  // wall time cannot be saved as entered, so don't silently shift a manual edit.
+  const [instant] = estimateScheduledTimes(1, {
+    date, startTime: time, durationMinutes: 1, breakMinutes: 0, timezone: CALENDAR_TIME_ZONE,
+  })
+  if (instant) {
+    const resolved = kickoffToLocal(instant)
+    if (resolved.date === date && resolved.time === time) return { ok: true, scheduledAt: instant }
+  }
+  return { ok: false, message: 'Esa hora no existe en la zona horaria del torneo en esa fecha.' }
+}
+
 export function kickoffLabel(instant: string | null, tournamentDay: string | null) {
   if (instant === null) return 'Sin hora'
   const { date, time } = kickoffToLocal(instant)
   return date === tournamentDay ? time : `${tournamentDate(date)} · ${time}`
 }
 
-export type CalendarAction = 'read' | 'settings' | 'generate' | 'delete'
+export type CalendarAction = 'read' | 'settings' | 'generate' | 'delete' | 'time' | 'publish'
 
 export function describeCalendarError(error: ApiErrorBody, action: CalendarAction): string {
   switch (error.error) {
     case 'invalid_id': return 'El enlace no es válido.'
     case 'invalid_request':
+      if (action === 'time') return 'Introduce una fecha y hora válidas.'
+      if (action === 'publish') return 'No se pudo validar el estado del torneo.'
       return describeTimingIssues(error.issues).message
-    case 'not_found': return 'El torneo ya no está disponible.'
+    case 'not_found':
+      return action === 'time' ? 'El torneo o el partido ya no está disponible.' : 'El torneo ya no está disponible.'
     case 'no_groups': return 'Crea al menos un grupo.'
     case 'unassigned_teams': return 'Asigna todos los equipos a un grupo.'
     case 'group_too_small': return 'Cada grupo debe tener al menos dos equipos.'
@@ -140,6 +169,11 @@ export function describeCalendarError(error: ApiErrorBody, action: CalendarActio
       return action === 'generate'
         ? 'No se puede generar el calendario de grupos mientras existan partidos de eliminatoria.'
         : 'No se puede cambiar la configuración de eliminatorias mientras exista un cuadro.'
+    case 'match_not_editable': return 'Solo se puede editar un partido programado.'
+    case 'team_not_found': return 'Uno de los equipos no pertenece a este torneo o ya no está disponible.'
+    case 'team_not_in_group': return 'Los dos equipos deben pertenecer al grupo del partido.'
+    case 'same_team': return 'El equipo local y el visitante deben ser distintos.'
+    case 'teams_required': return 'El partido de grupo necesita dos equipos.'
     case 'unauthorized': return 'La sesión ha caducado. Vuelve a iniciar sesión.'
     case 'forbidden_origin': return 'No se pudo completar la solicitud. Recarga el panel e inténtalo de nuevo.'
     default:

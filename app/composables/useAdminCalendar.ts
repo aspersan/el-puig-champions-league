@@ -11,6 +11,8 @@ type CalendarChange =
   | { action: 'settings'; body: Partial<TimingSettings> }
   | { action: 'generate' }
   | { action: 'delete' }
+  | { action: 'time'; matchId: number; scheduledAt: string | null }
+  | { action: 'publish' }
 
 export function useAdminCalendar(tournamentId: string) {
   const api = useApi()
@@ -109,8 +111,12 @@ export function useAdminCalendar(tournamentId: string) {
   function sendChange(change: CalendarChange) {
     switch (change.action) {
       case 'settings': return api<TournamentDto>(base, { ...options, method: 'PATCH', body: change.body })
+      case 'publish': return api<TournamentDto>(base, { ...options, method: 'PATCH', body: { status: 'in_progress' } })
       case 'generate': return api<{ ok: true; matchCount: number }>(`${base}/calendar/generate`, { ...options, method: 'POST' })
       case 'delete': return api<{ ok: true; count: number }>(`${base}/calendar`, { ...options, method: 'DELETE' })
+      case 'time': return api<MatchDto>(`${base}/matches/${change.matchId}`, {
+        ...options, method: 'PATCH', body: { scheduledAt: change.scheduledAt },
+      })
     }
   }
 

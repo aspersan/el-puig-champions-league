@@ -3,7 +3,7 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { GroupListDto } from '../../server/services/groups'
 import {
   buildTimingPatch, calendarFixtureLocks, calendarGenerationBlocks, calendarRounds, describeCalendarError,
-  describeTimingIssues, kickoffLabel, timingForm, timingReady,
+  describeTimingIssues, kickoffLabel, kickoffToLocal, localKickoffToUtc, publicationBlock, timingForm, timingReady,
   type TimingSettings,
 } from '../../app/utils/admin-calendar'
 
@@ -38,6 +38,7 @@ describe('admin calendar settings', () => {
       .toEqual({ fields: {}, message: 'Revisa los datos del formulario.' })
     expect(describeCalendarError({ error: 'matches_started' }, 'delete')).toContain('No se puede eliminar')
     expect(describeCalendarError({ error: 'matches_started' }, 'generate')).toContain('No se puede regenerar')
+    expect(describeCalendarError({ error: 'match_not_editable' }, 'time')).toBe('Solo se puede editar un partido programado.')
   })
 
   it('considers a zero-minute break valid but requires date, start and duration for generated times', () => {
@@ -92,9 +93,47 @@ describe('admin calendar availability', () => {
       .toEqual([[1, [1, 2]], [2, [5]], [null, [8]]])
   })
 
+  it('requires a group calendar and a kickoff for every group fixture before publishing', () => {
+    expect(publicationBlock([{ ...match, stage: 'final' }])).toBe('Genera el calendario de grupos antes de publicar.')
+    expect(publicationBlock([match, { ...match, id: 2, scheduledAt: null }]))
+      .toBe('Asigna una hora a todos los partidos de grupo antes de publicar.')
+    expect(publicationBlock([match, { ...match, stage: 'final', scheduledAt: null }])).toBe('')
+  })
 })
 
-describe('Madrid kickoff labels', () => {
+describe('Madrid kickoff conversion', () => {
+  it('round-trips winter and summer dates through UTC, including crossing midnight', () => {
+    for (const [date, time, scheduledAt] of [
+      ['2026-12-18', '09:00', '2026-12-18T08:00:00.000Z'],
+      ['2026-12-19', '00:05', '2026-12-18T23:05:00.000Z'],
+      ['2026-07-12', '00:05', '2026-07-11T22:05:00.000Z'],
+    ] as const) {
+      expect(localKickoffToUtc({ date, time })).toEqual({ ok: true, scheduledAt })
+      expect(kickoffToLocal(scheduledAt)).toEqual({ date, time })
+    }
+  })
+
+  it('rejects nonexistent spring times and handles minutes on either side', () => {
+    expect(localKickoffToUtc({ date: '2026-03-29', time: '02:30' }))
+      .toEqual({ ok: false, message: 'Esa hora no existe en la zona horaria del torneo en esa fecha.' })
+    expect(localKickoffToUtc({ date: '2026-03-29', time: '01:59' })).toEqual({ ok: true, scheduledAt: '2026-03-29T00:59:00.000Z' })
+    expect(localKickoffToUtc({ date: '2026-03-29', time: '03:00' })).toEqual({ ok: true, scheduledAt: '2026-03-29T01:00:00.000Z' })
+  })
+
+  it('uses the first occurrence of an autumn overlap, while displaying either stored occurrence', () => {
+    const local = { date: '2026-10-25', time: '02:30' }
+    expect(localKickoffToUtc(local)).toEqual({ ok: true, scheduledAt: '2026-10-25T00:30:00.000Z' })
+    expect(kickoffToLocal('2026-10-25T01:30:00.000Z')).toEqual(local)
+    expect(localKickoffToUtc({ ...local, time: '03:00' })).toEqual({ ok: true, scheduledAt: '2026-10-25T02:00:00.000Z' })
+  })
+
+  it('clears only when both inputs are empty and rejects partial or invalid input', () => {
+    expect(kickoffToLocal(null)).toEqual({ date: '', time: '' })
+    expect(localKickoffToUtc({ date: '', time: '' })).toEqual({ ok: true, scheduledAt: null })
+    expect(localKickoffToUtc({ date: '2026-12-18', time: '' }).ok).toBe(false)
+    expect(localKickoffToUtc({ date: '2026-02-30', time: '09:00' }).ok).toBe(false)
+  })
+
   it('labels kickoffs with the local date only when they fall off the tournament day', () => {
     expect(kickoffLabel(null, '2026-12-18')).toBe('Sin hora')
     expect(kickoffLabel(match.scheduledAt, '2026-12-18')).toBe('09:00')

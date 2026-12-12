@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import type { MatchDto } from '../../../../../server/services/calendar'
 import AdminCalendarSettings from '../../../../components/admin/AdminCalendarSettings.vue'
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
+import AdminMatchTimeForm from '../../../../components/admin/AdminMatchTimeForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
@@ -12,7 +14,7 @@ import { useAdminCalendar } from '../../../../composables/useAdminCalendar'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
 import {
   buildTimingPatch, calendarFixtureLocks, calendarGenerationBlocks, calendarRounds, describeCalendarError,
-  describeTimingIssues, kickoffLabel, timingForm, timingReady,
+  describeTimingIssues, kickoffLabel, kickoffToLocal, localKickoffToUtc, publicationBlock, timingForm, timingReady,
 } from '../../../../utils/admin-calendar'
 import { matchSideName } from '../../../../utils/match-display'
 import { formatGroupLabel } from '../../../../utils/public-tournament'
@@ -20,7 +22,7 @@ import { formatGroupLabel } from '../../../../utils/public-tournament'
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Calendario · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
 
-type Dialog = { kind: 'generate' | 'delete' }
+type Dialog = { kind: 'generate' | 'delete' | 'publish' } | { kind: 'time'; match: MatchDto }
 const tournamentId = String(useRoute().params.tournamentId)
 const {
   tournament, tournamentSummary, membership, matches, loading, missing, sessionExpired, loadError, saveError,
@@ -31,6 +33,8 @@ const dialog = shallowRef<Dialog>()
 const settings = ref(timingForm())
 const savedSettings = shallowRef(timingForm())
 const settingsValidation = ref<ReturnType<typeof describeTimingIssues>>()
+const kickoff = ref(kickoffToLocal(null))
+const timeValidation = ref('')
 const statusLabels = { scheduled: 'Programado', live: 'En directo', finished: 'Finalizado' }
 const destructiveCopy = {
   generate: {
@@ -43,6 +47,11 @@ const destructiveCopy = {
     description: 'Se eliminarán los partidos de grupo. Los grupos, sus equipos y las eliminatorias se conservarán.',
     variant: 'danger',
   },
+  publish: {
+    title: 'Publicar torneo',
+    description: 'Toda la edición pasará a ser pública y no se inicia ningún partido.',
+    variant: 'primary',
+  },
 } as const
 
 const settingsDirty = computed(() => {
@@ -51,11 +60,17 @@ const settingsDirty = computed(() => {
   return draft.date !== saved.date || draft.startTime !== saved.startTime
     || draft.durationGroupMin !== saved.durationGroupMin || draft.breakBetweenMin !== saved.breakBetweenMin
 })
-useTeamDraftGuard(() => settingsDirty.value, () => saving.value, () => sessionExpired.value)
+const timeDirty = computed(() => {
+  if (dialog.value?.kind !== 'time') return false
+  const original = kickoffToLocal(dialog.value.match.scheduledAt)
+  return kickoff.value.date !== original.date || kickoff.value.time !== original.time
+})
+useTeamDraftGuard(() => settingsDirty.value || timeDirty.value, () => saving.value, () => sessionExpired.value)
 
 const rounds = computed(() => calendarRounds(matches.value ?? []))
 const locks = computed(() => calendarFixtureLocks(matches.value ?? []))
 const generationBlocks = computed(() => membership.value ? calendarGenerationBlocks(membership.value, locks.value) : [])
+const publishBlocked = computed(() => publicationBlock(matches.value ?? []))
 const groupNames = computed(() => new Map(membership.value?.groups.map(group => [group.id, formatGroupLabel(group.name)])))
 const canGenerate = computed(() => !disabled.value && !settingsDirty.value && !generationBlocks.value.length)
 
@@ -72,13 +87,17 @@ watch(settings, () => {
   settingsValidation.value = undefined
   if (savingAction.value === 'settings') clearSaveError()
 })
+watch(kickoff, () => {
+  timeValidation.value = ''
+  if (savingAction.value === 'time') clearSaveError()
+})
 
 function discardSettings() {
   if (confirmDiscardTeamChanges()) resetSettings()
 }
 
 function beforeLogout() {
-  if (!settingsDirty.value) return true
+  if (!settingsDirty.value && !timeDirty.value) return true
   if (!confirmDiscardTeamChanges()) return false
   resetSettings()
   dialog.value = undefined
@@ -87,11 +106,12 @@ function beforeLogout() {
 
 function open(next: Dialog) {
   clearSaveError()
+  if (next.kind === 'time') kickoff.value = kickoffToLocal(next.match.scheduledAt)
   dialog.value = next
 }
 
 function cancel() {
-  if (saving.value) return
+  if (saving.value || (timeDirty.value && !confirmDiscardTeamChanges())) return
   dialog.value = undefined
   clearSaveError()
 }
@@ -134,7 +154,21 @@ async function confirmAction() {
     case 'delete':
       if (rounds.value.length && !locks.value.groupMatchesStarted) await afterSave(await save({ action: 'delete' }))
       break
+    case 'publish':
+      if (tournament.value?.status === 'draft' && !publishBlocked.value) await afterSave(await save({ action: 'publish' }))
+      break
   }
+}
+
+async function saveTime() {
+  if (disabled.value || !timeDirty.value || dialog.value?.kind !== 'time') return
+  const { match } = dialog.value
+  const result = localKickoffToUtc(kickoff.value)
+  if (!result.ok) {
+    timeValidation.value = result.message
+    return
+  }
+  await afterSave(await save({ action: 'time', matchId: match.id, scheduledAt: result.scheduledAt }))
 }
 </script>
 
@@ -185,7 +219,7 @@ async function confirmAction() {
           <ol class="space-y-2">
             <li
               v-for="match in round.matches" :key="match.id"
-              class="grid min-w-0 items-center gap-3 rounded-panel border border-border bg-card p-3 lg:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto]"
+              class="grid min-w-0 items-center gap-3 rounded-panel border border-border bg-card p-3 lg:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,9rem)_auto]"
             >
               <div class="min-w-0 space-y-1 text-sm">
                 <p class="font-semibold wrap-anywhere">Partido {{ match.matchOrder }}<template v-if="match.groupId !== null && groupNames.has(match.groupId)"> · {{ groupNames.get(match.groupId) }}</template></p>
@@ -206,12 +240,36 @@ async function confirmAction() {
                 </div>
               </div>
               <p class="text-sm font-semibold" :class="match.status === 'live' ? 'text-success' : 'text-muted'">{{ statusLabels[match.status] }}</p>
+              <AppButton
+                v-if="match.status === 'scheduled'" variant="secondary" :disabled="disabled" class="justify-self-start"
+                :aria-label="`Editar hora del partido ${match.matchOrder}`" @click="open({ kind: 'time', match })"
+              >Editar hora</AppButton>
+              <p v-else class="max-w-40 text-xs text-muted">{{ describeCalendarError({ error: 'match_not_editable' }, 'time') }}</p>
             </li>
           </ol>
         </section>
+        <section class="space-y-3 rounded-panel border border-border bg-surface p-4 sm:p-5" aria-labelledby="calendar-publication">
+          <h2 id="calendar-publication" class="font-display text-2xl font-bold">Publicación</h2>
+          <template v-if="tournament.status === 'draft'">
+            <p class="text-sm text-muted">Este torneo está en borrador. {{ publishBlocked || 'El calendario de grupos está listo para publicar.' }}</p>
+            <AppButton :disabled="disabled || !!publishBlocked" @click="open({ kind: 'publish' })">Publicar torneo</AppButton>
+          </template>
+          <p v-else class="text-sm text-muted">Los cambios guardados se verán en la web pública.</p>
+        </section>
       </template>
     </div>
-    <AdminDialog v-if="dialog" :title="destructiveCopy[dialog.kind].title" :busy="saving" @cancel="cancel">
+    <AdminDialog v-if="dialog?.kind === 'time'" title="Editar hora" :busy="saving" @cancel="cancel">
+      <div class="space-y-4">
+        <p class="wrap-anywhere">
+          {{ matchSideName(dialog.match.homeTeam, dialog.match.homeLabel) }} — {{ matchSideName(dialog.match.awayTeam, dialog.match.awayLabel) }}
+        </p>
+        <AdminMatchTimeForm
+          v-model="kickoff" :error="timeValidation || saveError" :saving="saving" :disabled="disabled" :dirty="timeDirty"
+          @save="saveTime" @cancel="cancel"
+        />
+      </div>
+    </AdminDialog>
+    <AdminDialog v-else-if="dialog" :title="destructiveCopy[dialog.kind].title" :busy="saving" @cancel="cancel">
       <div class="space-y-4">
         <p>{{ destructiveCopy[dialog.kind].description }}</p>
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
