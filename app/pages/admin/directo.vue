@@ -23,7 +23,7 @@ useHead({
 const {
   tournament, loading, failed, loadTournament, teamCount, groupNames, saveState, saving,
   matches, selectedId, selectedMatch, actions, display, loadingControls, loadError, saveError,
-  advanceNotice, advanceWarning, loadControls, saveMatch, saveDisplay,
+  advanceNotice, advanceWarning, loadControls, reloadMatches, saveMatch, saveDisplay,
 } = useAdminLiveControl()
 
 const dialog = ref<'select' | Exclude<MatchAction, 'start'>>()
@@ -106,16 +106,25 @@ function confirmAction() {
           title="CONTROL EN DIRECTO"
           subtitle="Los cambios se guardan automáticamente y actualizan la pantalla pública."
         />
-        <NuxtLink
-          to="/directo"
-          target="_blank"
-          rel="noopener"
-          class="inline-flex min-h-11 items-center rounded-panel border border-border bg-card px-4 py-2 text-sm font-semibold hover:border-accent"
-        >Ver pantalla pública ↗</NuxtLink>
+        <div class="flex flex-wrap gap-2">
+          <AppButton
+            v-if="tournament" variant="secondary" :disabled="saving || loading || loadingControls"
+            @click="reloadMatches"
+          >{{ loadingControls ? 'Actualizando…' : 'Actualizar' }}</AppButton>
+          <NuxtLink
+            to="/directo"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex min-h-11 items-center rounded-panel border border-border bg-card px-4 py-2 text-sm font-semibold hover:border-accent"
+          >Ver pantalla pública ↗</NuxtLink>
+        </div>
       </div>
 
       <p v-if="saveError" role="alert" class="rounded-panel border border-danger/50 bg-surface px-4 py-3 text-sm text-danger">{{ saveError }}</p>
-      <p v-if="advanceWarning" role="alert" class="rounded-panel border border-danger/50 bg-surface px-4 py-3 text-sm text-danger">{{ advanceWarning }}</p>
+      <p v-if="advanceWarning && tournament" role="alert" class="rounded-panel border border-danger/50 bg-surface px-4 py-3 text-sm text-danger">
+        {{ advanceWarning }}
+        <NuxtLink :to="`/admin/eliminatorias/${tournament.id}`" class="font-semibold text-accent underline">Ir a Eliminatorias →</NuxtLink>
+      </p>
       <p v-if="advanceNotice" role="status" class="rounded-panel border border-success/50 bg-surface px-4 py-3 text-sm text-success">{{ advanceNotice }}</p>
 
       <LoadingState v-if="loading || loadingControls" />

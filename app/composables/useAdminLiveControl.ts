@@ -6,6 +6,7 @@ import {
   buildDisplayUpdate,
   defaultMatchId,
   describeAdminError,
+  describeAdvanceFailure,
   matchActions,
   mergeServerDisplay,
   type AdminDisplayResponse,
@@ -129,6 +130,19 @@ export function useAdminLiveControl() {
     else loadError.value = 'No se pudo actualizar la lista de partidos.'
   }
 
+  async function reloadMatches() {
+    const base = endpoint.value
+    if (!base || loadingControls.value || panel.saving.value) return
+    if (loadError.value) return loadControls()
+
+    loadingControls.value = true
+    try {
+      await refreshMatches(base)
+    } finally {
+      loadingControls.value = false
+    }
+  }
+
   async function advanceKnockout(base: string) {
     const result = await api<{ filledCount: number }>(`${base}/knockout/advance`, { ...options, method: 'POST' })
     if (request.signal.aborted) return
@@ -140,8 +154,8 @@ export function useAdminLiveControl() {
       }
     } else if (result.status === 401) {
       await panel.redirectToLogin()
-    } else if (result.status !== 409 || result.error.error !== 'round_incomplete') {
-      advanceWarning.value = `El partido se guardó, pero no se pudieron actualizar los cruces. ${describeAdminError(result)}`
+    } else {
+      advanceWarning.value = describeAdvanceFailure(result)
     }
   }
 
@@ -209,6 +223,6 @@ export function useAdminLiveControl() {
 
   return {
     ...panel, matches, groupNames, teamCount, display, selectedId, selectedMatch, actions,
-    loadingControls, loadError, saveError, advanceNotice, advanceWarning, loadControls, saveMatch, saveDisplay,
+    loadingControls, loadError, saveError, advanceNotice, advanceWarning, loadControls, reloadMatches, saveMatch, saveDisplay,
   }
 }

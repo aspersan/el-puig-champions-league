@@ -5,6 +5,7 @@ import {
   buildDisplayUpdate,
   defaultMatchId,
   describeAdminError,
+  describeAdvanceFailure,
   matchActions,
   mergeServerDisplay,
   type AdminDisplayResponse,
@@ -152,5 +153,15 @@ describe('admin error messages', () => {
     expect(describeAdminError({ status: 409, error: { error: 'match_not_live' } })).toBe('El partido ya no está en directo.')
     expect(describeAdminError({ status: null, error: { error: 'request_failed' } })).toBe('No se pudo conectar con el servidor.')
     expect(describeAdminError({ status: 500, error: { error: 'internal_error' } })).toBe('No se pudieron guardar los cambios.')
+  })
+
+  it('silences only the expected incomplete-round conflict and confirms the save on an advance failure', () => {
+    expect(describeAdvanceFailure({ status: 409, error: { error: 'round_incomplete' } })).toBe('')
+    for (const [status, error] of [
+      [409, 'dependent_match_started'], [500, 'round_incomplete'], [null, 'request_failed'],
+    ] as const) {
+      expect(describeAdvanceFailure({ status, error: { error } }))
+        .toBe('No se pudieron actualizar los cruces. El resultado se ha guardado.')
+    }
   })
 })

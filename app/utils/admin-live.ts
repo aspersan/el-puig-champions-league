@@ -117,3 +117,9 @@ export function describeAdminError(result: { status: number | null; error: ApiEr
   if (result.status === null) return 'No se pudo conectar con el servidor.'
   return errorMessages.get(result.error.error) ?? 'No se pudieron guardar los cambios.'
 }
+
+export function describeAdvanceFailure(result: { status: number | null; error: ApiErrorBody }): string {
+  return result.status === 409 && result.error.error === 'round_incomplete'
+    ? ''
+    : 'No se pudieron actualizar los cruces. El resultado se ha guardado.'
+}
