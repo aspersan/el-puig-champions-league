@@ -74,7 +74,7 @@ async function logout() {
       </div>
 
       <footer class="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-4 md:block md:space-y-3">
-        <p v-if="tournamentSummary" class="w-full text-xs font-semibold text-muted">{{ tournamentSummary }}</p>
+        <p v-if="tournamentSummary" class="w-full text-xs font-semibold text-muted wrap-anywhere">{{ tournamentSummary }}</p>
         <NuxtLink
           to="/"
           class="flex min-h-11 items-center justify-center rounded-panel border border-border bg-card px-3 py-2 text-sm font-semibold hover:border-accent"

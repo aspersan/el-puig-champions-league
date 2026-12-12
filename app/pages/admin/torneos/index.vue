@@ -58,7 +58,7 @@ async function create() {
   if (!edition || !('id' in edition)) return
 
   closeCreate()
-  await load()
+  await navigateTo(`/admin/torneos/${edition.id}`)
 }
 </script>
 
@@ -88,6 +88,10 @@ async function create() {
               {{ tournamentStatusLabels[edition.status] }}<template v-if="edition.date"> · {{ tournamentDate(edition.date) }}</template>
             </p>
           </div>
+          <NuxtLink
+            :to="`/admin/torneos/${edition.id}`" :aria-label="`Configurar ${edition.name}`"
+            class="inline-flex min-h-11 items-center rounded-panel border border-border bg-surface px-4 text-sm font-semibold text-accent hover:border-accent"
+          >Configurar →</NuxtLink>
         </li>
       </ul>
     </div>

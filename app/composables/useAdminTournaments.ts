@@ -1,19 +1,32 @@
+import type { MatchDto } from '../../server/services/calendar'
 import type { TournamentDto } from '../../server/services/tournaments'
+import type { TournamentUpdateInput } from '../../server/validation/tournament'
+import { isTeamRouteId } from '../utils/admin-teams'
 import { describeTournamentError, describeTournamentIssues } from '../utils/admin-tournaments'
 import { useAdminSaveState } from './useAdminPanel'
 import { useApi } from './useApi'
 
-export function useAdminTournaments() {
+type TournamentChange =
+  | { action: 'create'; name: string }
+  | { action: 'settings'; body: TournamentUpdateInput }
+  | { action: 'delete'; confirmName: string }
+
+export function useAdminTournaments(tournamentId?: string) {
   const api = useApi()
   const panel = useAdminSaveState()
   const base = '/api/admin/tournaments'
+  const detail = `${base}/${encodeURIComponent(tournamentId ?? '')}`
   const request = new AbortController()
   const options = { retry: 0, timeout: 10000, signal: request.signal }
   const tournaments = shallowRef<TournamentDto[]>()
+  const tournament = shallowRef<TournamentDto>()
+  const matches = shallowRef<MatchDto[]>()
   const loading = ref(false)
+  const missing = ref(false)
   const sessionExpired = ref(false)
   const loadError = ref('')
   const saveError = ref('')
+  const saveAction = ref<TournamentChange['action']>()
   const fieldErrors = ref<ReturnType<typeof describeTournamentIssues>['fields']>({})
 
   function expireSession() {
@@ -23,15 +36,45 @@ export function useAdminTournaments() {
 
   async function load() {
     if (loading.value || panel.saving.value) return
+    if (tournamentId !== undefined && !isTeamRouteId(tournamentId)) {
+      missing.value = true
+      loadError.value = describeTournamentError({ error: 'invalid_id' }, 'read')
+      return
+    }
 
     loading.value = true
     loadError.value = ''
     try {
-      const result = await api<{ tournaments: TournamentDto[] }>(base, options)
+      if (tournamentId === undefined) {
+        const result = await api<{ tournaments: TournamentDto[] }>(base, options)
+        if (request.signal.aborted) return
+        if (result.ok) tournaments.value = result.data.tournaments
+        else if (result.status === 401) await expireSession()
+        else loadError.value = describeTournamentError(result.error, 'read')
+        return
+      }
+
+      const [edition, fixtures] = await Promise.all([
+        api<TournamentDto>(detail, options),
+        api<{ matches: MatchDto[] }>(`${detail}/matches`, options),
+      ])
       if (request.signal.aborted) return
-      if (result.ok) tournaments.value = result.data.tournaments
-      else if (result.status === 401) await expireSession()
-      else loadError.value = describeTournamentError(result.error, 'read')
+      if (edition.ok && fixtures.ok) {
+        missing.value = false
+        tournament.value = edition.data
+        matches.value = fixtures.data.matches
+        return
+      }
+
+      const failures = [edition, fixtures].filter(result => !result.ok)
+      if (failures.some(result => result.status === 401)) {
+        await expireSession()
+        return
+      }
+      const failure = failures[0]
+      if (!failure) return
+      missing.value = failure.status === 400 || failure.status === 404
+      loadError.value = describeTournamentError(failure.error, 'read')
     } finally {
       loading.value = false
     }
@@ -42,16 +85,26 @@ export function useAdminTournaments() {
     fieldErrors.value = {}
   }
 
-  async function save(change: { action: 'create'; name: string }) {
-    if (loading.value || loadError.value || !tournaments.value) return
+  function sendChange(change: TournamentChange) {
+    switch (change.action) {
+      case 'create': return api<TournamentDto>(base, { ...options, method: 'POST', body: { name: change.name } })
+      case 'settings': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: change.body })
+      case 'delete': return api<{ ok: true }>(detail, { ...options, method: 'DELETE', body: { confirmName: change.confirmName } })
+    }
+  }
 
-    let updated: TournamentDto | undefined
+  async function save(change: TournamentChange) {
+    if (loading.value || loadError.value || (change.action === 'create' ? !tournaments.value : !tournament.value)) return
+
+    let updated: TournamentDto | { ok: true } | undefined
     await panel.runSave(async () => {
       clearSaveError()
-      const result = await api<TournamentDto>(base, { ...options, method: 'POST', body: { name: change.name } })
+      saveAction.value = change.action
+      const result = await sendChange(change)
       if (request.signal.aborted) return false
       if (result.ok) {
         updated = result.data
+        if (change.action !== 'create' && 'id' in updated) tournament.value = updated
         return true
       }
 
@@ -72,6 +125,7 @@ export function useAdminTournaments() {
   onUnmounted(() => request.abort())
 
   return {
-    ...panel, tournaments, loading, sessionExpired, loadError, saveError, fieldErrors, load, save, clearSaveError,
+    ...panel, tournaments, tournament, matches, loading, missing, sessionExpired,
+    loadError, saveError, saveAction, fieldErrors, load, save, clearSaveError,
   }
 }

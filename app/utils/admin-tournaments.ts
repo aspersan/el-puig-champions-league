@@ -1,6 +1,6 @@
 import type { TournamentDto } from '../../server/services/tournaments'
 import type { ApiErrorBody, ApiIssue } from '../../server/utils/http-errors'
-import { tournamentCreateSchema } from '../../server/validation/tournament'
+import { tournamentCreateSchema, tournamentUpdateSchema } from '../../server/validation/tournament'
 
 export const tournamentStatusLabels = {
   draft: 'Borrador',
@@ -8,21 +8,116 @@ export const tournamentStatusLabels = {
   finished: 'Finalizado',
 } satisfies Record<TournamentDto['status'], string>
 
+export const tiebreakerLabels = {
+  points: 'Puntos',
+  head_to_head: 'Enfrentamiento directo',
+  goal_difference: 'Diferencia de goles',
+  goals_for: 'Goles a favor',
+  fair_play: 'Juego limpio (menos faltas)',
+  manual: 'Desempate manual',
+} satisfies Record<TournamentDto['tiebreakers'][number], string>
+
+export function tournamentForm(tournament: TournamentDto) {
+  return {
+    name: tournament.name,
+    year: String(tournament.year ?? ''),
+    location: tournament.location ?? '',
+    date: tournament.date ?? '',
+    startTime: tournament.startTime ?? '',
+    durationGroupMin: String(tournament.durationGroupMin ?? ''),
+    durationQuarterfinalMin: String(tournament.durationQuarterfinalMin ?? ''),
+    durationSemifinalMin: String(tournament.durationSemifinalMin ?? ''),
+    durationThirdPlaceMin: String(tournament.durationThirdPlaceMin ?? ''),
+    durationFinalMin: String(tournament.durationFinalMin ?? ''),
+    breakBetweenMin: String(tournament.breakBetweenMin),
+    pointsWin: String(tournament.pointsWin),
+    pointsDraw: String(tournament.pointsDraw),
+    pointsLoss: String(tournament.pointsLoss),
+    qualifiersPerGroup: String(tournament.qualifiersPerGroup),
+    knockoutStart: tournament.knockoutStart,
+    thirdPlaceMatch: tournament.thirdPlaceMatch,
+  }
+}
+
+export type TournamentForm = ReturnType<typeof tournamentForm>
+type Field = keyof TournamentForm
+type FieldErrors = Partial<Record<Field, string>>
 type FieldIssue = Pick<ApiIssue, 'code'> & { path: string | readonly PropertyKey[] }
+export type TournamentAction = 'create' | 'settings' | 'delete'
+
+const durationMessage = 'Introduce una duración de entre 1 y 240 minutos.'
+const pointsMessage = 'Introduce un número entero entre 0 y 20.'
 const fieldMessages = {
   name: 'Introduce un nombre de entre 1 y 100 caracteres.',
-} as const
+  year: 'Introduce un año entre 1900 y 2200.',
+  location: 'El lugar no puede superar los 100 caracteres.',
+  date: 'Introduce una fecha válida.',
+  startTime: 'Introduce una hora válida.',
+  durationGroupMin: durationMessage,
+  durationQuarterfinalMin: durationMessage,
+  durationSemifinalMin: durationMessage,
+  durationThirdPlaceMin: durationMessage,
+  durationFinalMin: durationMessage,
+  breakBetweenMin: 'Introduce una pausa de entre 0 y 120 minutos.',
+  pointsWin: pointsMessage,
+  pointsDraw: pointsMessage,
+  pointsLoss: pointsMessage,
+  qualifiersPerGroup: 'Introduce entre 1 y 16 clasificados por grupo.',
+  knockoutStart: 'Selecciona cuartos de final o semifinales.',
+  thirdPlaceMatch: 'Indica si se juega el tercer puesto.',
+} satisfies Record<Field, string>
+
+export const knockoutSettingsLockedMessage =
+  'No se puede cambiar esta configuración mientras exista un cuadro de eliminatorias.'
+
+export function tournamentFormChanged(form: TournamentForm, saved: TournamentDto) {
+  const baseline = tournamentForm(saved)
+  return Object.entries(baseline).some(([field, value]) => form[field as Field] !== value)
+}
+
+function optionalNumber(value: string) {
+  return value.trim() === '' ? null : Number(value)
+}
 
 export function buildTournamentCreate(name: string) {
   // Use the server's name validation without expanding its defaults into the request.
   return tournamentCreateSchema.pick({ name: true }).safeParse({ name })
 }
 
+export function buildTournamentPatch(form: TournamentForm, saved: TournamentDto) {
+  const normalized = {
+    name: form.name.trim(),
+    year: optionalNumber(form.year),
+    location: form.location.trim() || null,
+    date: form.date.trim() || null,
+    startTime: form.startTime.trim() || null,
+    durationGroupMin: optionalNumber(form.durationGroupMin),
+    durationQuarterfinalMin: optionalNumber(form.durationQuarterfinalMin),
+    durationSemifinalMin: optionalNumber(form.durationSemifinalMin),
+    durationThirdPlaceMin: optionalNumber(form.durationThirdPlaceMin),
+    durationFinalMin: optionalNumber(form.durationFinalMin),
+    breakBetweenMin: optionalNumber(form.breakBetweenMin),
+    pointsWin: optionalNumber(form.pointsWin),
+    pointsDraw: optionalNumber(form.pointsDraw),
+    pointsLoss: optionalNumber(form.pointsLoss),
+    qualifiersPerGroup: optionalNumber(form.qualifiersPerGroup),
+    knockoutStart: form.knockoutStart,
+    thirdPlaceMatch: form.thirdPlaceMatch,
+  } satisfies Record<Field, unknown>
+  const changed = Object.entries(normalized).filter(([field, value]) => value !== saved[field as Field])
+  return changed.length
+    ? tournamentUpdateSchema.safeParse(Object.fromEntries(changed))
+    : { success: true as const, data: null }
+}
+
 export function describeTournamentIssues(issues: readonly FieldIssue[] = []) {
-  const fields: { name?: string } = {}
+  const fields: FieldErrors = {}
   for (const issue of issues) {
     const path = typeof issue.path === 'string' ? issue.path : issue.path.join('.')
-    if (issue.code !== 'unrecognized_keys' && path === 'name') fields.name = fieldMessages.name
+    if (issue.code !== 'unrecognized_keys' && Object.hasOwn(fieldMessages, path)) {
+      const field = path as Field
+      fields[field] = fieldMessages[field]
+    }
   }
   return {
     fields,
@@ -30,10 +125,15 @@ export function describeTournamentIssues(issues: readonly FieldIssue[] = []) {
   }
 }
 
-export function describeTournamentError(error: ApiErrorBody, action: 'create' | 'read') {
+export function describeTournamentError(error: ApiErrorBody, action: TournamentAction | 'read') {
   switch (error.error) {
+    case 'invalid_id': return 'El enlace no es válido.'
+    case 'not_found': return 'El torneo ya no está disponible.'
+    case 'name_mismatch': return 'El nombre no coincide con el del torneo.'
+    case 'knockout_matches_exist': return knockoutSettingsLockedMessage
     case 'forbidden_origin': return 'No se pudo completar la solicitud. Recarga el panel e inténtalo de nuevo.'
     case 'invalid_request':
+      if (action === 'delete') return 'Escribe el nombre del torneo para confirmar.'
       return describeTournamentIssues(error.issues).message
     default:
       return action === 'read'
