@@ -14,12 +14,14 @@ import {
   knockoutRoundLabels, knockoutRounds, manualPairingDraft, type PairingDraft,
 } from '../../../../utils/admin-knockout'
 import { tournamentResult } from '../../../../utils/admin-tournaments'
-import { tournamentDate } from '../../../../utils/public-tournament'
+import { groupTiebreaks } from '../../../../utils/admin-tiebreak'
+import { formatGroupLabel, tournamentDate } from '../../../../utils/public-tournament'
 
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Eliminatorias · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
 
 const tournamentId = String(useRoute().params.tournamentId)
+const settingsPath = `/admin/torneos/${tournamentId}`
 const {
   tournament, matches, standings, readiness, loading, missing, loadError, sessionExpired,
   saveState, saving, saveError, saveNotice, savingAction, load, save, clearSaveFeedback,
@@ -42,6 +44,9 @@ const confirmations = {
   },
 } as const
 const dialog = ref<keyof typeof confirmations>()
+const groupClassifications = computed(() => standings.value?.groups.map(group => ({
+  ...group, name: formatGroupLabel(group.name), ties: groupTiebreaks(group),
+})))
 const rounds = computed(() => knockoutRounds(matches.value ?? []))
 const firstRound = computed(() => rounds.value.find(round => round.stage === tournament.value?.knockoutStart)?.matches ?? [])
 const qualifiedIds = computed(() => new Set(readiness.value?.qualifiers.map(team => team.id)))
@@ -139,6 +144,7 @@ async function advance() {
   if (disabled.value || dirty.value || !rounds.value.length) return
   await afterSave(await save({ action: 'advance' }))
 }
+
 </script>
 
 <template>
@@ -156,7 +162,7 @@ async function advance() {
 
       <template v-if="tournament && standings && readiness">
         <nav class="flex flex-wrap gap-x-4" aria-label="Gestionar esta edición">
-          <NuxtLink :to="`/admin/torneos/${tournamentId}`" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">Configuración del torneo →</NuxtLink>
+          <NuxtLink :to="settingsPath" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">Configuración del torneo →</NuxtLink>
           <NuxtLink :to="`/admin/calendario/${tournamentId}`" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">Calendario →</NuxtLink>
           <NuxtLink to="/admin/directo" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">Control en directo →</NuxtLink>
         </nav>
@@ -170,7 +176,6 @@ async function advance() {
           <ul v-if="readiness.generationBlocks.length" class="list-disc space-y-1 pl-5 text-sm text-muted">
             <li v-for="error in readiness.generationBlocks" :key="error">
               {{ describeKnockoutError({ error }, 'generate', { expected: readiness.expected, actual: readiness.qualifiers.length }) }}
-              <span v-if="error === 'unresolved_tie'"> El desempate manual se añadirá en el próximo paso.</span>
             </li>
           </ul>
           <p v-else class="text-sm text-muted">La clasificación definitiva está lista para generar el cuadro.</p>
@@ -190,6 +195,34 @@ async function advance() {
           </div>
           <p v-if="!dialog && savingAction !== 'pairings' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
           <p v-if="saveNotice" role="status" class="text-sm text-muted">{{ saveNotice }}</p>
+        </section>
+
+        <section class="space-y-3" aria-labelledby="knockout-standings">
+          <h2 id="knockout-standings" class="font-display text-2xl font-bold">Clasificación definitiva</h2>
+          <EmptyState v-if="!groupClassifications?.length" message="Todavía no hay grupos en este torneo." />
+          <div v-else class="grid min-w-0 gap-3 xl:grid-cols-2">
+            <section
+              v-for="group in groupClassifications" :key="group.id" :aria-labelledby="`classification-${group.id}`"
+              class="min-w-0 space-y-3 rounded-panel border border-border bg-surface p-4 sm:p-5"
+            >
+              <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 :id="`classification-${group.id}`" class="min-w-0 font-display text-xl font-bold wrap-anywhere">{{ group.name }}</h3>
+                <p class="text-sm text-muted">{{ group.complete ? 'Grupo finalizado' : 'Grupo sin finalizar' }}</p>
+              </div>
+              <ul v-if="group.ties.length" class="space-y-2">
+                <li v-for="tie in group.ties" :key="tie.teamIds.join('-')" class="space-y-1 text-sm">
+                  <p :class="tie.actionable ? 'font-semibold text-accent' : 'text-muted'">
+                    {{ tie.actionable ? 'Empate pendiente de desempate' : 'Empate sin resolver' }}
+                  </p>
+                  <p class="text-muted wrap-anywhere">{{ tie.options.map(row => row.team.name).join(' · ') }}</p>
+                  <p v-if="!tie.actionable" class="text-muted">
+                    {{ group.complete ? 'No afecta al corte de clasificación.' : 'El grupo aún tiene partidos pendientes.' }}
+                  </p>
+                </li>
+              </ul>
+              <p v-else class="text-sm text-muted">Sin empates pendientes.</p>
+            </section>
+          </div>
         </section>
 
         <EmptyState v-if="!rounds.length" message="Todavía no se ha generado el cuadro." />
