@@ -7,11 +7,13 @@ import type { SaveState } from '../utils/admin-live'
 const props = defineProps<{
   tournamentSummary?: string
   saveState: SaveState
+  beforeLogout?: () => boolean
 }>()
 const route = useRoute()
 const links = [
   { to: '/admin/equipos', label: 'Equipos' },
   { to: '/admin/grupos', label: 'Grupos' },
+  { to: '/admin/calendario', label: 'Calendario' },
   { to: '/admin/directo', label: 'Control en directo' },
 ]
 
@@ -34,6 +36,7 @@ const logoutError = ref('')
 
 async function logout() {
   if (loggingOut.value || props.saveState === 'saving') return
+  if (props.beforeLogout?.() === false) return
 
   loggingOut.value = true
   logoutError.value = ''

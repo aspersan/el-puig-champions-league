@@ -215,6 +215,7 @@ async function applyDraw() {
           </AppButton>
           <AppButton :disabled="disabled" @click="open({ kind: 'name' })">Crear grupo</AppButton>
           <AppButton variant="secondary" :disabled="disabled || !!drawBlocked" @click="openDraw">Vista previa del sorteo</AppButton>
+          <NuxtLink :to="`/admin/calendario/${tournamentId}`" class="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent">Ver calendario →</NuxtLink>
         </div>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!membership && !missing" @retry="load" />
