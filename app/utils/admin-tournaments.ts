@@ -1,3 +1,4 @@
+import type { MatchDto } from '../../server/services/calendar'
 import type { TournamentDto } from '../../server/services/tournaments'
 import type { ApiErrorBody, ApiIssue } from '../../server/utils/http-errors'
 import { tournamentCreateSchema, tournamentUpdateSchema } from '../../server/validation/tournament'
@@ -43,7 +44,7 @@ export type TournamentForm = ReturnType<typeof tournamentForm>
 type Field = keyof TournamentForm
 type FieldErrors = Partial<Record<Field, string>>
 type FieldIssue = Pick<ApiIssue, 'code'> & { path: string | readonly PropertyKey[] }
-export type TournamentAction = 'create' | 'settings' | 'delete'
+export type TournamentAction = 'create' | 'settings' | 'finish' | 'delete'
 
 const durationMessage = 'Introduce una duración de entre 1 y 240 minutos.'
 const pointsMessage = 'Introduce un número entero entre 0 y 20.'
@@ -133,11 +134,40 @@ export function describeTournamentError(error: ApiErrorBody, action: TournamentA
     case 'knockout_matches_exist': return knockoutSettingsLockedMessage
     case 'forbidden_origin': return 'No se pudo completar la solicitud. Recarga el panel e inténtalo de nuevo.'
     case 'invalid_request':
+      if (action === 'finish') return 'No se pudo validar el estado del torneo.'
       if (action === 'delete') return 'Escribe el nombre del torneo para confirmar.'
       return describeTournamentIssues(error.issues).message
     default:
       return action === 'read'
         ? 'No se pudieron cargar los datos. Inténtalo de nuevo.'
         : 'No se pudo confirmar el guardado. Actualiza los datos antes de volver a intentarlo.'
+  }
+}
+
+export function tournamentCloseBlock(matches: readonly Pick<MatchDto, 'stage' | 'status'>[]) {
+  if (!matches.some(match => match.stage === 'final')) {
+    return 'El torneo aún no tiene un partido de final.'
+  }
+  if (matches.some(match => match.stage === 'final' && match.status !== 'finished')) {
+    return 'Finaliza el partido de la final antes de cerrar el torneo.'
+  }
+  if (matches.some(match => match.status !== 'finished')) {
+    return 'Finaliza todos los partidos pendientes antes de cerrar el torneo.'
+  }
+  return ''
+}
+
+export function tournamentResult(
+  tournament: Pick<TournamentDto, 'championName' | 'runnerUpName'>,
+  matches: readonly MatchDto[],
+) {
+  const final = matches.find(match => match.stage === 'final')
+  if (!final) return { champion: tournament.championName, runnerUp: tournament.runnerUpName }
+  if (final.status !== 'finished' || final.homeGoals === final.awayGoals) return
+
+  const homeWon = final.homeGoals > final.awayGoals
+  return {
+    champion: (homeWon ? final.homeTeam : final.awayTeam)?.name ?? null,
+    runnerUp: (homeWon ? final.awayTeam : final.homeTeam)?.name ?? null,
   }
 }

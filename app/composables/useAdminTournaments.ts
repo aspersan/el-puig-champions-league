@@ -9,6 +9,7 @@ import { useApi } from './useApi'
 type TournamentChange =
   | { action: 'create'; name: string }
   | { action: 'settings'; body: TournamentUpdateInput }
+  | { action: 'finish' }
   | { action: 'delete'; confirmName: string }
 
 export function useAdminTournaments(tournamentId?: string) {
@@ -89,6 +90,7 @@ export function useAdminTournaments(tournamentId?: string) {
     switch (change.action) {
       case 'create': return api<TournamentDto>(base, { ...options, method: 'POST', body: { name: change.name } })
       case 'settings': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: change.body })
+      case 'finish': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: { status: 'finished' } })
       case 'delete': return api<{ ok: true }>(detail, { ...options, method: 'DELETE', body: { confirmName: change.confirmName } })
     }
   }
