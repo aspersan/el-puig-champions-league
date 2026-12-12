@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { MatchDto } from '../../server/services/calendar'
 import type { GroupListDto } from '../../server/services/groups'
 import {
-  buildTimingPatch, calendarFixtureLocks, calendarGenerationBlocks, calendarRounds, describeCalendarError,
+  buildTimingPatch, calendarFixtureLocks, calendarGenerationBlocks, calendarKnockoutRounds, calendarRounds, describeCalendarError,
   describeTimingIssues, kickoffLabel, kickoffToLocal, localKickoffToUtc, publicationBlock, timingForm, timingReady,
   type TimingSettings,
 } from '../../app/utils/admin-calendar'
+import { matchSideName } from '../../app/utils/match-display'
 
 const settings: TimingSettings = { date: '2026-12-18', startTime: '09:00', durationGroupMin: 8, breakBetweenMin: 0 }
 
@@ -98,6 +99,35 @@ describe('admin calendar availability', () => {
     expect(publicationBlock([match, { ...match, id: 2, scheduledAt: null }]))
       .toBe('Asigna una hora a todos los partidos de grupo antes de publicar.')
     expect(publicationBlock([match, { ...match, stage: 'final', scheduledAt: null }])).toBe('')
+  })
+
+  it('groups knockout fixtures by phase, sorting by match order and then by ID without moving group fixtures', () => {
+    const fixtures: MatchDto[] = [
+      { ...match, id: 8, matchOrder: 11, stage: 'final' },
+      { ...match, id: 4, matchOrder: 9, stage: 'semifinal' },
+      { ...match, id: 2, matchOrder: 10, stage: 'semifinal' },
+      { ...match, id: 3, matchOrder: 9, stage: 'semifinal' },
+      { ...match, id: 5, matchOrder: 5, stage: 'quarterfinal' },
+      { ...match, id: 7, matchOrder: 10, stage: 'third_place' },
+      match,
+    ]
+    expect(calendarKnockoutRounds(fixtures).map(round => [round.label, round.matches.map(item => item.id)])).toEqual([
+      ['Cuartos', [5]], ['Semifinales', [3, 4, 2]], ['Tercer puesto', [7]], ['Final', [8]],
+    ])
+    expect(calendarKnockoutRounds([match])).toEqual([])
+  })
+
+  it('keeps provisional knockout labels and shows an unset time or a local date rollover', () => {
+    const [round] = calendarKnockoutRounds([{
+      ...match, stage: 'final', homeTeam: null, awayTeam: null,
+      homeLabel: 'Ganador SF1', awayLabel: 'Ganador SF2', scheduledAt: null,
+    }])
+    const [fixture] = round.matches
+    expect(matchSideName(fixture.homeTeam, fixture.homeLabel)).toBe('Ganador SF1')
+    expect(matchSideName(fixture.awayTeam, fixture.awayLabel)).toBe('Ganador SF2')
+    expect(matchSideName(fixture.homeTeam, null)).toBe('Por determinar')
+    expect(kickoffLabel(fixture.scheduledAt, settings.date)).toBe('Sin hora')
+    expect(kickoffLabel('2026-12-18T23:05:00.000Z', settings.date)).toBe('19 de diciembre de 2026 · 00:05')
   })
 })
 

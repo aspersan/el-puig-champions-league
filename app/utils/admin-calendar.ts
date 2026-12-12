@@ -105,6 +105,11 @@ export function calendarRounds(matches: readonly MatchDto[]) {
   return rounds.map(number => ({ number, matches: byRound.get(number) ?? [] }))
 }
 
+export function calendarKnockoutRounds(matches: readonly MatchDto[]) {
+  // The calendar uses display order, independent of how the bracket identifies its slots.
+  return groupSchedule(matches).phases.filter(phase => phase.stage !== 'group')
+}
+
 export function publicationBlock(matches: readonly Pick<MatchDto, 'stage' | 'scheduledAt'>[]) {
   const groups = matches.filter(match => match.stage === 'group')
   if (!groups.length) return 'Genera el calendario de grupos antes de publicar.'

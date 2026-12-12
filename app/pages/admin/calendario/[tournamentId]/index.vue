@@ -13,7 +13,7 @@ import TeamBadge from '../../../../components/ui/TeamBadge.vue'
 import { useAdminCalendar } from '../../../../composables/useAdminCalendar'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
 import {
-  buildTimingPatch, calendarFixtureLocks, calendarGenerationBlocks, calendarRounds, describeCalendarError,
+  buildTimingPatch, calendarFixtureLocks, calendarGenerationBlocks, calendarKnockoutRounds, calendarRounds, describeCalendarError,
   describeTimingIssues, kickoffLabel, kickoffToLocal, localKickoffToUtc, publicationBlock, timingForm, timingReady,
 } from '../../../../utils/admin-calendar'
 import { matchSideName } from '../../../../utils/match-display'
@@ -68,6 +68,24 @@ const timeDirty = computed(() => {
 useTeamDraftGuard(() => settingsDirty.value || timeDirty.value, () => saving.value, () => sessionExpired.value)
 
 const rounds = computed(() => calendarRounds(matches.value ?? []))
+const knockoutRounds = computed(() => calendarKnockoutRounds(matches.value ?? []))
+const fixtureSections = computed(() => [
+  {
+    key: 'group',
+    rounds: rounds.value.map(round => ({
+      key: round.number ?? 'unassigned',
+      title: round.number === null ? 'Sin jornada' : `Jornada ${round.number}`,
+      matches: round.matches,
+    })),
+  },
+  {
+    key: 'knockout',
+    rounds: knockoutRounds.value.map(round => ({ key: round.stage, title: round.label, matches: round.matches })),
+  },
+] as const)
+const hasUntimedKnockoutMatches = computed(() => knockoutRounds.value.some(round =>
+  round.matches.some(match => match.status === 'scheduled' && match.scheduledAt === null),
+))
 const locks = computed(() => calendarFixtureLocks(matches.value ?? []))
 const generationBlocks = computed(() => membership.value ? calendarGenerationBlocks(membership.value, locks.value) : [])
 const publishBlocked = computed(() => publicationBlock(matches.value ?? []))
@@ -177,13 +195,12 @@ async function saveTime() {
     <div class="space-y-5">
       <NuxtLink to="/admin/calendario" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
-        <SectionHeader title="Calendario" :subtitle="tournament?.name" />
+        <div class="min-w-0 wrap-anywhere"><SectionHeader title="Calendario" :subtitle="tournament?.name" /></div>
         <div v-if="matches" class="flex flex-wrap gap-2">
           <AppButton variant="secondary" :disabled="saving || loading || missing" @click="load">
             {{ loading ? 'Actualizando…' : 'Actualizar' }}
           </AppButton>
           <NuxtLink :to="`/admin/grupos/${tournamentId}`" class="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent">Ver grupos →</NuxtLink>
-          <NuxtLink :to="`/admin/eliminatorias/${tournamentId}`" class="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent">Ver eliminatorias →</NuxtLink>
         </div>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!matches && !missing" @retry="load" />
@@ -215,39 +232,61 @@ async function saveTime() {
           <p v-if="!dialog && savingAction !== 'settings' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         </section>
         <EmptyState v-if="!rounds.length" message="Todavía no se ha generado el calendario." />
-        <section v-for="round in rounds" :key="round.number ?? 'unassigned'" class="space-y-2">
-          <h2 class="font-display text-2xl font-bold">{{ round.number === null ? 'Sin jornada' : `Jornada ${round.number}` }}</h2>
-          <ol class="space-y-2">
-            <li
-              v-for="match in round.matches" :key="match.id"
-              class="grid min-w-0 items-center gap-3 rounded-panel border border-border bg-card p-3 lg:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,9rem)_auto]"
-            >
-              <div class="min-w-0 space-y-1 text-sm">
-                <p class="font-semibold wrap-anywhere">Partido {{ match.matchOrder }}<template v-if="match.groupId !== null && groupNames.has(match.groupId)"> · {{ groupNames.get(match.groupId) }}</template></p>
-                <time v-if="match.scheduledAt" :datetime="match.scheduledAt" class="block text-accent">{{ kickoffLabel(match.scheduledAt, tournament.date) }}</time>
-                <p v-else class="text-muted">Sin hora</p>
-              </div>
-              <div class="grid min-w-0 gap-2 sm:grid-cols-2">
-                <div
-                  v-for="{ team, label, side } in [
-                    { team: match.homeTeam, label: match.homeLabel, side: 'home' },
-                    { team: match.awayTeam, label: match.awayLabel, side: 'away' },
-                  ]"
-                  :key="side" class="flex min-w-0 items-center gap-2"
-                >
-                  <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" size="small" decorative />
-                  <ShirtIcon v-if="team?.shirtColor" :color="team.shirtColor" class="w-5 shrink-0" />
-                  <span class="min-w-0 font-semibold wrap-anywhere">{{ matchSideName(team, label) }}</span>
+        <section
+          v-for="section in fixtureSections" :key="section.key" class="space-y-4"
+          :aria-labelledby="section.key === 'knockout' ? 'calendar-knockout' : undefined"
+        >
+          <div v-if="section.key === 'knockout'" class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-x-4">
+              <h2 id="calendar-knockout" class="font-display text-3xl font-bold">Eliminatorias</h2>
+              <NuxtLink :to="`/admin/eliminatorias/${tournamentId}`" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
+                Gestionar cuadro y cruces →
+              </NuxtLink>
+            </div>
+            <EmptyState v-if="!section.rounds.length" message="Todavía no se ha generado el cuadro." />
+            <p v-else-if="hasUntimedKnockoutMatches" class="text-sm text-muted">
+              Usa «Editar hora» para fijar la fecha y hora de un partido programado que aún no tiene hora.
+            </p>
+          </div>
+          <div v-for="round in section.rounds" :key="round.key" class="space-y-2">
+            <component :is="section.key === 'knockout' ? 'h3' : 'h2'" class="font-display text-2xl font-bold">{{ round.title }}</component>
+            <ol class="space-y-2">
+              <li
+                v-for="match in round.matches" :key="match.id"
+                class="grid min-w-0 items-center gap-3 rounded-panel border border-border bg-card p-3 lg:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,9rem)_auto]"
+              >
+                <div class="min-w-0 space-y-1 text-sm">
+                  <p class="font-semibold wrap-anywhere">Partido {{ match.matchOrder }}<template v-if="match.groupId !== null && groupNames.has(match.groupId)"> · {{ groupNames.get(match.groupId) }}</template></p>
+                  <time v-if="match.scheduledAt" :datetime="match.scheduledAt" class="block text-accent">{{ kickoffLabel(match.scheduledAt, tournament.date) }}</time>
+                  <p v-else class="text-muted">{{ kickoffLabel(match.scheduledAt, tournament.date) }}</p>
                 </div>
-              </div>
-              <p class="text-sm font-semibold" :class="match.status === 'live' ? 'text-success' : 'text-muted'">{{ statusLabels[match.status] }}</p>
-              <AppButton
-                v-if="match.status === 'scheduled'" variant="secondary" :disabled="disabled" class="justify-self-start"
-                :aria-label="`Editar hora del partido ${match.matchOrder}`" @click="open({ kind: 'time', match })"
-              >Editar hora</AppButton>
-              <p v-else class="max-w-40 text-xs text-muted">{{ describeCalendarError({ error: 'match_not_editable' }, 'time') }}</p>
-            </li>
-          </ol>
+                <div class="grid min-w-0 gap-2 sm:grid-cols-2">
+                  <div
+                    v-for="{ team, label, side } in [
+                      { team: match.homeTeam, label: match.homeLabel, side: 'home' },
+                      { team: match.awayTeam, label: match.awayLabel, side: 'away' },
+                    ]"
+                    :key="side" class="flex min-w-0 items-center gap-2"
+                  >
+                    <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" size="small" decorative />
+                    <ShirtIcon v-if="team?.shirtColor" :color="team.shirtColor" class="w-5 shrink-0" />
+                    <span class="min-w-0 font-semibold wrap-anywhere">{{ matchSideName(team, label) }}</span>
+                  </div>
+                </div>
+                <div class="space-y-1">
+                  <p class="text-sm font-semibold" :class="match.status === 'live' ? 'text-success' : 'text-muted'">{{ statusLabels[match.status] }}</p>
+                  <p v-if="section.key === 'knockout' && match.status === 'finished'" class="text-sm font-semibold tabular-nums">
+                    Resultado: {{ match.homeGoals }} – {{ match.awayGoals }}
+                  </p>
+                </div>
+                <AppButton
+                  v-if="match.status === 'scheduled'" variant="secondary" :disabled="disabled" class="justify-self-start"
+                  :aria-label="`Editar hora del partido ${match.matchOrder}`" @click="open({ kind: 'time', match })"
+                >Editar hora</AppButton>
+                <p v-else class="max-w-40 text-xs text-muted">{{ describeCalendarError({ error: 'match_not_editable' }, 'time') }}</p>
+              </li>
+            </ol>
+          </div>
         </section>
         <section class="space-y-3 rounded-panel border border-border bg-surface p-4 sm:p-5" aria-labelledby="calendar-publication">
           <h2 id="calendar-publication" class="font-display text-2xl font-bold">Publicación</h2>
