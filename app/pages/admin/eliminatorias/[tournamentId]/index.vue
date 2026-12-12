@@ -48,11 +48,12 @@ const dialog = ref<keyof typeof confirmations>()
 type TieChoice = ReturnType<typeof groupTiebreaks>[number]
 type TiebreakDialog = { groupId: number; groupName: string } & (
   | { kind: 'choose'; tie: TieChoice; continuing: boolean }
+  | { kind: 'clear' }
 )
 const tiebreakDialog = shallowRef<TiebreakDialog>()
 const selectedTeamId = ref<number | null>(null)
 const tiebreakDirty = computed(() => selectedTeamId.value !== null)
-const savingTiebreak = computed(() => savingAction.value === 'choose-tiebreak')
+const savingTiebreak = computed(() => savingAction.value === 'choose-tiebreak' || savingAction.value === 'clear-tiebreak')
 const groupClassifications = computed(() => standings.value?.groups.map(group => ({
   ...group, name: formatGroupLabel(group.name), ties: groupTiebreaks(group),
 })))
@@ -183,6 +184,12 @@ async function chooseTiebreak() {
   tiebreakDialog.value = next ? { ...current, tie: next, continuing: true } : undefined
 }
 
+async function clearTiebreak() {
+  if (disabled.value || dirty.value || tiebreakDialog.value?.kind !== 'clear') return
+  if (!await save({ action: 'clear-tiebreak', groupId: tiebreakDialog.value.groupId })) return
+  tiebreakDialog.value = undefined
+  await load()
+}
 </script>
 
 <template>
@@ -265,6 +272,10 @@ async function chooseTiebreak() {
                 </li>
               </ul>
               <p v-else class="text-sm text-muted">Sin empates pendientes.</p>
+              <AppButton
+                variant="ghost" :disabled="disabled || dirty" aria-haspopup="dialog"
+                @click="openTiebreak({ kind: 'clear', groupId: group.id, groupName: group.name })"
+              >Borrar decisiones</AppButton>
             </section>
           </div>
         </section>
@@ -333,5 +344,16 @@ async function chooseTiebreak() {
       :settings-path="saveErrorCode === 'manual_tiebreak_not_configured' ? settingsPath : undefined"
       @confirm="chooseTiebreak" @cancel="cancelTiebreak" @update:model-value="clearSaveFeedback"
     />
+    <AdminDialog v-else-if="tiebreakDialog?.kind === 'clear'" title="Borrar decisiones" :busy="saving" @cancel="cancelTiebreak">
+      <div class="space-y-4">
+        <p>Se borrarán todas las decisiones manuales de <strong class="wrap-anywhere">{{ tiebreakDialog.groupName }}</strong>. Puede volver a aparecer un empate que afecte al corte de clasificación.</p>
+        <p class="text-sm text-muted">{{ tiebreakBracketWarning }}</p>
+        <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="secondary" :disabled="saving" @click="cancelTiebreak">Cancelar</AppButton>
+          <AppButton variant="danger" :disabled="disabled" @click="clearTiebreak">{{ saving ? 'Borrando…' : 'Borrar decisiones' }}</AppButton>
+        </div>
+      </div>
+    </AdminDialog>
   </NuxtLayout>
 </template>

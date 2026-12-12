@@ -12,6 +12,7 @@ type Change =
   | { action: 'generate' | 'delete' | 'advance' }
   | { action: 'pairings'; body: KnockoutPairingsInput }
   | { action: 'choose-tiebreak'; groupId: number; teamId: number }
+  | { action: 'clear-tiebreak'; groupId: number }
 
 export function useAdminKnockout(tournamentId: string) {
   const api = useApi()
@@ -95,6 +96,9 @@ export function useAdminKnockout(tournamentId: string) {
       case 'choose-tiebreak': return api<{ ok: true; tiebreakOverride: number; revision: number }>(
         `${base}/groups/${change.groupId}/tiebreak`, { ...options, method: 'POST', body: { teamId: change.teamId } },
       )
+      case 'clear-tiebreak': return api<{ ok: true; count: number; revision: number }>(
+        `${base}/groups/${change.groupId}/tiebreak`, { ...options, method: 'DELETE' },
+      )
     }
   }
 
@@ -115,9 +119,12 @@ export function useAdminKnockout(tournamentId: string) {
             : 'Los cruces ya están actualizados.'
         }
         if (change.action === 'choose-tiebreak') saveNotice.value = 'Se ha guardado la decisión de desempate.'
+        if (change.action === 'clear-tiebreak' && 'count' in result.data) {
+          saveNotice.value = result.data.count === 0 ? 'No había decisiones que borrar.' : 'Se han borrado las decisiones del grupo.'
+        }
         return true
       }
-      if (change.action === 'choose-tiebreak') {
+      if (change.action === 'choose-tiebreak' || change.action === 'clear-tiebreak') {
         saveErrorCode.value = result.error.error
         saveError.value = describeTiebreakError(result.error)
         if (result.status === 401) await expireSession()
