@@ -1,7 +1,7 @@
 import type { TournamentDto } from '../../server/services/tournaments'
 import type { TeamDto, TeamPlayerDto } from '../../server/services/teams'
 import type { ApiErrorBody, ApiIssue } from '../../server/utils/http-errors'
-import { rosterSchema, teamCreateSchema, type RosterInput, type TeamCreateInput, type TeamUpdateInput } from '../../server/validation/team'
+import { rosterSchema, teamCreateSchema, type RosterInput, type TeamCreateInput, type TeamCreateWithRosterInput, type TeamUpdateInput } from '../../server/validation/team'
 
 export type TeamForm = Record<keyof TeamCreateInput, string>
 export type TeamFieldErrors = Partial<Record<keyof TeamForm, string>>
@@ -55,6 +55,10 @@ export function buildRosterPayload(rows: readonly RosterRow[]):
   return result.success && !issues.length
     ? { success: true, data: result.data }
     : { success: false, issues }
+}
+
+export function withInitialRoster(team: TeamCreateInput, roster: RosterInput): TeamCreateWithRosterInput {
+  return roster.captain !== null || roster.players.length ? { ...team, roster } : team
 }
 
 export function teamForm(team?: StoredTeamDetails): TeamForm {

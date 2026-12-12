@@ -1,13 +1,13 @@
 import type { TeamDto, TeamSummaryDto } from '../../server/services/teams'
 import type { TournamentDto } from '../../server/services/tournaments'
-import type { RosterInput, TeamCreateInput, TeamUpdateInput } from '../../server/validation/team'
+import type { RosterInput, TeamCreateWithRosterInput, TeamUpdateInput } from '../../server/validation/team'
 import { describeTeamError, isTeamRouteId, type RosterErrors, type TeamFieldErrors } from '../utils/admin-teams'
 import { tournamentDate } from '../utils/public-tournament'
 import { useAdminSaveState } from './useAdminPanel'
 import { useApi } from './useApi'
 
 const requestOptions = { retry: 0, timeout: 10000 }
-type TeamChange = { method: 'POST'; body: TeamCreateInput }
+type TeamChange = { method: 'POST'; body: TeamCreateWithRosterInput }
   | { method: 'PATCH'; body: Partial<TeamUpdateInput> }
   | { method: 'PUT'; body: RosterInput }
   | { method: 'DELETE' }

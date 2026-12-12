@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
+import AdminRosterEditor from '../../../../components/admin/AdminRosterEditor.vue'
 import AdminTeamForm from '../../../../components/admin/AdminTeamForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
@@ -9,7 +10,10 @@ import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import ShirtIcon from '../../../../components/ui/ShirtIcon.vue'
 import TeamBadge from '../../../../components/ui/TeamBadge.vue'
 import { confirmDiscardTeamChanges, useAdminTeams, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
-import { buildTeamCreate, describeTeamIssues, filterTeams, teamForm, type TeamFieldErrors } from '../../../../utils/admin-teams'
+import {
+  buildRosterPayload, buildTeamCreate, describeTeamIssues, filterTeams, teamForm, withInitialRoster,
+  type RosterRow, type TeamValidationErrors,
+} from '../../../../utils/admin-teams'
 
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Equipos · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
@@ -17,23 +21,28 @@ useHead({ title: 'Equipos · El Puig Champions League', meta: [{ name: 'robots',
 const tournamentId = String(useRoute().params.tournamentId)
 const {
   teams, tournament, tournamentSummary, loading, loadError, saveState, saving, saveError,
-  fieldErrors, missing, sessionExpired, load, save, clearSaveErrors,
+  fieldErrors, rosterErrors, missing, sessionExpired, load, save, clearSaveErrors,
 } = useAdminTeams(tournamentId)
 const query = ref('')
 const filtered = computed(() => filterTeams(teams.value ?? [], query.value))
 const creating = ref(false)
 const form = ref(teamForm())
-const validation = ref<{ fields: TeamFieldErrors; message: string }>()
-const dirty = computed(() => creating.value && Object.values(form.value).some(value => value !== ''))
+const roster = ref<RosterRow[]>([])
+const rosterOpen = ref(false)
+const rosterId = useId()
+const validation = ref<TeamValidationErrors>()
+const dirty = computed(() => creating.value && (roster.value.length > 0 || Object.values(form.value).some(value => value !== '')))
 useTeamDraftGuard(() => dirty.value, () => saving.value, () => sessionExpired.value)
 
-watch(form, () => {
+watch([form, roster], () => {
   validation.value = undefined
   clearSaveErrors()
 })
 
 function openCreate() {
   form.value = teamForm()
+  roster.value = []
+  rosterOpen.value = false
   creating.value = true
 }
 
@@ -44,11 +53,17 @@ function cancelCreate() {
 async function create() {
   if (saving.value || loading.value || missing.value) return
   const parsed = buildTeamCreate(form.value)
-  if (!parsed.success) {
-    validation.value = describeTeamIssues(parsed.error.issues)
+  const initialRoster = buildRosterPayload(roster.value)
+  if (!parsed.success || !initialRoster.success) {
+    validation.value = describeTeamIssues([
+      ...(parsed.success ? [] : parsed.error.issues),
+      ...(initialRoster.success ? [] : initialRoster.issues),
+    ])
+    if (!initialRoster.success) rosterOpen.value = true
     return
   }
-  const result = await save({ method: 'POST', body: parsed.data })
+  const result = await save({ method: 'POST', body: withInitialRoster(parsed.data, initialRoster.data) })
+  if (rosterErrors.value) rosterOpen.value = true
   if (!result || !('id' in result)) return
   creating.value = false
   await navigateTo(`/admin/equipos/${tournamentId}/${result.id}`)
@@ -102,6 +117,14 @@ async function create() {
     <AdminDialog v-if="creating" title="Nuevo equipo" :busy="saving" @cancel="cancelCreate">
       <form novalidate class="space-y-5" @submit.prevent="create">
         <AdminTeamForm v-model="form" :errors="validation?.fields ?? fieldErrors" :disabled="saving" />
+        <div class="space-y-3">
+          <AppButton variant="secondary" :aria-expanded="rosterOpen" :aria-controls="rosterId" @click="rosterOpen = !rosterOpen">
+            Plantilla inicial (opcional)
+          </AppButton>
+          <div v-show="rosterOpen" :id="rosterId">
+            <AdminRosterEditor v-model="roster" :errors="validation?.roster ?? rosterErrors" :disabled="saving" />
+          </div>
+        </div>
         <p v-if="validation?.message || saveError" role="alert" class="text-sm text-danger">{{ validation?.message || saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" :disabled="saving" @click="cancelCreate">Cancelar</AppButton>
