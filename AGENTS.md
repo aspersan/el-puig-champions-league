@@ -47,7 +47,7 @@ Este archivo lo lee el agente de implementación (OpenCode) antes de cada tarea.
 
 ## Git
 
-- Commits pequeños y descriptivos, en inglés, estilo `feat: ...`, `fix: ...`, `docs: ...`, `test: ...`.
+- Commits pequeños y descriptivos en español, con formato Conventional Commits (`feat: ...`, `fix: ...`, `docs: ...`, `test: ...`).
 - Trabaja en la rama indicada por la tarea. No hagas `push --force` ni reescribas la historia.
 
 ## Al terminar una tarea
