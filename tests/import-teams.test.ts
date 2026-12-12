@@ -2,10 +2,11 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { parseImportCsv } from '../scripts/import-csv'
+import { parseImportCsv } from '../server/utils/import-csv'
 import { runTeamImport } from '../scripts/import-teams'
 import { closeDatabase } from '../server/database'
 import * as schema from '../server/database/schema'
+import { planTeamImport } from '../server/services/team-import-plan'
 import { createTeam, getTeam, listTeams } from '../server/services/teams'
 import { createTournament } from '../server/services/tournaments'
 import { rosterSchema, teamCreateSchema } from '../server/validation/team'
@@ -26,6 +27,27 @@ function csv(rows: string[][], labels = headers) {
   const encode = (cell: string) => /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell
   return [labels, ...rows].map((record) => record.map(encode).join(',')).join('\r\n')
 }
+
+describe('shared team import planning', () => {
+  it('reports all missing and duplicated required headers without mapping partial records', () => {
+    const labels = headers.map(label => label === 'Jugador 12' ? ' CURSO ' : label)
+    const { candidates, report } = planTeamImport(csv([row()], labels), new Set(), { firstWordOnly: false })
+    expect(candidates).toEqual([])
+    expect(report.counts).toEqual({ teams: 0, players: 0, errors: 2, warnings: 0, changes: 0 })
+    expect(report.errors).toMatchObject([
+      { code: 'duplicate_header', row: 1, column: 'Curso' },
+      { code: 'missing_header', row: 1, column: 'Jugador 12' },
+    ])
+  })
+
+  it('reports duplicates produced by first-word conversion in the original player column', () => {
+    const text = csv([row({ 3: 'Ada Uno', 14: 'ADA Dos' })])
+    const { candidates, report } = planTeamImport(text, new Set(), { firstWordOnly: true })
+    expect(candidates).toEqual([])
+    expect(report.errors).toMatchObject([{ code: 'duplicate_player', row: 2, column: 'Jugador 12' }])
+    expect(report.changes).toMatchObject([{ before: 'Ada Uno', after: 'Ada' }, { before: 'ADA Dos', after: 'ADA' }])
+  })
+})
 
 describe('team import with synthetic records', () => {
   let fixture: TestDatabase

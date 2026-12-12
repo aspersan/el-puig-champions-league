@@ -252,7 +252,7 @@ function teamHasMatches(
 }
 
 export function listTeams(
-  db: Database,
+  db: Pick<Database, 'select'>,
   tournamentId: number,
 ): TeamSummaryDto[] {
   return db

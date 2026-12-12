@@ -4,12 +4,18 @@ interface CsvRow {
 }
 
 export class CsvSyntaxError extends Error {
-  constructor(line: number, column: number) {
+  constructor(readonly line: number, readonly column: number) {
     super(`CSV incorrecto: fila ${line}, columna ${column}; revisa las comillas.`)
   }
 }
 
-export function parseImportCsv(text: string): CsvRow[] {
+export class CsvRecordLimitError extends Error {
+  constructor(readonly line: number) {
+    super('CSV record limit exceeded')
+  }
+}
+
+export function parseImportCsv(text: string, maxRecords = Infinity): CsvRow[] {
   const rows: CsvRow[] = []
   let line = 1
   let rowLine = 1
@@ -26,6 +32,7 @@ export function parseImportCsv(text: string): CsvRow[] {
   function finishRow() {
     finishCell()
     if (cells.length > 1 || cells[0]?.trim()) {
+      if (rows.length >= maxRecords) throw new CsvRecordLimitError(rowLine)
       rows.push({ line: rowLine, cells })
     }
     cells = []

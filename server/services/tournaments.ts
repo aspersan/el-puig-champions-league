@@ -170,7 +170,7 @@ export function listTournaments(
   return rows.map(toTournamentDto)
 }
 
-export function getTournament(db: Database, id: number): TournamentDto | null {
+export function getTournament(db: Pick<Database, 'select'>, id: number): TournamentDto | null {
   const row = db
     .select()
     .from(tournaments)
