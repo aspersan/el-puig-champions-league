@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import type { TeamDto } from '../../../../../server/services/teams'
+import AdminDialog from '../../../../components/admin/AdminDialog.vue'
+import AdminTeamForm from '../../../../components/admin/AdminTeamForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import TeamBadge from '../../../../components/ui/TeamBadge.vue'
-import { useAdminTeams } from '../../../../composables/useAdminTeams'
-import { isTeamRouteId } from '../../../../utils/admin-teams'
+import { useAdminTeams, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
+import { buildTeamCreate, buildTeamPatch, describeTeamIssues, isTeamRouteId, teamForm, type TeamFieldErrors } from '../../../../utils/admin-teams'
 
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Ficha de equipo · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
@@ -15,8 +18,69 @@ const tournamentId = String(route.params.tournamentId)
 const teamId = String(route.params.teamId)
 const listPath = isTeamRouteId(tournamentId) ? `/admin/equipos/${tournamentId}` : '/admin/equipos'
 const {
-  team, tournament, tournamentSummary, loading, loadError, saveState, missing, load,
+  team, tournament, tournamentSummary, loading, loadError, saveState, saving, saveError, fieldErrors,
+  missing, sessionExpired, load, save, clearSaveErrors,
 } = useAdminTeams(tournamentId, teamId)
+const original = shallowRef<TeamDto>()
+const form = ref(teamForm())
+const validation = ref<{ fields: TeamFieldErrors; message: string }>()
+const deleting = ref(false)
+const dirty = computed(() => {
+  const baseline = teamForm(original.value)
+  return Object.entries(baseline).some(([field, value]) => form.value[field as keyof typeof baseline] !== value)
+})
+const canSave = computed(() => !!team.value && !missing.value && !loading.value && !saving.value)
+useTeamDraftGuard(() => dirty.value, () => saving.value, () => sessionExpired.value)
+
+function resetForm(snapshot: TeamDto) {
+  original.value = snapshot
+  form.value = teamForm(snapshot)
+}
+
+watch(team, (snapshot) => {
+  if (snapshot && !dirty.value) resetForm(snapshot)
+})
+
+watch(form, () => {
+  validation.value = undefined
+  clearSaveErrors()
+})
+
+async function update() {
+  if (!canSave.value || !original.value || !dirty.value) return
+  const parsed = buildTeamCreate(form.value)
+  if (!parsed.success) {
+    validation.value = describeTeamIssues(parsed.error.issues)
+    return
+  }
+  const patch = buildTeamPatch(parsed.data, original.value)
+  if (!Object.keys(patch).length) {
+    if (team.value) resetForm(team.value)
+    return
+  }
+  const result = await save({ method: 'PATCH', body: patch })
+  if (result && 'id' in result) resetForm(result)
+}
+
+function openDelete() {
+  clearSaveErrors()
+  deleting.value = true
+}
+
+function closeDelete() {
+  deleting.value = false
+  clearSaveErrors()
+}
+
+async function remove() {
+  if (!canSave.value) return
+  const result = await save({ method: 'DELETE' })
+  if (!result || !('ok' in result)) return
+
+  if (team.value) resetForm(team.value)
+  closeDelete()
+  await navigateTo(listPath)
+}
 </script>
 
 <template>
@@ -28,12 +92,35 @@ const {
           <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" size="large" decorative />
           <SectionHeader :title="team?.name ?? 'Ficha de equipo'" :subtitle="tournament?.name" />
         </div>
-        <AppButton v-if="team" variant="secondary" :disabled="loading" @click="load">
+        <AppButton v-if="team" variant="secondary" :disabled="loading || saving" @click="load">
           {{ loading ? 'Actualizando…' : 'Actualizar' }}
         </AppButton>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!missing" @retry="load" />
       <LoadingState v-else-if="!team" message="Cargando equipo…" />
+      <template v-if="team">
+        <div class="space-y-4 rounded-panel border border-border bg-surface p-4 sm:p-6">
+          <h2 class="font-display text-2xl font-bold">Datos del equipo</h2>
+          <form novalidate class="space-y-5" @submit.prevent="update">
+            <AdminTeamForm v-model="form" :errors="validation?.fields ?? fieldErrors" :disabled="!canSave" />
+            <p v-if="validation?.message || (!deleting && saveError)" role="alert" class="text-sm text-danger">
+              {{ validation?.message || saveError }}
+            </p>
+            <AppButton type="submit" :disabled="!canSave || !dirty">{{ saving && !deleting ? 'Guardando…' : 'Guardar datos' }}</AppButton>
+          </form>
+        </div>
+        <AppButton variant="danger" :disabled="!canSave" @click="openDelete">Eliminar equipo</AppButton>
+      </template>
     </div>
+    <AdminDialog v-if="deleting && team" title="Eliminar equipo" :busy="saving" @cancel="closeDelete">
+      <div class="space-y-5">
+        <p>¿Eliminar <strong class="wrap-anywhere">{{ team.name }}</strong>? También se eliminará permanentemente toda su plantilla.</p>
+        <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="secondary" :disabled="saving" @click="closeDelete">Cancelar</AppButton>
+          <AppButton variant="danger" :disabled="!canSave" @click="remove">{{ saving ? 'Eliminando…' : 'Eliminar equipo' }}</AppButton>
+        </div>
+      </div>
+    </AdminDialog>
   </NuxtLayout>
 </template>

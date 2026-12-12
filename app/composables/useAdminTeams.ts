@@ -1,6 +1,7 @@
 import type { TeamDto, TeamSummaryDto } from '../../server/services/teams'
 import type { TournamentDto } from '../../server/services/tournaments'
-import { describeTeamLoadError, isTeamRouteId } from '../utils/admin-teams'
+import type { TeamCreateInput, TeamUpdateInput } from '../../server/validation/team'
+import { describeTeamError, isTeamRouteId, type TeamFieldErrors } from '../utils/admin-teams'
 import { tournamentDate } from '../utils/public-tournament'
 import { useAdminSaveState } from './useAdminPanel'
 import { useApi } from './useApi'
@@ -21,7 +22,10 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
   const team = shallowRef<TeamDto>()
   const loading = ref(false)
   const loadError = ref('')
+  const saveError = ref('')
+  const fieldErrors = ref<TeamFieldErrors>({})
   const missing = ref(false)
+  const sessionExpired = ref(false)
 
   const tournamentSummary = computed(() => {
     if (!tournament.value) return undefined
@@ -33,12 +37,18 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
     ].filter(Boolean).join(' · ')
   })
 
+  function clearSaveErrors() {
+    saveError.value = ''
+    fieldErrors.value = {}
+  }
+
   async function redirectToLogin() {
+    sessionExpired.value = true
     await panel.redirectToLogin()
   }
 
   async function load() {
-    if (loading.value) return
+    if (loading.value || panel.saving.value) return
 
     loading.value = true
     loadError.value = ''
@@ -49,13 +59,13 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
         if (request.signal.aborted) return
         if (result.ok) tournaments.value = result.data.tournaments
         else if (result.status === 401) await redirectToLogin()
-        else loadError.value = describeTeamLoadError(result.error, 'tournament')
+        else loadError.value = describeTeamError(result.error, 'tournament', 'read').message
         return
       }
 
       if (!isTeamRouteId(tournamentId) || (teamId !== undefined && !isTeamRouteId(teamId))) {
         missing.value = true
-        loadError.value = describeTeamLoadError({ error: 'invalid_id' }, 'tournament')
+        loadError.value = describeTeamError({ error: 'invalid_id' }, 'tournament', 'read').message
         return
       }
 
@@ -73,7 +83,7 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
       const failure = !edition.ok ? edition : !items.ok ? items : undefined
       if (!edition.ok || !items.ok) {
         if (!failure) return
-        loadError.value = describeTeamLoadError(failure.error, edition.ok && teamId !== undefined ? 'team' : 'tournament')
+        loadError.value = describeTeamError(failure.error, edition.ok && teamId !== undefined ? 'team' : 'tournament', 'read').message
         if (failure.status === 400 || failure.status === 404) {
           missing.value = true
           tournament.value = undefined
@@ -91,10 +101,65 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
     }
   }
 
+  async function save(change: { method: 'POST'; body: TeamCreateInput }
+    | { method: 'PATCH'; body: Partial<TeamUpdateInput> }
+    | { method: 'DELETE' }) {
+    let updated: TeamDto | { ok: true } | undefined
+    if (loading.value || missing.value || !tournament.value) return updated
+
+    await panel.runSave(async () => {
+      clearSaveErrors()
+      const result = await api<TeamDto | { ok: true }>(
+        change.method === 'POST' ? teamsUrl : teamUrl,
+        { ...requestOptions, ...change, signal: request.signal },
+      )
+      if (request.signal.aborted) return false
+      if (result.ok) {
+        updated = result.data
+        if ('id' in updated) team.value = updated
+        return true
+      }
+      if (result.status === 401) {
+        await redirectToLogin()
+      } else {
+        const error = describeTeamError(result.error, change.method === 'POST' ? 'tournament' : 'team', 'write')
+        saveError.value = error.message
+        fieldErrors.value = error.fields ?? {}
+        if (result.status === 404) missing.value = true
+      }
+      return false
+    })
+    return updated
+  }
+
   onMounted(load)
   onUnmounted(() => request.abort())
 
   return {
-    ...panel, tournaments, tournament, teams, team, loading, loadError, missing, tournamentSummary, load,
+    ...panel, tournaments, tournament, teams, team, loading, loadError, saveError, fieldErrors,
+    missing, sessionExpired, tournamentSummary, load, save, clearSaveErrors,
   }
+}
+
+export function confirmDiscardTeamChanges() {
+  return window.confirm('Hay cambios sin guardar. ¿Quieres descartarlos?')
+}
+
+export function useTeamDraftGuard(dirty: () => boolean, saving: () => boolean, sessionExpired: () => boolean) {
+  function canLeave() {
+    return sessionExpired() || (!saving() && (!dirty() || confirmDiscardTeamChanges()))
+  }
+
+  function beforeUnload(event: BeforeUnloadEvent) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+
+  onBeforeRouteLeave(canLeave)
+  onBeforeRouteUpdate((to, from) => to.path === from.path || canLeave())
+  watchEffect((onCleanup) => {
+    if (!import.meta.client || (!dirty() && !saving())) return
+    window.addEventListener('beforeunload', beforeUnload)
+    onCleanup(() => window.removeEventListener('beforeunload', beforeUnload))
+  })
 }

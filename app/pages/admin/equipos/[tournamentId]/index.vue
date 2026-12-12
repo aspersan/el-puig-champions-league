@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AdminDialog from '../../../../components/admin/AdminDialog.vue'
+import AdminTeamForm from '../../../../components/admin/AdminTeamForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
@@ -6,18 +8,51 @@ import LoadingState from '../../../../components/ui/LoadingState.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import ShirtIcon from '../../../../components/ui/ShirtIcon.vue'
 import TeamBadge from '../../../../components/ui/TeamBadge.vue'
-import { useAdminTeams } from '../../../../composables/useAdminTeams'
-import { filterTeams } from '../../../../utils/admin-teams'
+import { confirmDiscardTeamChanges, useAdminTeams, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
+import { buildTeamCreate, describeTeamIssues, filterTeams, teamForm, type TeamFieldErrors } from '../../../../utils/admin-teams'
 
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Equipos · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
 
 const tournamentId = String(useRoute().params.tournamentId)
 const {
-  teams, tournament, tournamentSummary, loading, loadError, saveState, missing, load,
+  teams, tournament, tournamentSummary, loading, loadError, saveState, saving, saveError,
+  fieldErrors, missing, sessionExpired, load, save, clearSaveErrors,
 } = useAdminTeams(tournamentId)
 const query = ref('')
 const filtered = computed(() => filterTeams(teams.value ?? [], query.value))
+const creating = ref(false)
+const form = ref(teamForm())
+const validation = ref<{ fields: TeamFieldErrors; message: string }>()
+const dirty = computed(() => creating.value && Object.values(form.value).some(value => value !== ''))
+useTeamDraftGuard(() => dirty.value, () => saving.value, () => sessionExpired.value)
+
+watch(form, () => {
+  validation.value = undefined
+  clearSaveErrors()
+})
+
+function openCreate() {
+  form.value = teamForm()
+  creating.value = true
+}
+
+function cancelCreate() {
+  if (!dirty.value || confirmDiscardTeamChanges()) creating.value = false
+}
+
+async function create() {
+  if (saving.value || loading.value || missing.value) return
+  const parsed = buildTeamCreate(form.value)
+  if (!parsed.success) {
+    validation.value = describeTeamIssues(parsed.error.issues)
+    return
+  }
+  const result = await save({ method: 'POST', body: parsed.data })
+  if (!result || !('id' in result)) return
+  creating.value = false
+  await navigateTo(`/admin/equipos/${tournamentId}/${result.id}`)
+}
 </script>
 
 <template>
@@ -27,10 +62,10 @@ const filtered = computed(() => filterTeams(teams.value ?? [], query.value))
       <div class="flex flex-wrap items-end justify-between gap-4">
         <SectionHeader title="Equipos" :subtitle="tournament?.name" />
         <div v-if="teams" class="flex flex-wrap gap-2">
-          <AppButton variant="secondary" :disabled="loading" @click="load">
+          <AppButton variant="secondary" :disabled="loading || saving" @click="load">
             {{ loading ? 'Actualizando…' : 'Actualizar' }}
           </AppButton>
-
+          <AppButton :disabled="loading || saving || missing" @click="openCreate">Nuevo equipo</AppButton>
         </div>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!missing" @retry="load" />
@@ -64,5 +99,15 @@ const filtered = computed(() => filterTeams(teams.value ?? [], query.value))
         </ul>
       </template>
     </div>
+    <AdminDialog v-if="creating" title="Nuevo equipo" :busy="saving" @cancel="cancelCreate">
+      <form novalidate class="space-y-5" @submit.prevent="create">
+        <AdminTeamForm v-model="form" :errors="validation?.fields ?? fieldErrors" :disabled="saving" />
+        <p v-if="validation?.message || saveError" role="alert" class="text-sm text-danger">{{ validation?.message || saveError }}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="secondary" :disabled="saving" @click="cancelCreate">Cancelar</AppButton>
+          <AppButton type="submit" :disabled="saving || missing">{{ saving ? 'Guardando…' : 'Crear equipo' }}</AppButton>
+        </div>
+      </form>
+    </AdminDialog>
   </NuxtLayout>
 </template>
