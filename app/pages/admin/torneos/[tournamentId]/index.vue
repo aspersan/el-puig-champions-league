@@ -143,7 +143,10 @@ async function finish() {
           </dl>
           <nav class="flex flex-wrap gap-x-4" aria-label="Gestionar esta edición">
             <NuxtLink
-              v-for="{ path, label } in [{ path: 'equipos', label: 'Equipos' }, { path: 'grupos', label: 'Grupos' }, { path: 'calendario', label: 'Calendario' }]"
+              v-for="{ path, label } in [
+                { path: 'equipos', label: 'Equipos' }, { path: 'grupos', label: 'Grupos' },
+                { path: 'calendario', label: 'Calendario' }, { path: 'eliminatorias', label: 'Eliminatorias' },
+              ]"
               :key="path" :to="`/admin/${path}/${tournament.id}`"
               class="inline-flex min-h-11 items-center text-sm font-semibold text-accent"
             >{{ label }} →</NuxtLink>

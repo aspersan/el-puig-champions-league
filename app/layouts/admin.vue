@@ -15,6 +15,7 @@ const links = [
   { to: '/admin/equipos', label: 'Equipos' },
   { to: '/admin/grupos', label: 'Grupos' },
   { to: '/admin/calendario', label: 'Calendario' },
+  { to: '/admin/eliminatorias', label: 'Eliminatorias' },
   { to: '/admin/directo', label: 'Control en directo' },
 ]
 

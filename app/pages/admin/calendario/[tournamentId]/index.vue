@@ -183,6 +183,7 @@ async function saveTime() {
             {{ loading ? 'Actualizando…' : 'Actualizar' }}
           </AppButton>
           <NuxtLink :to="`/admin/grupos/${tournamentId}`" class="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent">Ver grupos →</NuxtLink>
+          <NuxtLink :to="`/admin/eliminatorias/${tournamentId}`" class="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent">Ver eliminatorias →</NuxtLink>
         </div>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!matches && !missing" @retry="load" />
