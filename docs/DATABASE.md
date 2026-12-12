@@ -219,16 +219,16 @@ El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `sta
 
 ## 9. Importación desde Google Sheets (CSV)
 
-Por defecto los datos se introducen a mano; la importación es una mejora para cargar el CSV exportado de la hoja del Google Forms.
+Los equipos se pueden introducir a mano o importar mediante el comando local descrito en [DEVELOPMENT.md](DEVELOPMENT.md#importar-equipos-y-plantillas-desde-google-forms).
 
 Columnas del formulario: nombre del equipo, email del capitán, color de camiseta, ciclo, imagen, **nombre del capitán** y 11 campos para el resto de jugadores (máximo 12 por equipo contando al capitán).
 
-Reglas propuestas:
+Reglas de importación:
 
-- El capitán se importa como primer jugador (`is_captain = 1`); los campos de jugador vacíos se ignoran.
-- Si un jugador coincide con el nombre del capitán (sin distinguir mayúsculas ni espacios), se descarta como duplicado.
-- Máximo 12 jugadores por equipo.
-- El color de camiseta se elige en el formulario de una **lista cerrada**; la importación traduce el nombre exacto al hexadecimal de `teams.shirt_color`:
+- Si la celda del capitán tiene nombre, se importa como primer jugador (`is_captain = 1`). Los campos de jugador vacíos se ignoran.
+- Los nombres de jugador duplicados dentro de un equipo, incluido el capitán, bloquean todo el lote. La comparación ignora las mayúsculas y normaliza los espacios.
+- El máximo es de 12 jugadores por equipo, incluido el capitán.
+- La importación traduce los colores de la **lista cerrada** al hexadecimal de `teams.shirt_color`, sin distinguir mayúsculas, tildes ni espacios. Un valor desconocido o ambiguo genera un aviso y se guarda como `NULL`:
 
 | Nombre | Hex | Nombre | Hex |
 |---|---|---|---|
@@ -239,8 +239,9 @@ Reglas propuestas:
 | Verde | `#16A34A` | Blanco | `#FFFFFF` |
 | Turquesa | `#14B8A6` | Gris | `#6B7280` |
 | Celeste | `#38BDF8` | Negro | `#111827` |
-- Los escudos se suben aparte (vienen de Drive) y se asocian por nombre de archivo.
-- La importación muestra una vista previa y no escribe nada hasta confirmar.
+
+- La columna `Escudo` se ignora en esta importación.
+- Por defecto se ejecuta una simulación. Con `--apply`, se crea una copia de seguridad y se guarda el lote en una sola transacción si no hay errores.
 
 ## 10. Pendiente de confirmar
 

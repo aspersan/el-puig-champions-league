@@ -53,6 +53,24 @@ Flujo de migraciones:
 
 Los archivos SQL y la carpeta `meta/` (journal y snapshot) se commitean. Nunca se edita una migración ya commiteada: los cambios se hacen en una migración nueva.
 
+### Importar equipos y plantillas desde Google Forms
+
+Guarda el CSV fuera del repositorio. Usa el id de un torneo existente y verifica que `DATABASE_PATH` apunta a la base correcta (por defecto, `./data/puig.db`; el comando también lee `.env`). Ejecuta primero la simulación:
+
+```powershell
+npm run db:import:teams -- --file "C:\fuera-del-repo\equipos.csv" --tournament 1
+```
+
+Revisa el resumen y corrige todos los errores. Añade `--first-word-only` a la simulación si quieres revisar qué nombres se reducirían a su primera palabra tras quitar los paréntesis. Un jugador duplicado es un error y bloquea todo el lote.
+
+Detén la aplicación antes de importar. Repite el mismo comando, con las mismas opciones, y añade `--apply`:
+
+```powershell
+npm run db:import:teams -- --file "C:\fuera-del-repo\equipos.csv" --tournament 1 --apply
+```
+
+El comando muestra la ruta de la base y el torneo, guarda una copia de seguridad junto a la base (`<base>.bak-<fecha>`) y registra el lote en una sola transacción. Los mensajes se muestran solo en la consola; no incluyen la dirección de correo del capitán.
+
 ## 5. Git
 
 - `main` siempre debe compilar y pasar los tests.
