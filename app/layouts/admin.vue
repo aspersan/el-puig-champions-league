@@ -8,7 +8,15 @@ const props = defineProps<{
   tournamentSummary?: string
   saveState: SaveState
 }>()
-const links = [{ to: '/admin/directo', label: 'Control en directo' }]
+const route = useRoute()
+const links = [
+  { to: '/admin/equipos', label: 'Equipos' },
+  { to: '/admin/directo', label: 'Control en directo' },
+]
+
+function isActive(path: string) {
+  return route.path === path || route.path.startsWith(`${path}/`)
+}
 const saveLabels: Record<SaveState, string> = {
   saved: '● Guardado',
   saving: 'Guardando…',
@@ -49,7 +57,7 @@ async function logout() {
             <li v-for="(link, index) in links" :key="link.to">
               <NuxtLink
                 :to="link.to"
-                exact-active-class="bg-primary text-on-primary"
+                :class="{ 'bg-primary text-on-primary': isActive(link.to) }"
                 class="flex items-center gap-2 rounded-panel px-3 py-3 text-sm font-semibold hover:bg-primary/85"
               >
                 <span aria-hidden="true" class="tabular-nums">{{ String(index + 1).padStart(2, '0') }}</span>
