@@ -11,6 +11,7 @@ const props = defineProps<{
 const route = useRoute()
 const links = [
   { to: '/admin/equipos', label: 'Equipos' },
+  { to: '/admin/grupos', label: 'Grupos' },
   { to: '/admin/directo', label: 'Control en directo' },
 ]
 
