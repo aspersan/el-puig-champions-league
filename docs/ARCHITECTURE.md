@@ -61,6 +61,8 @@ docs/
 | `DELETE /api/admin/tournaments/:id` | Cuerpo `{ confirmName }`; si el nombre no coincide no se borra nada | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 name_mismatch` |
 | `GET /api/admin/tournaments/:id/teams` | Lista de equipos (`TeamSummaryDto`, sin correo del capitán ni `tiebreakOverride`) | `200`, `400 invalid_id`, `404 not_found` |
 | `POST /api/admin/tournaments/:id/teams` | Valida con `teamCreateWithRosterSchema`; `roster` opcional y atómico | `201`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
+| `POST /api/admin/tournaments/:id/teams/import/preview` | Vista previa CSV sin escrituras; recuentos, equipos, errores, avisos y cambios. No devuelve correos | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `413 import_too_large`, `503 import_busy`, `500 import_failed` |
+| `POST /api/admin/tournaments/:id/teams/import` | Valida de nuevo y guarda todo el lote en una transacción; devuelve `{ importedTeamCount, importedPlayerCount }` | `201`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name`, `413 import_too_large`, `422 import_validation_failed` o `invalid_encoding`, `503 import_busy`, `500 import_failed` |
 | `GET /api/admin/tournaments/:id/teams/:teamId` | Detalle (`TeamDto`, con `captainEmail` y `tiebreakOverride`) | `200`, `400 invalid_id`, `404 not_found` |
 | `PATCH /api/admin/tournaments/:id/teams/:teamId` | Valida con `teamUpdateSchema`; actualización parcial | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
 | `PUT /api/admin/tournaments/:id/teams/:teamId/roster` | Valida con `rosterSchema`; reemplazo completo de la plantilla | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
@@ -93,7 +95,7 @@ docs/
 | `GET /api/admin/tournaments/:id/display` | Estado actual de la pantalla de TV | `200 { display, revision }`, `400 invalid_id`, `404 not_found` |
 | `PUT /api/admin/tournaments/:id/display` | Cuerpo `{ mode, panel, showNextMatchPopup }`; reemplazo completo; un `PUT` idéntico no sube la revisión | `200 { display, revision }`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 
-Los equipos, las plantillas, los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate, el estado de la pantalla de TV y las eliminatorias (generación, cruces por clasificación o manuales, avance y borrado) también están implementados en el servidor. Quedan para sus fases la subida de escudos, la importación CSV, el sorteo aleatorio de eliminatorias y las pantallas. Los endpoints de autenticación se describen en §4.
+Los equipos, las plantillas, los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate, el estado de la pantalla de TV y las eliminatorias (generación, cruces por clasificación o manuales, avance y borrado) también están implementados en el servidor. Quedan pendientes la subida de escudos y el sorteo aleatorio de eliminatorias. Los endpoints de autenticación se describen en §4.
 
 **Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
 
@@ -136,6 +138,13 @@ Se añaden `server/validation/shirt-colors.ts`, `server/validation/team.ts` y `s
 - `PUT /api/admin/tournaments/:id/teams/:teamId/roster` sustituye la plantilla completa. El capitán se guarda primero (`sortOrder = 0`) y el resto desde `1`; el máximo es 12 jugadores contando al capitán. `{ "captain": null, "players": [] }` vacía la plantilla.
 - Errores: `not_found` → `404 not_found`; `duplicate_name` → `409 duplicate_name`; `has_matches` → `409 team_has_matches`; validación → `400 invalid_request`. El orden es ids, cuerpo y existencia del recurso: un id inválido responde `invalid_id` aunque el cuerpo también sea inválido, y un cuerpo inválido responde `invalid_request` aunque el equipo o el torneo no existan.
 - `DELETE /api/admin/tournaments/:id/teams/:teamId` responde `200 { ok: true }` y borra en cascada la plantilla; no permite borrar un equipo con partidos.
+
+### Importación CSV de equipos
+
+- Ambos `POST` reciben JSON estricto `{ csv: string, firstWordOnly: boolean }`, requieren sesión y `Origin` válido y responden con `Cache-Control: no-store`. Admiten torneos en borrador. El CSV usa comas y UTF-8 (BOM opcional), con un máximo de 256 KiB y 100 equipos. No se aceptan caracteres de sustitución (`U+FFFD`).
+- El servidor exige `Content-Length` en la petición JSON para comprobar el límite de 2 MiB antes de leer el cuerpo. Apache debe reenviar la petición con una longitud conocida hacia Nitro. Antes del primer uso con datos reales hay que ensayar detrás de Apache con datos ficticios y comprobar que no se guardan cuerpos ni vistas previas en disco ni se registran en logs o sistemas de monitorización.
+- La vista previa devuelve `{ counts, teams, errors, warnings, changes }`. Los problemas de validación del CSV se incluyen en el `200`; los errores HTTP devuelven un código, y el endpoint añade un mensaje fijo en español. Los errores de la guardia conservan `{ error }`. Las ubicaciones de la vista previa usan fila física, equipo y columna cuando proceden; no se devuelven correos ni se interpolan datos de la petición en errores HTTP.
+- Cada aplicación vuelve a validar el archivo y los nombres existentes dentro de una transacción SQLite `IMMEDIATE`; no guarda una sesión de vista previa. Nunca sobrescribe equipos ni plantillas existentes. No hay ficheros temporales, subida persistente ni copia automática por importación web (ADR-022).
 
 ### Límites de validación de grupos y sorteo
 
@@ -363,7 +372,7 @@ Nunca la suben:
 - Comprobación del encabezado `Origin` en peticiones que modifican datos (protección CSRF), y API solo con JSON.
 - Límite de 20 intentos de login fallidos por IP cada 5 minutos, en memoria (un solo proceso). Un login correcto reinicia el contador.
 - `TRUST_PROXY=true` solo cuando la aplicación esté detrás de un proxy inverso de confianza; permite usar `X-Forwarded-For` para identificar la IP del cliente. Por defecto es `false`.
-- El proxy inverso (nginx) debe reenviar el encabezado `Host` original para que la comprobación de `Origin` funcione.
+- El proxy inverso Apache debe reenviar el encabezado `Host` original para que la comprobación de `Origin` funcione.
 - Middleware de servidor que protege `/api/admin/**` y middleware de ruta para las páginas de administración. El middleware de ruta es solo comodidad de interfaz; la protección real está en la API. La guardia normaliza el pathname (decodificación iterativa, barras, segmentos `.` y `..` y mayúsculas) y falla cerrada ante codificaciones sospechosas. Ocultar el menú **no** cuenta como protección.
 
 ### Endpoints de autenticación

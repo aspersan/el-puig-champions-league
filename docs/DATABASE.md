@@ -219,7 +219,7 @@ El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `sta
 
 ## 9. Importación desde Google Sheets (CSV)
 
-Los equipos se pueden introducir a mano o importar mediante el comando local descrito en [DEVELOPMENT.md](DEVELOPMENT.md#importar-equipos-y-plantillas-desde-google-forms).
+Los equipos se pueden introducir a mano o importar desde **Administración → Equipos → Importar CSV**. El comando local sigue disponible como alternativa sin la aplicación; ambos flujos comparten las reglas de validación. Véase [DEVELOPMENT.md](DEVELOPMENT.md#importar-equipos-y-plantillas-desde-google-forms).
 
 Columnas del formulario: nombre del equipo, email del capitán, color de camiseta, ciclo, imagen, **nombre del capitán** y 11 campos para el resto de jugadores (máximo 12 por equipo contando al capitán).
 
@@ -241,7 +241,8 @@ Reglas de importación:
 | Celeste | `#38BDF8` | Negro | `#111827` |
 
 - La columna `Escudo` se ignora en esta importación.
-- Por defecto se ejecuta una simulación. Con `--apply`, se crea una copia de seguridad y se guarda el lote en una sola transacción si no hay errores.
+- La importación web admite CSV con comas en UTF-8 (BOM opcional), hasta 256 KiB y 100 equipos. La vista previa no escribe; al confirmar se comprueban de nuevo los nombres del torneo y se guarda todo el lote en una transacción. Los equipos se crean sin grupo y no se modifican equipos, plantillas ni partidos existentes.
+- Solo se persisten los equipos y jugadores aceptados. La importación web no guarda el fichero ni crea copias adicionales; utiliza la copia diaria de SQLite. El comando local simula por defecto y, con `--apply`, crea una copia de seguridad antes de guardar el lote.
 
 ## 10. Pendiente de confirmar
 

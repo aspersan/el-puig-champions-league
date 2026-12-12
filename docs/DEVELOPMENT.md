@@ -31,7 +31,7 @@ Genera el hash y el secreto y pégalos en `.env` (nunca se commitea):
 
 1. `npm run auth:secret` imprime una línea `SESSION_SECRET=<64 caracteres hex>`.
 2. `npm run auth:hash` pide la contraseña dos veces sin mostrar los caracteres e imprime una línea `ADMIN_PASSWORD_HASH=scrypt:...`. Exige un mínimo de 12 caracteres; usa una frase larga.
-3. Copia ambas líneas en `.env`. En local deja `TRUST_PROXY=false`; en producción, detrás de nginx, usa `TRUST_PROXY=true` y asegúrate de que nginx reenvía el encabezado `Host`.
+3. Copia ambas líneas en `.env`. En local deja `TRUST_PROXY=false`; en producción, detrás de Apache, usa `TRUST_PROXY=true` y asegúrate de que Apache reenvía el encabezado `Host`.
 4. Arranca `npm run dev` y abre `http://localhost:3000/admin/login` para entrar en el panel. Si ya hay una sesión activa, `/admin/login` redirige a `/admin`.
 
 El login permite 20 fallos por IP cada 5 minutos. En una red con NAT compartida, varios usuarios comparten ese límite; el contador está en memoria, así que reiniciar el servicio lo vacía.
@@ -55,7 +55,13 @@ Los archivos SQL y la carpeta `meta/` (journal y snapshot) se commitean. Nunca s
 
 ### Importar equipos y plantillas desde Google Forms
 
-Guarda el CSV fuera del repositorio. Usa el id de un torneo existente y verifica que `DATABASE_PATH` apunta a la base correcta (por defecto, `./data/puig.db`; el comando también lee `.env`). Ejecuta primero la simulación:
+Guarda el CSV fuera del repositorio y expórtalo con comas, en UTF-8 (con o sin BOM). La vía habitual es **Administración → Equipos → torneo → Importar CSV**. Selecciona el archivo (máximo 256 KiB y 100 equipos), revisa los errores y avisos y, si usas «Solo el primer nombre», comprueba los cambios mostrados. Corrige los errores en el CSV y vuelve a seleccionarlo. Con una vista previa válida, confirma el torneo y los recuentos, y vuelve al listado para comprobar el resultado.
+
+El servidor no guarda el archivo ni crea una copia de la base por cada importación web. Antes de usar datos reales, ensaya con datos ficticios en una base desechable y **detrás de Apache**: comprueba la vista previa, la importación y el rechazo de duplicados, que se conserva `Content-Length` hacia Nitro y que no quedan cuerpos ni vistas previas en ficheros temporales, registros o sistemas de monitorización. Comprueba también que la copia diaria configurada para SQLite se puede restaurar y haz una copia operativa antes de la primera importación real.
+
+#### Alternativa sin la aplicación: comando local
+
+Usa el id de un torneo existente y verifica que `DATABASE_PATH` apunta a la base correcta (por defecto, `./data/puig.db`; el comando también lee `.env`). Ejecuta primero la simulación:
 
 ```powershell
 npm run db:import:teams -- --file "C:\fuera-del-repo\equipos.csv" --tournament 1
