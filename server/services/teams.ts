@@ -62,6 +62,8 @@ type DatabaseExecutor = Pick<
   'select' | 'insert' | 'update' | 'delete'
 >
 
+type TransactionExecutor = Pick<Database, keyof DatabaseExecutor | 'transaction'>
+
 function errorStringProperty(
   error: unknown,
   property: 'code' | 'message',
@@ -167,13 +169,17 @@ function findTeam(
   return row ?? null
 }
 
+export function teamNameKey(name: string): string {
+  return name.trim().toLowerCase()
+}
+
 function isTeamNameTaken(
   db: DatabaseExecutor,
   tournamentId: number,
   name: string,
   excludeTeamId?: number,
 ): boolean {
-  const normalizedName = name.trim().toLowerCase()
+  const normalizedName = teamNameKey(name)
   const rows = db
     .select({ id: teams.id, name: teams.name })
     .from(teams)
@@ -183,7 +189,7 @@ function isTeamNameTaken(
   return rows.some(
     (row) =>
       row.id !== excludeTeamId &&
-      row.name.trim().toLowerCase() === normalizedName,
+      teamNameKey(row.name) === normalizedName,
   )
 }
 
@@ -294,7 +300,7 @@ export function getTeam(
 }
 
 export function createTeam(
-  db: Database,
+  db: TransactionExecutor,
   tournamentId: number,
   input: TeamCreateInput,
   roster?: RosterInput,

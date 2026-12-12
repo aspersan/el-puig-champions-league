@@ -9,7 +9,7 @@ export type Database = ReturnType<typeof drizzle<typeof schema>>
 
 let database: Database | null = null
 
-function getDatabasePath(): string {
+export function getDatabasePath(): string {
   const configuredPath = process.env.DATABASE_PATH?.trim()
 
   return resolve(configuredPath || DEFAULT_DATABASE_PATH)
