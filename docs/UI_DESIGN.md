@@ -56,7 +56,11 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 
 Barra lateral: Equipos · Grupos · Calendario · Eliminatorias · Control en directo · (Torneos). Pie: nombre del torneo, "Volver al torneo", "Cerrar sesión".
 
-Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos, escudo PNG/JPG/WebP ≤ 2 MB, color de camiseta, correo del capitán, plantilla con capitán primero, añadir/quitar jugador, máx. 12), grupos (tarjetas con equipos, crear, editar equipos, eliminar), control en directo.
+Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos, color de camiseta, correo del capitán y plantilla), grupos (tarjetas con equipos, crear, editar equipos, eliminar), control en directo.
+
+**Equipos y plantillas (bloque 6):** el selector preselecciona el torneo actual de la web pública, si lo hay; los borradores solo se seleccionan explícitamente. Los escudos son de solo lectura (escudo existente o iniciales); la subida de archivos queda para otro bloque. En el listado, el color se muestra con un icono de camiseta junto al ciclo.
+
+La plantilla inicial es opcional, está plegada al abrir el alta y se guarda con el equipo. En la ficha se guarda por separado de los datos del equipo. El capitán es opcional y va primero; "Hacer capitán" conserva al capitán anterior como jugador. El límite es de 12 jugadores contando al capitán. Quitar jugadores no pide confirmación y solo se aplica al guardar la plantilla; eliminar el equipo sí pide confirmación.
 
 **Pantallas que faltan en el Figma y se añaden:**
 

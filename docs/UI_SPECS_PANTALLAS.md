@@ -76,7 +76,7 @@ Cuando aún no hay eliminatorias generadas: EmptyState "Las eliminatorias se pub
 
 ## Admin · Control en directo — prioridad 4
 
-Layout `admin`: barra lateral izquierda (≈ 237 px): logo, etiqueta "ADMINISTRACIÓN" y enlaces solo a pantallas disponibles, numerados por posición desde «01» y sin saltos. Por ahora solo aparece "01 Control en directo" (activo en azul primario). Al pie: "TORNEO {año} · {fecha} · {n} equipos", botón "Volver al torneo ↗" (abre la web pública) y "Cerrar sesión". Cabecera superior: "PANEL DE ORGANIZACIÓN" (cian) y a la derecha indicador de guardado ("● Guardado" en verde; "Guardando…"/"Error al guardar" según estado).
+Layout `admin`: barra lateral izquierda (≈ 237 px): logo, etiqueta "ADMINISTRACIÓN" y enlaces solo a pantallas disponibles, numerados por posición desde «01» y sin saltos. Aparecen "01 Equipos" y "02 Control en directo"; la sección activa se resalta en azul primario. Al pie: resumen del torneo cuando está disponible, botón "Volver al torneo ↗" (abre la web pública) y "Cerrar sesión". Cabecera superior: "PANEL DE ORGANIZACIÓN" (cian) y a la derecha indicador de guardado ("● Guardado" en verde; "Guardando…"/"Error al guardar" según estado).
 
 Contenido:
 1. Título "CONTROL EN DIRECTO", subtítulo "Los cambios se guardan automáticamente y actualizan la pantalla pública." Botón "Ver pantalla pública ↗" (abre /directo en pestaña nueva).
@@ -90,6 +90,16 @@ Reglas: "−" en 0 no hace nada (sin error). Cada pulsación llama al endpoint d
 Selector de modo de TV: bloque adicional (no está en el Figma) con "Vista de TV: Completa / Dividida" y "Panel: Clasificación / Próximos". Se refresca desde el servidor cada 3 s mientras la pestaña está visible, sin pisar un guardado en curso. No incluye el aviso de siguiente partido: el campo `showNextMatchPopup` queda como resto sin uso en la interfaz y se conserva al guardar.
 
 Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): cuando un empate cruza el corte de clasificación y el grupo está completo, diálogo "Desempate manual" para elegir el equipo que queda primero entre los empatados.
+
+## Admin · Equipos y plantillas
+
+- `/admin/equipos`: selector de torneos de administración, incluidos los borradores. Preselecciona la edición pública actual cuando existe; nunca preselecciona un borrador. "Ver equipos" abre el listado del torneo seleccionado.
+- `/admin/equipos/[tournamentId]`: listado por nombre con búsqueda solo por nombre. Cada fila muestra escudo si existe (si no, iniciales), nombre y número de jugadores. Un icono de camiseta relleno con el color del equipo se alinea a la izquierda del ciclo y tiene su misma altura; el icono tiene un nombre accesible en español. Si falta uno de estos datos, solo se muestra el otro; si faltan ambos, no se muestra ninguno. No hay controles ni etiquetas de grupo.
+- "Nuevo equipo" abre un diálogo con nombre, color de camiseta, ciclo y correo del capitán. "Plantilla inicial (opcional)" está plegada al abrirlo. Si se introduce una plantilla, se crea junto al equipo en una sola operación. Al crear, se abre su ficha.
+- `/admin/equipos/[tournamentId]/[teamId]`: "Guardar datos" guarda solo los campos modificados; "Guardar plantilla" guarda la plantilla completa. Se puede guardar cada formulario sin perder los cambios sin guardar del otro. Al salir con cambios pendientes se pide confirmación.
+- Plantilla: capitán opcional en la primera fila, seguido de los demás jugadores en su orden guardado; los nuevos se añaden al final. Solo se pide nombre de pila o pseudónimo. "Hacer capitán" intercambia la posición del jugador con la del capitán anterior, que pasa a ser jugador; si no había capitán, mueve al jugador al principio. "Quitar" no abre un diálogo: la retirada, incluido dejar la plantilla vacía, solo se aplica al pulsar "Guardar plantilla". Contador `n/12` incluyendo al capitán; errores junto a la fila para nombres de 1–60 caracteres y duplicados (ignorando mayúsculas y normalizando espacios).
+- "Eliminar equipo" pide confirmación e indica que también se eliminará su plantilla. Si hay partidos asociados, el diálogo explica por qué no se puede borrar. Los diálogos se cierran con Escape o el fondo cuando no están guardando; cancelar un formulario modificado pide confirmación.
+- El listado y la ficha cargan al entrar y se pueden recargar con "Actualizar". La ficha toma como datos guardados los devueltos tras guardar y el listado vuelve a consultar los recuentos al regresar. No se hace una lectura previa al guardado ni se sobrescribe un formulario modificado al actualizar. Los torneos finalizados siguen siendo editables.
 
 ## Inicio y móvil — prioridad 5 (después)
 
