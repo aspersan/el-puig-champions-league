@@ -1,10 +1,15 @@
 import type { MatchDto } from '../../server/services/calendar'
 import type { TournamentDto } from '../../server/services/tournaments'
 import type { TournamentStandingsDto } from '../../server/services/tournament-standings'
+import type { KnockoutPairingsInput } from '../../server/validation/knockout'
 import { describeKnockoutError, knockoutReadiness } from '../utils/admin-knockout'
 import { isTeamRouteId } from '../utils/admin-teams'
 import { useAdminSaveState } from './useAdminPanel'
 import { useApi } from './useApi'
+
+type Change =
+  | { action: 'generate' | 'delete' | 'advance' }
+  | { action: 'pairings'; body: KnockoutPairingsInput }
 
 export function useAdminKnockout(tournamentId: string) {
   const api = useApi()
@@ -20,7 +25,8 @@ export function useAdminKnockout(tournamentId: string) {
   const missing = ref(false)
   const loadError = ref('')
   const saveError = ref('')
-  const savingAction = ref<'generate' | 'delete'>()
+  const saveNotice = ref('')
+  const savingAction = ref<Change['action']>()
   const sessionExpired = ref(false)
   const readiness = computed(() => tournament.value && standings.value && matches.value
     ? knockoutReadiness(tournament.value, standings.value.groups, matches.value)
@@ -73,27 +79,45 @@ export function useAdminKnockout(tournamentId: string) {
 
   function clearSaveFeedback() {
     saveError.value = ''
+    saveNotice.value = ''
   }
 
-  async function save(change: { action: 'generate' | 'delete' }) {
+  function sendChange(change: Change) {
+    switch (change.action) {
+      case 'generate': return api<{ ok: true; matchCount: number; revision: number }>(`${endpoint}/generate`, { ...options, method: 'POST' })
+      case 'delete': return api<{ ok: true; count: number }>(endpoint, { ...options, method: 'DELETE' })
+      case 'pairings': return api<{ ok: true; revision: number }>(`${endpoint}/pairings`, { ...options, method: 'PUT', body: change.body })
+      case 'advance': return api<{ ok: true; filledCount: number; revision: number }>(`${endpoint}/advance`, { ...options, method: 'POST' })
+    }
+  }
+
+  async function save(change: Change) {
     if (loading.value || loadError.value || !readiness.value) return false
 
     let saved = false
     await panel.runSave(async () => {
       clearSaveFeedback()
       savingAction.value = change.action
-      const result = change.action === 'generate'
-        ? await api<{ ok: true; matchCount: number; revision: number }>(`${endpoint}/generate`, { ...options, method: 'POST' })
-        : await api<{ ok: true; count: number }>(endpoint, { ...options, method: 'DELETE' })
+      const result = await sendChange(change)
       if (request.signal.aborted) return false
       if (result.ok) {
         saved = true
+        if ('filledCount' in result.data && typeof result.data.filledCount === 'number') {
+          saveNotice.value = result.data.filledCount > 0
+            ? 'Se han actualizado los equipos de los cruces de eliminatoria.'
+            : 'Los cruces ya están actualizados.'
+        }
         return true
       }
       if (result.status === 401) {
         await expireSession()
       } else {
-        saveError.value = describeKnockoutError(result.error, change.action)
+        const message = describeKnockoutError(result.error, change.action)
+        if (result.status === 409 && result.error.error === 'round_incomplete') {
+          saveNotice.value = message
+          return true
+        }
+        saveError.value = message
       }
       return false
     })
@@ -105,6 +129,6 @@ export function useAdminKnockout(tournamentId: string) {
 
   return {
     ...panel, tournament, matches, standings, readiness, loading, missing, loadError, sessionExpired,
-    saveError, savingAction, load, save, clearSaveFeedback,
+    saveError, saveNotice, savingAction, load, save, clearSaveFeedback,
   }
 }

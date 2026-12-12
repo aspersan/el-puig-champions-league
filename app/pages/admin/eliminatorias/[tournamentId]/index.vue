@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
+import AdminKnockoutPairings from '../../../../components/admin/AdminKnockoutPairings.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
@@ -7,8 +8,10 @@ import LoadingState from '../../../../components/ui/LoadingState.vue'
 import MatchCard from '../../../../components/ui/MatchCard.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import { useAdminKnockout } from '../../../../composables/useAdminKnockout'
+import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
 import {
-  describeKnockoutError, knockoutMatchTitle, knockoutRoundLabels, knockoutRounds,
+  buildManualPairings, describeKnockoutError, knockoutMatchTitle, knockoutPairingBlock,
+  knockoutRoundLabels, knockoutRounds, manualPairingDraft, type PairingDraft,
 } from '../../../../utils/admin-knockout'
 import { tournamentResult } from '../../../../utils/admin-tournaments'
 import { tournamentDate } from '../../../../utils/public-tournament'
@@ -18,8 +21,8 @@ useHead({ title: 'Eliminatorias · El Puig Champions League', meta: [{ name: 'ro
 
 const tournamentId = String(useRoute().params.tournamentId)
 const {
-  tournament, matches, standings, readiness, loading, missing, loadError,
-  saveState, saving, saveError, savingAction, load, save, clearSaveFeedback,
+  tournament, matches, standings, readiness, loading, missing, loadError, sessionExpired,
+  saveState, saving, saveError, saveNotice, savingAction, load, save, clearSaveFeedback,
 } = useAdminKnockout(tournamentId)
 const confirmations = {
   generate: {
@@ -32,16 +35,59 @@ const confirmations = {
     description: 'Se eliminarán todos los partidos de eliminatoria. Se conservarán los partidos de grupo.',
     variant: 'danger',
   },
+  classification: {
+    title: 'Aplicar cruces por clasificación',
+    description: 'Se asignarán los equipos de la primera ronda según la clasificación. Se sustituirán los cruces actuales y las rondas siguientes volverán a mostrar sus etiquetas provisionales.',
+    variant: 'primary',
+  },
 } as const
 const dialog = ref<keyof typeof confirmations>()
 const rounds = computed(() => knockoutRounds(matches.value ?? []))
+const firstRound = computed(() => rounds.value.find(round => round.stage === tournament.value?.knockoutStart)?.matches ?? [])
+const qualifiedIds = computed(() => new Set(readiness.value?.qualifiers.map(team => team.id)))
+const assigned = computed(() => manualPairingDraft(firstRound.value, qualifiedIds.value))
+const baseline = shallowRef<PairingDraft[]>([])
+const draft = ref<PairingDraft[]>([])
+const dirty = computed(() => draft.value.length !== baseline.value.length || draft.value.some((row, index) => {
+  const saved = baseline.value[index]
+  return row.matchId !== saved?.matchId || row.homeTeamId !== saved.homeTeamId || row.awayTeamId !== saved.awayTeamId
+}))
+const payload = computed(() => buildManualPairings(draft.value, firstRound.value, qualifiedIds.value))
+const pairingBlock = computed(() => tournament.value && readiness.value && matches.value
+  ? knockoutPairingBlock(tournament.value, readiness.value, matches.value)
+  : undefined,
+)
 const disabled = computed(() => loading.value || saving.value || !!loadError.value || !readiness.value)
-const canGenerate = computed(() => !disabled.value && !readiness.value?.generationBlocks.length)
+const canGenerate = computed(() => !disabled.value && !dirty.value && !readiness.value?.generationBlocks.length)
 const result = computed(() => tournament.value && matches.value && tournamentResult(tournament.value, matches.value))
 const tournamentSummary = computed(() => tournament.value
   ? [tournament.value.name, tournamentDate(tournament.value.date)].filter(Boolean).join(' · ')
   : undefined,
 )
+useTeamDraftGuard(() => dirty.value, () => saving.value, () => sessionExpired.value)
+
+function resetPairings(rows: PairingDraft[]) {
+  baseline.value = rows
+  draft.value = rows
+}
+
+watch(assigned, (rows) => {
+  if (!dirty.value) resetPairings(rows)
+})
+
+function discard() {
+  if (confirmDiscardTeamChanges()) {
+    clearSaveFeedback()
+    resetPairings(assigned.value)
+  }
+}
+
+function beforeLogout() {
+  if (!dirty.value) return true
+  if (!confirmDiscardTeamChanges()) return false
+  resetPairings(assigned.value)
+  return true
+}
 
 function openDialog(kind: NonNullable<typeof dialog.value>) {
   clearSaveFeedback()
@@ -70,19 +116,33 @@ async function generate() {
 }
 
 async function confirmAction() {
-  if (disabled.value) return
+  if (disabled.value || dirty.value) return
   switch (dialog.value) {
     case 'generate': return generate()
     case 'delete':
       if (rounds.value.length && !readiness.value?.started) await afterSave(await save({ action: 'delete' }))
       break
+    case 'classification':
+      if (!pairingBlock.value) await afterSave(await save({ action: 'pairings', body: { mode: 'classification' } }))
+      break
   }
 }
 
+async function saveManualPairings() {
+  if (disabled.value || pairingBlock.value || !dirty.value || !payload.value) return
+  const saved = await save({ action: 'pairings', body: payload.value })
+  if (saved) baseline.value = draft.value
+  await afterSave(saved)
+}
+
+async function advance() {
+  if (disabled.value || dirty.value || !rounds.value.length) return
+  await afterSave(await save({ action: 'advance' }))
+}
 </script>
 
 <template>
-  <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary">
+  <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary" :before-logout="beforeLogout">
     <div class="space-y-5">
       <NuxtLink to="/admin/eliminatorias" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
@@ -114,21 +174,46 @@ async function confirmAction() {
             </li>
           </ul>
           <p v-else class="text-sm text-muted">La clasificación definitiva está lista para generar el cuadro.</p>
+          <p v-if="dirty" class="text-sm text-muted">Guarda o descarta los cambios de los cruces manuales antes de continuar.</p>
           <div class="flex flex-wrap gap-2">
             <AppButton :variant="rounds.length ? 'secondary' : 'primary'" :disabled="!canGenerate" @click="generate">
               {{ saving && savingAction === 'generate' ? 'Generando…' : rounds.length ? 'Regenerar cuadro' : 'Generar cuadro' }}
             </AppButton>
             <template v-if="rounds.length">
-              <AppButton variant="danger" :disabled="disabled || readiness.started" aria-haspopup="dialog" @click="openDialog('delete')">
+              <AppButton variant="secondary" :disabled="disabled || dirty" @click="advance">
+                {{ saving && savingAction === 'advance' ? 'Actualizando cruces…' : 'Actualizar cruces' }}
+              </AppButton>
+              <AppButton variant="danger" :disabled="disabled || dirty || readiness.started" aria-haspopup="dialog" @click="openDialog('delete')">
                 Eliminar cuadro
               </AppButton>
             </template>
           </div>
-          <p v-if="!dialog && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+          <p v-if="!dialog && savingAction !== 'pairings' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+          <p v-if="saveNotice" role="status" class="text-sm text-muted">{{ saveNotice }}</p>
         </section>
 
         <EmptyState v-if="!rounds.length" message="Todavía no se ha generado el cuadro." />
         <template v-else>
+          <section class="space-y-4 rounded-panel border border-border bg-surface p-4 sm:p-5" aria-labelledby="knockout-pairings">
+            <h2 id="knockout-pairings" class="font-display text-2xl font-bold">Cruces de la primera ronda</h2>
+            <p v-if="pairingBlock" class="text-sm text-muted">
+              {{ describeKnockoutError({ error: pairingBlock }, 'pairings', { expected: readiness.expected, actual: readiness.qualifiers.length }) }}
+            </p>
+            <AdminKnockoutPairings
+              v-if="draft.length" v-model="draft" :stage="tournament.knockoutStart" :teams="readiness.qualifiers"
+              :disabled="disabled || !!pairingBlock" :saving="saving && !dialog && savingAction === 'pairings'"
+              :dirty="dirty" :valid="!!payload" @save="saveManualPairings" @discard="discard"
+              @update:model-value="clearSaveFeedback"
+            />
+            <p v-if="!dialog && savingAction === 'pairings' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+            <div class="border-t border-border pt-4">
+              <AppButton
+                variant="secondary" :disabled="disabled || !!pairingBlock || dirty"
+                aria-haspopup="dialog" @click="openDialog('classification')"
+              >Aplicar cruces por clasificación</AppButton>
+            </div>
+          </section>
+
           <section v-for="round in rounds" :key="round.stage" class="space-y-3" :aria-labelledby="`round-${round.stage}`">
             <h2 :id="`round-${round.stage}`" class="font-display text-2xl font-bold">{{ knockoutRoundLabels[round.stage] }}</h2>
             <div class="grid min-w-0 gap-3 xl:grid-cols-2">
