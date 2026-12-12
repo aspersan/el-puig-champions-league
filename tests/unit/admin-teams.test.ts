@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildRosterPayload,
   buildTeamCreate,
   buildTeamPatch,
   defaultTeamTournament,
@@ -7,7 +8,12 @@ import {
   describeTeamIssues,
   filterTeams,
   isTeamRouteId,
+  rosterChanged,
+  rosterDraft,
+  setRosterCaptain,
   teamForm,
+  withInitialRoster,
+  type RosterRow,
 } from '../../app/utils/admin-teams'
 
 const original = {
@@ -114,5 +120,105 @@ describe('admin team navigation and filtering', () => {
     for (const id of ['', '0', '01', '-1', '..', '1/teams', '9007199254740992']) {
       expect(isTeamRouteId(id)).toBe(false)
     }
+  })
+})
+
+function row(name: string, isCaptain = false): RosterRow {
+  return { key: Symbol(), name, isCaptain }
+}
+
+describe('admin roster drafts', () => {
+  it('builds a normalized, ordered payload without local keys or player IDs', () => {
+    const result = buildRosterPayload([row('  Astro   Uno ', true), row('Cometa'), row(' Nebulosa ')])
+    expect(result).toEqual({ success: true, data: { captain: 'Astro Uno', players: ['Cometa', 'Nebulosa'] } })
+    if (!result.success) throw new Error('Expected a valid roster')
+    expect(withInitialRoster(original, result.data)).toEqual({ ...original, roster: result.data })
+  })
+
+  it('sends an empty roster on replacement and omits it on create', () => {
+    const result = buildRosterPayload([])
+    expect(result).toEqual({ success: true, data: { captain: null, players: [] } })
+    if (!result.success) throw new Error('Expected an empty roster')
+    expect(withInitialRoster(original, result.data)).toEqual(original)
+  })
+
+  it.each([true, false])('allows 12 and rejects 13 with captain present: %s', (hasCaptain) => {
+    const rows = Array.from({ length: 12 }, (_, index) => row(`Astro ${index}`, hasCaptain && index === 0))
+    expect(buildRosterPayload(rows).success).toBe(true)
+    const result = buildRosterPayload([...rows, row('Astro extra')])
+    if (result.success) throw new Error('Expected the roster limit to apply')
+    expect(describeTeamIssues(result.issues).roster?.limit).toContain('hasta 12 jugadores')
+  })
+
+  it('swaps the captain and promoted player without dropping rows or replacing their keys', () => {
+    const captain = row('Astro', true)
+    const first = row('Cometa')
+    const promoted = row('Nebulosa')
+    const last = row('Púlsar')
+    const rows = [captain, first, promoted, last]
+    expect(setRosterCaptain(rows, promoted.key)).toEqual([
+      { ...promoted, isCaptain: true },
+      first,
+      { ...captain, isCaptain: false },
+      last,
+    ])
+    expect(rows[0]).toEqual(captain)
+  })
+
+  it('moves a player to the front when there was no captain', () => {
+    const first = row('Cometa')
+    const second = row('Nebulosa')
+    expect(setRosterCaptain([first, second], second.key)).toEqual([{ ...second, isCaptain: true }, first])
+  })
+
+  it('flags duplicates after normalizing case and spaces, including against the captain', () => {
+    const result = buildRosterPayload([
+      row('Astro Uno', true), row(' Cometa '), row('astro   uno'), row('COMETA'),
+    ])
+    if (result.success) throw new Error('Expected duplicate roster names')
+    expect(describeTeamIssues(result.issues).roster?.players).toEqual({
+      1: 'Este nombre ya está en la plantilla.',
+      2: 'Este nombre ya está en la plantilla.',
+    })
+  })
+
+  it('keeps the name requirement on each present row, including a blank captain', () => {
+    const result = buildRosterPayload([row('  ', true), row(''), row('x'.repeat(61))])
+    if (result.success) throw new Error('Expected invalid roster names')
+    const message = 'Introduce un nombre de entre 1 y 60 caracteres.'
+    expect(describeTeamIssues(result.issues).roster).toEqual({
+      captain: message,
+      players: { 0: message, 1: message },
+    })
+  })
+
+  it('maps both PUT and nested POST issue paths to captain, player index and roster limit', () => {
+    for (const prefix of ['', 'roster.']) {
+      const error = describeTeamError({
+        error: 'invalid_request',
+        issues: [
+          { path: `${prefix}captain`, code: 'too_big', message: 'invalid' },
+          { path: `${prefix}players.1`, code: 'custom', message: 'duplicate' },
+          { path: `${prefix}players`, code: 'custom', message: 'limit' },
+        ],
+      }, 'team', 'write')
+      expect(error.roster).toEqual({
+        captain: 'Introduce un nombre de entre 1 y 60 caracteres.',
+        players: { 1: 'Este nombre ya está en la plantilla.' },
+        limit: 'La plantilla admite hasta 12 jugadores, incluido el capitán.',
+      })
+    }
+  })
+
+  it('uses the saved order and detects draft changes independently of local keys', () => {
+    const saved = [
+      { id: 8, name: 'Astro', isCaptain: true, sortOrder: 0 },
+      { id: 6, name: 'Cometa', isCaptain: false, sortOrder: 1 },
+    ]
+    const draft = rosterDraft(saved)
+    expect(draft.map(player => player.name)).toEqual(['Astro', 'Cometa'])
+    expect(rosterChanged(draft, saved)).toBe(false)
+    expect(rosterChanged(setRosterCaptain(draft, draft[1]!.key), saved)).toBe(true)
+    expect(rosterChanged([], saved)).toBe(true)
   })
 })
