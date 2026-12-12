@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed:demo": "node --import tsx scripts/seed-demo.ts",
+    "db:import:teams": "node --env-file-if-exists=.env --import tsx scripts/import-teams.ts",
     "auth:hash": "node scripts/hash-password.mjs",
     "auth:secret": "node scripts/generate-secret.mjs"
   },
