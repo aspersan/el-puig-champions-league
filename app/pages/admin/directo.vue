@@ -134,7 +134,7 @@ function confirmAction() {
 
       <template v-else>
         <section class="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-surface p-4">
-          <div class="space-y-1">
+          <div class="min-w-0 space-y-1 wrap-anywhere">
             <h2 class="text-xs font-semibold tracking-widest text-accent">PARTIDO ACTUAL</h2>
             <p v-if="selectedMatch && savedMatchNames" class="font-semibold">
               {{ matchContext(selectedMatch) }} · {{ savedMatchNames.home }} — {{ savedMatchNames.away }}
@@ -210,7 +210,7 @@ function confirmAction() {
             :key="match.id"
             class="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-card p-3"
           >
-            <div class="space-y-1">
+            <div class="min-w-0 space-y-1 wrap-anywhere">
               <p class="text-xs font-semibold text-accent">{{ matchContext(match) }}</p>
               <p class="font-semibold">
                 {{ matchSideName(match.homeTeam, match.homeLabel) }} — {{ matchSideName(match.awayTeam, match.awayLabel) }}
