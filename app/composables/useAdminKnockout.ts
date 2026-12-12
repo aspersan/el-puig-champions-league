@@ -4,12 +4,14 @@ import type { TournamentStandingsDto } from '../../server/services/tournament-st
 import type { KnockoutPairingsInput } from '../../server/validation/knockout'
 import { describeKnockoutError, knockoutReadiness } from '../utils/admin-knockout'
 import { isTeamRouteId } from '../utils/admin-teams'
+import { describeTiebreakError } from '../utils/admin-tiebreak'
 import { useAdminSaveState } from './useAdminPanel'
 import { useApi } from './useApi'
 
 type Change =
   | { action: 'generate' | 'delete' | 'advance' }
   | { action: 'pairings'; body: KnockoutPairingsInput }
+  | { action: 'choose-tiebreak'; groupId: number; teamId: number }
 
 export function useAdminKnockout(tournamentId: string) {
   const api = useApi()
@@ -25,6 +27,7 @@ export function useAdminKnockout(tournamentId: string) {
   const missing = ref(false)
   const loadError = ref('')
   const saveError = ref('')
+  const saveErrorCode = ref('')
   const saveNotice = ref('')
   const savingAction = ref<Change['action']>()
   const sessionExpired = ref(false)
@@ -79,6 +82,7 @@ export function useAdminKnockout(tournamentId: string) {
 
   function clearSaveFeedback() {
     saveError.value = ''
+    saveErrorCode.value = ''
     saveNotice.value = ''
   }
 
@@ -88,6 +92,9 @@ export function useAdminKnockout(tournamentId: string) {
       case 'delete': return api<{ ok: true; count: number }>(endpoint, { ...options, method: 'DELETE' })
       case 'pairings': return api<{ ok: true; revision: number }>(`${endpoint}/pairings`, { ...options, method: 'PUT', body: change.body })
       case 'advance': return api<{ ok: true; filledCount: number; revision: number }>(`${endpoint}/advance`, { ...options, method: 'POST' })
+      case 'choose-tiebreak': return api<{ ok: true; tiebreakOverride: number; revision: number }>(
+        `${base}/groups/${change.groupId}/tiebreak`, { ...options, method: 'POST', body: { teamId: change.teamId } },
+      )
     }
   }
 
@@ -107,7 +114,14 @@ export function useAdminKnockout(tournamentId: string) {
             ? 'Se han actualizado los equipos de los cruces de eliminatoria.'
             : 'Los cruces ya están actualizados.'
         }
+        if (change.action === 'choose-tiebreak') saveNotice.value = 'Se ha guardado la decisión de desempate.'
         return true
+      }
+      if (change.action === 'choose-tiebreak') {
+        saveErrorCode.value = result.error.error
+        saveError.value = describeTiebreakError(result.error)
+        if (result.status === 401) await expireSession()
+        return false
       }
       if (result.status === 401) {
         await expireSession()
@@ -129,6 +143,6 @@ export function useAdminKnockout(tournamentId: string) {
 
   return {
     ...panel, tournament, matches, standings, readiness, loading, missing, loadError, sessionExpired,
-    saveError, saveNotice, savingAction, load, save, clearSaveFeedback,
+    saveError, saveErrorCode, saveNotice, savingAction, load, save, clearSaveFeedback,
   }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminKnockoutPairings from '../../../../components/admin/AdminKnockoutPairings.vue'
+import AdminTiebreakDialog from '../../../../components/admin/AdminTiebreakDialog.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
@@ -14,7 +15,7 @@ import {
   knockoutRoundLabels, knockoutRounds, manualPairingDraft, type PairingDraft,
 } from '../../../../utils/admin-knockout'
 import { tournamentResult } from '../../../../utils/admin-tournaments'
-import { groupTiebreaks } from '../../../../utils/admin-tiebreak'
+import { groupTiebreaks, nextTiebreakChoice, tiebreakBracketWarning } from '../../../../utils/admin-tiebreak'
 import { formatGroupLabel, tournamentDate } from '../../../../utils/public-tournament'
 
 definePageMeta({ layout: false, key: route => route.path })
@@ -24,7 +25,7 @@ const tournamentId = String(useRoute().params.tournamentId)
 const settingsPath = `/admin/torneos/${tournamentId}`
 const {
   tournament, matches, standings, readiness, loading, missing, loadError, sessionExpired,
-  saveState, saving, saveError, saveNotice, savingAction, load, save, clearSaveFeedback,
+  saveState, saving, saveError, saveErrorCode, saveNotice, savingAction, load, save, clearSaveFeedback,
 } = useAdminKnockout(tournamentId)
 const confirmations = {
   generate: {
@@ -44,6 +45,14 @@ const confirmations = {
   },
 } as const
 const dialog = ref<keyof typeof confirmations>()
+type TieChoice = ReturnType<typeof groupTiebreaks>[number]
+type TiebreakDialog = { groupId: number; groupName: string } & (
+  | { kind: 'choose'; tie: TieChoice; continuing: boolean }
+)
+const tiebreakDialog = shallowRef<TiebreakDialog>()
+const selectedTeamId = ref<number | null>(null)
+const tiebreakDirty = computed(() => selectedTeamId.value !== null)
+const savingTiebreak = computed(() => savingAction.value === 'choose-tiebreak')
 const groupClassifications = computed(() => standings.value?.groups.map(group => ({
   ...group, name: formatGroupLabel(group.name), ties: groupTiebreaks(group),
 })))
@@ -69,7 +78,7 @@ const tournamentSummary = computed(() => tournament.value
   ? [tournament.value.name, tournamentDate(tournament.value.date)].filter(Boolean).join(' · ')
   : undefined,
 )
-useTeamDraftGuard(() => dirty.value, () => saving.value, () => sessionExpired.value)
+useTeamDraftGuard(() => dirty.value || tiebreakDirty.value, () => saving.value, () => sessionExpired.value)
 
 function resetPairings(rows: PairingDraft[]) {
   baseline.value = rows
@@ -88,9 +97,11 @@ function discard() {
 }
 
 function beforeLogout() {
-  if (!dirty.value) return true
+  if (!dirty.value && !tiebreakDirty.value) return true
   if (!confirmDiscardTeamChanges()) return false
   resetPairings(assigned.value)
+  selectedTeamId.value = null
+  tiebreakDialog.value = undefined
   return true
 }
 
@@ -145,6 +156,33 @@ async function advance() {
   await afterSave(await save({ action: 'advance' }))
 }
 
+function openTiebreak(next: TiebreakDialog) {
+  clearSaveFeedback()
+  selectedTeamId.value = null
+  tiebreakDialog.value = next
+}
+
+function cancelTiebreak() {
+  if (saving.value || loading.value || (tiebreakDirty.value && !confirmDiscardTeamChanges())) return
+  selectedTeamId.value = null
+  tiebreakDialog.value = undefined
+  clearSaveFeedback()
+}
+
+async function chooseTiebreak() {
+  const current = tiebreakDialog.value
+  const teamId = selectedTeamId.value
+  if (disabled.value || dirty.value || current?.kind !== 'choose'
+    || teamId === null || !current.tie.options.some(row => row.team.id === teamId)) return
+
+  if (!await save({ action: 'choose-tiebreak', groupId: current.groupId, teamId })) return
+  selectedTeamId.value = null
+  await load()
+  const group = !loadError.value && standings.value?.groups.find(group => group.id === current.groupId)
+  const next = group && nextTiebreakChoice(group, current.tie.teamIds, teamId)
+  tiebreakDialog.value = next ? { ...current, tie: next, continuing: true } : undefined
+}
+
 </script>
 
 <template>
@@ -193,12 +231,14 @@ async function advance() {
               </AppButton>
             </template>
           </div>
-          <p v-if="!dialog && savingAction !== 'pairings' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
-          <p v-if="saveNotice" role="status" class="text-sm text-muted">{{ saveNotice }}</p>
+          <p v-if="!dialog && !savingTiebreak && savingAction !== 'pairings' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+          <p v-if="!savingTiebreak && saveNotice" role="status" class="text-sm text-muted">{{ saveNotice }}</p>
         </section>
 
         <section class="space-y-3" aria-labelledby="knockout-standings">
           <h2 id="knockout-standings" class="font-display text-2xl font-bold">Clasificación definitiva</h2>
+          <p v-if="rounds.length" class="text-sm text-muted">{{ tiebreakBracketWarning }}</p>
+          <p v-if="savingTiebreak && saveNotice && !tiebreakDialog" role="status" class="text-sm text-accent">{{ saveNotice }}</p>
           <EmptyState v-if="!groupClassifications?.length" message="Todavía no hay grupos en este torneo." />
           <div v-else class="grid min-w-0 gap-3 xl:grid-cols-2">
             <section
@@ -215,7 +255,11 @@ async function advance() {
                     {{ tie.actionable ? 'Empate pendiente de desempate' : 'Empate sin resolver' }}
                   </p>
                   <p class="text-muted wrap-anywhere">{{ tie.options.map(row => row.team.name).join(' · ') }}</p>
-                  <p v-if="!tie.actionable" class="text-muted">
+                  <AppButton
+                    v-if="tie.actionable" variant="secondary" :disabled="disabled || dirty" aria-haspopup="dialog"
+                    @click="openTiebreak({ kind: 'choose', groupId: group.id, groupName: group.name, tie, continuing: false })"
+                  >Resolver empate</AppButton>
+                  <p v-else class="text-muted">
                     {{ group.complete ? 'No afecta al corte de clasificación.' : 'El grupo aún tiene partidos pendientes.' }}
                   </p>
                 </li>
@@ -282,5 +326,12 @@ async function advance() {
         </div>
       </div>
     </AdminDialog>
+    <AdminTiebreakDialog
+      v-if="tiebreakDialog?.kind === 'choose'" v-model="selectedTeamId"
+      :group-name="tiebreakDialog.groupName" :options="tiebreakDialog.tie.options" :continuing="tiebreakDialog.continuing"
+      :has-bracket="!!rounds.length" :error="saveError" :busy="saving || loading"
+      :settings-path="saveErrorCode === 'manual_tiebreak_not_configured' ? settingsPath : undefined"
+      @confirm="chooseTiebreak" @cancel="cancelTiebreak" @update:model-value="clearSaveFeedback"
+    />
   </NuxtLayout>
 </template>
