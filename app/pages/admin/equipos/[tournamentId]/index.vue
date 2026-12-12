@@ -75,10 +75,13 @@ async function create() {
     <div class="space-y-5">
       <NuxtLink to="/admin/equipos" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
-        <SectionHeader title="Equipos" :subtitle="tournament?.name" />
+        <SectionHeader title="Equipos" :subtitle="tournament?.name" class="min-w-0 wrap-anywhere" />
         <div v-if="teams" class="flex flex-wrap gap-2">
           <AppButton variant="secondary" :disabled="loading || saving" @click="load">
             {{ loading ? 'Actualizando…' : 'Actualizar' }}
+          </AppButton>
+          <AppButton variant="secondary" :disabled="loading || saving || missing" @click="navigateTo(`/admin/equipos/${tournamentId}/importar`)">
+            Importar CSV
           </AppButton>
           <AppButton :disabled="loading || saving || missing" @click="openCreate">Nuevo equipo</AppButton>
         </div>
