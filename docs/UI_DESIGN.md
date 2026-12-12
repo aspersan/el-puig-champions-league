@@ -67,10 +67,12 @@ La plantilla inicial es opcional, está plegada al abrir el alta y se guarda con
 1. Lista y selector de torneos (crear, editar, borrar con confirmación escribiendo el nombre).
 2. Configuración del torneo (puntos, criterios de desempate, clasificados por grupo, inicio de eliminatorias, tercer puesto, duraciones, pausa, hora de inicio).
 3. Sorteo de grupos (manual y aleatorio con vista previa).
-4. Calendario: generar, y editar a mano horas, orden y equipos.
+4. Calendario: generar, regenerar, borrar y editar la fecha/hora de un partido de grupo programado. La edición de orden y equipos queda fuera del bloque 7.
 5. Cruces de eliminatorias (manual y por clasificación; el sorteo aleatorio con vista previa queda pendiente).
 6. Resolución manual de empate (ver §6).
 7. Estados vacíos y mensajes de error de todas las anteriores.
+
+**Alcance del bloque 7 para el 18 de diciembre:** administrar grupos, asignar equipos por arrastre con un hueco en la posición de destino, sortear con vista previa y gestionar el calendario de grupos. La edición se prepara en borrador y se publica desde Calendario con todos los partidos de grupo con hora. Las jornadas son consecutivas en `Europe/Madrid`. Desde Calendario se pueden configurar fecha, hora de inicio, duración de partido y pausa, y corregir una hora individual. Quedan fuera del bloque el reordenamiento, los desplazamientos en bloque, la edición de equipos o etiquetas de un partido, la página pública `/grupos`, las etiquetas de descanso, un calendario privado en un torneo ya visible y el arrastre táctil.
 
 **Pantalla de eliminatorias.** El cuadro se muestra por rondas (cuartos, semifinales, tercer puesto y final) y cada partido reutiliza la tarjeta de partido. La pantalla se adapta a estos estados:
 
@@ -95,7 +97,7 @@ Acciones y avisos:
 - **Eliminatorias:** el botón de finalizar se bloquea con empate, también en el partido por el tercer puesto, y explica que los penaltis se anotan como marcador normal.
 - **Control en directo:** botones grandes de +1/−1 para goles y faltas (el decremento no baja de 0), iniciar, finalizar, reabrir y deshacer el inicio. Solo un partido en directo; iniciar exige ambos equipos. Reabrir conserva el marcador y deshacer el inicio lo resetea.
 - **Borrados:** confirmación explícita; borrar torneo exige escribir su nombre.
-- Errores de API se muestran con el mensaje del servidor, nunca con datos internos.
+- Los errores de API conocidos se traducen a mensajes de interfaz en español según el código devuelto; los demás usan un mensaje genérico. No se muestran datos internos.
 
 ## 7. Correcciones al Figma
 

@@ -65,3 +65,11 @@ Los archivos SQL y la carpeta `meta/` (journal y snapshot) se commitean. Nunca s
 - **Unitarias (obligatorias):** clasificación, desempates, calendario, sorteo y validaciones.
 - **Integración:** operaciones críticas de base de datos y API (restricciones, cascadas, sumas atómicas, un solo partido en directo).
 - Antes del torneo: ensayo completo con datos simulados de 16 equipos.
+
+### Ensayo de Grupos y Calendario (bloque 7)
+
+1. Con el servidor parado, utiliza una copia desechable de `data/demo.sqlite`. Si todavía no hay una base de demostración, créala con `npm run db:seed:demo`. Configura `DATABASE_PATH` con la ruta de la copia y `TOURNAMENT_TIMEZONE=Europe/Madrid` antes de iniciar `npm run dev`. La interfaz de Calendario y `/jornadas` muestran las horas de Madrid.
+2. La edición estándar de la semilla ya tiene partidos. Para ensayar desde cero, crea **en la copia** otra edición con `POST /api/admin/tournaments` y el cuerpo `{"name":"Ensayo de calendario","status":"draft"}` mediante una sesión de administración. Desde `/admin/equipos`, elige ese borrador y da de alta siete equipos ficticios. Desde `/admin/grupos`, crea dos grupos y reparte los equipos 3/4 (o aplica el sorteo). Así se parte sin partidos y se conserva la edición estándar para comprobar los bloqueos.
+3. En Calendario, guarda `2026-12-18`, `09:00`, 8 minutos de partido y 2 de pausa. Genera: deben aparecer tres jornadas y nueve partidos con diez minutos entre inicios. Regenera con confirmación; edita solo el primer partido a las `08:55` y comprueba que las demás horas se conservan. Puedes borrar el calendario y volver a generarlo; la asignación de equipos se conserva.
+4. Comprueba que `/api/tournaments/{id}/matches` responde `404` mientras la edición está en borrador. Publícala con todos los partidos con hora y abre `/jornadas`. Para que `/jornadas` muestre esta edición, debe ser la edición pública actual: la web elige la edición en curso de fecha más reciente y, a igual fecha, la de mayor id. Inicia un partido de grupo y comprueba que no se puede regenerar ni borrar; finalízalo y comprueba que el bloqueo continúa.
+5. Repite en tamaños de 1366 × 768 y 390 × 844. Detén el servidor y retira las variables de la sesión de PowerShell (`Remove-Item Env:DATABASE_PATH, Env:TOURNAMENT_TIMEZONE`) antes de volver a la base habitual.
