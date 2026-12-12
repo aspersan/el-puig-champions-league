@@ -11,6 +11,7 @@ const props = defineProps<{
 }>()
 const route = useRoute()
 const links = [
+  { to: '/admin/torneos', label: 'Torneos' },
   { to: '/admin/equipos', label: 'Equipos' },
   { to: '/admin/grupos', label: 'Grupos' },
   { to: '/admin/calendario', label: 'Calendario' },
