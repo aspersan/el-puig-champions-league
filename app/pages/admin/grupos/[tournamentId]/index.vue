@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GroupDto } from '../../../../../server/services/groups'
+import type { GroupDto, GroupTeamDto } from '../../../../../server/services/groups'
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminGroupCard from '../../../../components/admin/AdminGroupCard.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
@@ -9,7 +9,7 @@ import LoadingState from '../../../../components/ui/LoadingState.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import { useAdminGroups } from '../../../../composables/useAdminGroups'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
-import { buildGroupName, describeGroupIssues } from '../../../../utils/admin-groups'
+import { buildGroupName, decideTeamDrop, describeGroupError, describeGroupIssues } from '../../../../utils/admin-groups'
 
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Grupos · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
@@ -17,6 +17,7 @@ useHead({ title: 'Grupos · El Puig Champions League', meta: [{ name: 'robots', 
 type Dialog = { kind: 'name'; group?: GroupDto }
   | { kind: 'delete'; group: GroupDto }
 
+const teamDragType = 'application/x-el-puig-team'
 const tournamentId = String(useRoute().params.tournamentId)
 const {
   tournament, tournamentSummary, membership, locks, loading, missing, sessionExpired,
@@ -25,8 +26,12 @@ const {
 const dialog = shallowRef<Dialog>()
 const name = ref('')
 const validation = ref('')
+const draggedTeam = shallowRef<{ team: GroupTeamDto; fromGroupId: number | null }>()
+const dropTarget = ref<number | null>()
+const pendingDrop = shallowRef<{ team: GroupTeamDto; groupId: number | null }>()
 const busy = saving
 const disabled = computed(() => busy.value || loading.value || missing.value)
+const dragDisabled = computed(() => disabled.value || !!dialog.value)
 const dirty = computed(() => dialog.value?.kind === 'name' && name.value !== (dialog.value.group?.name ?? ''))
 useTeamDraftGuard(() => dirty.value, () => busy.value, () => sessionExpired.value)
 
@@ -34,6 +39,16 @@ watch(name, () => {
   validation.value = ''
   clearSaveError()
 })
+watch(dragDisabled, (value) => {
+  if (value) endDrag()
+})
+
+function dropSlotFor(groupId: number | null) {
+  if (pendingDrop.value?.groupId === groupId) return { team: pendingDrop.value.team, saving: true }
+  if (dropTarget.value === groupId && draggedTeam.value && !dragDisabled.value) {
+    return { team: draggedTeam.value.team, saving: false }
+  }
+}
 
 function open(next: Dialog) {
   validation.value = ''
@@ -72,6 +87,83 @@ async function deleteGroup() {
   if (disabled.value || dialog.value?.kind !== 'delete' || locks.value.groups.has(dialog.value.group.id)) return
   await afterSave(await save({ action: 'delete', groupId: dialog.value.group.id }))
 }
+
+function startDrag(event: DragEvent, team: GroupTeamDto, fromGroupId: number | null) {
+  if (!event.dataTransfer || dragDisabled.value || locks.value.teams.has(team.id)) {
+    event.preventDefault()
+    return
+  }
+
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData(teamDragType, String(team.id))
+  draggedTeam.value = { team, fromGroupId }
+}
+
+function endDrag() {
+  draggedTeam.value = undefined
+  dropTarget.value = undefined
+}
+
+function dragOver(event: DragEvent, toGroupId: number | null) {
+  const drag = draggedTeam.value
+  if (!drag || !event.dataTransfer?.types.includes(teamDragType)) return
+
+  const outcome = decideTeamDrop({
+    fromGroupId: drag.fromGroupId, toGroupId, locked: locks.value.teams.has(drag.team.id), busy: dragDisabled.value,
+  })
+  if (outcome.kind === 'blocked' || outcome.kind === 'noop') {
+    event.dataTransfer.dropEffect = 'none'
+    dropTarget.value = undefined
+    return
+  }
+
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'move'
+  dropTarget.value = toGroupId
+}
+
+function dragLeave(event: DragEvent, groupId: number | null) {
+  if (dropTarget.value !== groupId) return
+  const zone = event.currentTarget
+  if (zone instanceof HTMLElement) {
+    if (event.relatedTarget instanceof Node && zone.contains(event.relatedTarget)) return
+    // Some dragleave events omit relatedTarget even when crossing descendants.
+    if (event.relatedTarget === null && zone.contains(document.elementFromPoint(event.clientX, event.clientY))) return
+  }
+  dropTarget.value = undefined
+}
+
+async function dropTeam(event: DragEvent, toGroupId: number | null) {
+  const drag = draggedTeam.value
+  endDrag()
+  if (!drag || event.dataTransfer?.getData(teamDragType) !== String(drag.team.id)) return
+
+  event.preventDefault()
+  const outcome = decideTeamDrop({
+    fromGroupId: drag.fromGroupId, toGroupId, locked: locks.value.teams.has(drag.team.id), busy: dragDisabled.value,
+  })
+  if (outcome.kind === 'blocked' || outcome.kind === 'noop') return
+
+  pendingDrop.value = { team: drag.team, groupId: toGroupId }
+  try {
+    await afterSave(await save({
+      action: 'assign',
+      teamId: drag.team.id,
+      body: { groupId: outcome.kind === 'assign' ? outcome.groupId : null },
+    }))
+  } finally {
+    pendingDrop.value = undefined
+  }
+}
+
+const dragEvents = {
+  teamDragStart: startDrag,
+  teamDragEnd: endDrag,
+  zoneDragOver: dragOver,
+  zoneDragLeave: dragLeave,
+  zoneDrop: dropTeam,
+}
+
 </script>
 
 <template>
@@ -90,6 +182,8 @@ async function deleteGroup() {
       <ErrorState v-if="loadError" :message="loadError" :retryable="!membership && !missing" @retry="load" />
       <LoadingState v-else-if="!membership" message="Cargando grupos…" />
       <template v-if="membership">
+        <p class="text-sm text-muted">Arrastra un equipo a otro grupo para cambiarlo.</p>
+        <p v-if="!dialog && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <EmptyState v-if="!membership.groups.length" message="Todavía no hay grupos." />
         <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div v-if="membership.groups.length" class="grid min-w-0 gap-4 xl:grid-cols-2">
@@ -101,8 +195,13 @@ async function deleteGroup() {
               :locked-teams="locks.teams"
               :locked-group="locks.groups.has(group.id)"
               :disabled="disabled"
+              :drag-disabled="dragDisabled"
+              :dragged-team-id="draggedTeam?.team.id"
+              :drop-highlighted="dropTarget === group.id"
+              :drop-slot="dropSlotFor(group.id)"
               @rename="open({ kind: 'name', group })"
               @delete="open({ kind: 'delete', group })"
+              v-on="dragEvents"
             />
           </div>
           <AdminGroupCard
@@ -110,6 +209,11 @@ async function deleteGroup() {
             :teams="membership.unassignedTeams"
             :locked-teams="locks.teams"
             :disabled="disabled"
+            :drag-disabled="dragDisabled"
+            :dragged-team-id="draggedTeam?.team.id"
+            :drop-highlighted="dropTarget === null"
+            :drop-slot="dropSlotFor(null)"
+            v-on="dragEvents"
           />
         </div>
       </template>

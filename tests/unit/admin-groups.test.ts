@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildGroupName, describeGroupError, describeGroupIssues, groupFixtureLocks, groupIsTooSmall,
+  buildGroupName, decideTeamDrop, describeGroupError, describeGroupIssues, groupFixtureLocks, groupIsTooSmall,
+  teamInsertionIndex,
 } from '../../app/utils/admin-groups'
 
 const firstTeam = { id: 11, name: 'Cometas', badgePath: null, shirtColor: null }
@@ -44,6 +45,55 @@ describe('fixture-derived locks', () => {
       teams: new Set(),
     })
     expect(groupFixtureLocks([{ ...knockout, groupId: 2 }]).groups.has(2)).toBe(true)
+  })
+})
+
+describe('team drops', () => {
+  const allowed = { locked: false, busy: false }
+
+  it('assigns a team to a different group, including from the unassigned zone', () => {
+    expect(decideTeamDrop({ ...allowed, fromGroupId: 1, toGroupId: 2 })).toEqual({ kind: 'assign', groupId: 2 })
+    expect(decideTeamDrop({ ...allowed, fromGroupId: null, toGroupId: 2 })).toEqual({ kind: 'assign', groupId: 2 })
+  })
+
+  it('unassigns a team dropped into the unassigned zone', () => {
+    expect(decideTeamDrop({ ...allowed, fromGroupId: 1, toGroupId: null })).toEqual({ kind: 'unassign' })
+  })
+
+  it('does nothing when a team is dropped into its current zone', () => {
+    expect(decideTeamDrop({ ...allowed, fromGroupId: 1, toGroupId: 1 })).toEqual({ kind: 'noop' })
+    expect(decideTeamDrop({ ...allowed, fromGroupId: null, toGroupId: null })).toEqual({ kind: 'noop' })
+  })
+
+  it('blocks drops for locked teams or while drag and drop is disabled', () => {
+    expect(decideTeamDrop({ ...allowed, fromGroupId: 1, toGroupId: 2, locked: true })).toEqual({ kind: 'blocked', reason: 'locked' })
+    expect(decideTeamDrop({ ...allowed, fromGroupId: 1, toGroupId: null, busy: true })).toEqual({ kind: 'blocked', reason: 'busy' })
+  })
+})
+
+describe('team placeholder order', () => {
+  const teams = [{ id: 2, name: 'Cometas' }, { id: 3, name: 'Meteoros' }]
+
+  it('inserts first, in the middle, last, or in the only slot in an empty zone', () => {
+    expect(teamInsertionIndex(teams, { id: 99, name: 'Astros' })).toBe(0)
+    expect(teamInsertionIndex(teams, { id: 99, name: 'Lunas' })).toBe(1)
+    expect(teamInsertionIndex(teams, { id: 1, name: 'Zodiaco' })).toBe(2)
+    expect(teamInsertionIndex([], firstTeam)).toBe(0)
+  })
+
+  it('breaks identical name ties by ID', () => {
+    const sameName = [{ id: 2, name: 'Cometas' }, { id: 4, name: 'Cometas' }]
+    expect(teamInsertionIndex(sameName, { id: 3, name: 'Cometas' })).toBe(1)
+  })
+
+  it('matches SQLite binary ordering for mixed case and accents without treating them as ID ties', () => {
+    const mixed = [{ id: 5, name: 'Astros' }, { id: 3, name: 'astros' }, { id: 1, name: 'Águilas' }]
+    expect(teamInsertionIndex(mixed, { id: 99, name: 'Astros' })).toBe(1)
+    expect(teamInsertionIndex(mixed, { id: 99, name: 'águilas' })).toBe(3)
+  })
+
+  it('orders a supplementary character after a lower Unicode scalar, as UTF-8 SQLite does', () => {
+    expect(teamInsertionIndex([{ id: 99, name: '\uE000' }], { id: 1, name: '🚀' })).toBe(1)
   })
 })
 

@@ -1,7 +1,7 @@
 import type { MatchDto } from '../../server/services/calendar'
 import type { GroupDto, GroupListDto } from '../../server/services/groups'
 import type { TournamentDto } from '../../server/services/tournaments'
-import type { GroupCreateInput } from '../../server/validation/group'
+import type { GroupCreateInput, TeamGroupAssignmentInput } from '../../server/validation/group'
 import { describeGroupError, groupFixtureLocks } from '../utils/admin-groups'
 import { isTeamRouteId } from '../utils/admin-teams'
 import { tournamentDate } from '../utils/public-tournament'
@@ -12,6 +12,7 @@ type GroupChange =
   | { action: 'create'; body: GroupCreateInput }
   | { action: 'rename'; groupId: number; body: GroupCreateInput }
   | { action: 'delete'; groupId: number }
+  | { action: 'assign'; teamId: number; body: TeamGroupAssignmentInput }
 
 export function useAdminGroups(tournamentId: string) {
   const api = useApi()
@@ -105,6 +106,7 @@ export function useAdminGroups(tournamentId: string) {
       case 'create': return api<GroupDto>(groupsUrl, { ...options, method: 'POST', body: change.body })
       case 'rename': return api<GroupDto>(`${groupsUrl}/${change.groupId}`, { ...options, method: 'PATCH', body: change.body })
       case 'delete': return api<{ ok: true }>(`${groupsUrl}/${change.groupId}`, { ...options, method: 'DELETE' })
+      case 'assign': return api<{ ok: true }>(`${base}/teams/${change.teamId}/group`, { ...options, method: 'PUT', body: change.body })
     }
   }
 
