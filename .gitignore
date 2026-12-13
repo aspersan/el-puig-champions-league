@@ -28,6 +28,7 @@ data/
 
 # Uploaded files
 uploads/
+public/brand/portada-lateral.*
 
 # Logs
 *.log
