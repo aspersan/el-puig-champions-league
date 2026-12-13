@@ -1,6 +1,9 @@
-import { desc, eq, ne, sql } from 'drizzle-orm'
+import { count, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { Database } from '../database'
 import {
+  groups,
+  teams,
+  tournamentSettings,
   tournaments,
   type NewTournament,
   type Tournament,
@@ -22,6 +25,21 @@ export type TournamentDto = Omit<
 }
 
 export type PublicTournamentDto = Omit<TournamentDto, 'notes'>
+
+export interface AdminTournamentListDto {
+  tournaments: (TournamentDto & {
+    isActive: boolean
+    teamCount: number
+    groupCount: number
+  })[]
+  defaultTournamentId: number | null
+  publicCurrentId: number | null
+}
+
+export interface PublicTournamentListDto {
+  current: number | null
+  tournaments: PublicTournamentDto[]
+}
 
 export type DeleteTournamentResult =
   | { status: 'deleted' }
@@ -153,13 +171,13 @@ function toTournamentUpdateValues(
 }
 
 export function listTournaments(
-  db: Database,
+  db: Pick<Database, 'select'>,
   options: ListTournamentsOptions,
 ): TournamentDto[] {
   const rows = db
     .select()
     .from(tournaments)
-    .where(options.includeDrafts ? undefined : ne(tournaments.status, 'draft'))
+    .where(options.includeDrafts ? undefined : inArray(tournaments.status, ['in_progress', 'finished']))
     .orderBy(
       sql`${tournaments.date} IS NULL`,
       desc(tournaments.date),
@@ -168,6 +186,85 @@ export function listTournaments(
     .all()
 
   return rows.map(toTournamentDto)
+}
+
+const TOURNAMENT_SETTINGS_ID = 1
+
+function getExplicitActiveId(db: Pick<Database, 'select'>): number | null {
+  return db.select({ id: tournamentSettings.activeTournamentId })
+    .from(tournamentSettings)
+    .where(eq(tournamentSettings.id, TOURNAMENT_SETTINGS_ID))
+    .get()?.id ?? null
+}
+
+function resolveTournamentSelection(
+  db: Pick<Database, 'select'>,
+  editions: readonly TournamentDto[],
+) {
+  const activeTournamentId = getExplicitActiveId(db)
+  // The automatic default also considers drafts, even when the caller's list excludes them.
+  const defaultTournamentId = activeTournamentId ?? db.select({ id: tournaments.id })
+    .from(tournaments)
+    .orderBy(desc(tournaments.createdAt), desc(tournaments.id))
+    .limit(1)
+    .get()?.id ?? null
+  const publicCurrentId = editions.some(edition =>
+    edition.id === defaultTournamentId && edition.status !== 'draft',
+  ) ? defaultTournamentId : pickCurrentTournament(editions)?.id ?? null
+
+  return { activeTournamentId, defaultTournamentId, publicCurrentId }
+}
+
+export function getPublicTournamentList(db: Database): PublicTournamentListDto {
+  return db.transaction((tx) => {
+    const editions = listTournaments(tx, { includeDrafts: false })
+    const { publicCurrentId } = resolveTournamentSelection(tx, editions)
+
+    return { current: publicCurrentId, tournaments: editions.map(toPublicTournamentDto) }
+  })
+}
+
+export function getAdminTournamentList(db: Database): AdminTournamentListDto {
+  return db.transaction((tx) => {
+    const editions = listTournaments(tx, { includeDrafts: true })
+    const { activeTournamentId, defaultTournamentId, publicCurrentId } = resolveTournamentSelection(tx, editions)
+    const teamCounts = tx.select({ id: teams.tournamentId, total: count() })
+      .from(teams).groupBy(teams.tournamentId).all()
+    const groupCounts = tx.select({ id: groups.tournamentId, total: count() })
+      .from(groups).groupBy(groups.tournamentId).all()
+    const teamsByTournament = new Map(teamCounts.map(({ id, total }) => [id, total]))
+    const groupsByTournament = new Map(groupCounts.map(({ id, total }) => [id, total]))
+
+    return {
+      tournaments: editions.map(edition => ({
+        ...edition,
+        isActive: edition.id === activeTournamentId,
+        teamCount: teamsByTournament.get(edition.id) ?? 0,
+        groupCount: groupsByTournament.get(edition.id) ?? 0,
+      })),
+      defaultTournamentId,
+      publicCurrentId,
+    }
+  })
+}
+
+export function setActiveTournament(db: Database, tournamentId: number | null): boolean {
+  return db.transaction((tx) => {
+    if (getExplicitActiveId(tx) === tournamentId) return true
+
+    if (tournamentId !== null && !tx.select({ id: tournaments.id })
+      .from(tournaments).where(eq(tournaments.id, tournamentId)).get()) return false
+
+    tx.insert(tournamentSettings)
+      .values({ id: TOURNAMENT_SETTINGS_ID, activeTournamentId: tournamentId })
+      .onConflictDoUpdate({
+        target: tournamentSettings.id,
+        set: { activeTournamentId: tournamentId },
+      })
+      .run()
+
+    return true
+  }, { behavior: 'immediate' })
 }
 
 export function getTournament(db: Pick<Database, 'select'>, id: number): TournamentDto | null {
