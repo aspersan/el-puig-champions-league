@@ -13,6 +13,7 @@ import RefreshButton from '../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../components/ui/SectionHeader.vue'
 import { useAdminLiveControl } from '../../composables/useAdminLiveControl'
 import { matchStageLabels, matchStatusLabels, type MatchAction } from '../../utils/admin-live'
+import { tournamentStatusLabels } from '../../utils/admin-tournaments'
 import { estimatedMatchTime, matchSideName } from '../../utils/match-display'
 import { formatGroupLabel, tournamentDate } from '../../utils/public-tournament'
 
@@ -23,12 +24,13 @@ useHead({
 })
 
 const {
-  tournament, loading, failed, loadTournament, teamCount, groupNames, saveState, saving,
+  tournament, readOnly, loading, failed, tournamentNotice, loadTournament, teamCount, groupNames, saveState, saving,
   matches, selectedId, selectedMatch, actions, display, loadingControls, loadError, saveError,
   advanceNotice, advanceWarning, loadControls, reloadMatches, saveMatch, saveDisplay,
 } = useAdminLiveControl()
 
 const dialog = ref<'select' | Exclude<MatchAction, 'start'>>()
+watch(() => tournament.value?.id, () => { dialog.value = undefined })
 const dialogCopy = computed(() => {
   if (dialog.value === 'finish' && selectedMatch.value) {
     const { homeGoals, awayGoals } = selectedMatch.value
@@ -60,7 +62,7 @@ const tournamentSummary = computed(() => {
   const { year, date } = tournament.value
   const teams = teamCount.value
   return [
-    `TORNEO ${year}`,
+    year === null ? tournament.value.name : `TORNEO ${year}`,
     tournamentDate(date),
     teams === undefined ? undefined : `${teams} ${teams === 1 ? 'equipo' : 'equipos'}`,
   ].filter(Boolean).join(' · ')
@@ -106,14 +108,15 @@ function confirmAction() {
       <div class="flex flex-wrap items-end justify-between gap-4">
         <SectionHeader
           title="CONTROL EN DIRECTO"
-          subtitle="Los cambios se guardan automáticamente y actualizan la pantalla pública."
+          :subtitle="readOnly ? 'Consulta los partidos de esta edición.' : 'Los cambios se guardan automáticamente y actualizan la pantalla pública.'"
         />
         <div class="flex flex-wrap gap-2">
           <RefreshButton
-            v-if="tournament" :loading="loadingControls" :disabled="saving || loading"
+            v-if="tournament" :loading="loading || loadingControls" :disabled="saving"
             @click="reloadMatches"
           />
           <NuxtLink
+            v-if="!readOnly"
             to="/directo"
             target="_blank"
             rel="noopener"
@@ -122,6 +125,27 @@ function confirmAction() {
         </div>
       </div>
 
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <p v-if="tournament" class="min-w-0 text-muted wrap-anywhere">
+          Torneo: <strong class="text-fg">{{ tournament.name }}</strong>
+        </p>
+        <span
+          v-if="tournament"
+          class="rounded-full border bg-surface px-2.5 py-1 text-xs font-semibold"
+          :class="tournament.status === 'in_progress' ? 'border-success/45 text-success' : 'border-border text-fg'"
+        >{{ tournamentStatusLabels[tournament.status] }}</span>
+        <NuxtLink to="/admin/torneos" class="inline-flex min-h-11 items-center gap-2 font-semibold text-accent hover:underline">
+          Ir a Torneos <AppIcon name="arrow-right" />
+        </NuxtLink>
+      </div>
+      <div v-if="tournament && readOnly" class="rounded-panel border border-border bg-surface px-4 py-3 text-sm text-muted">
+        <p role="status">Esta edición todavía no está publicada. El control en directo está en modo de solo lectura.</p>
+        <NuxtLink
+          :to="`/admin/calendario/${tournament.id}`"
+          class="inline-flex min-h-11 items-center gap-2 font-semibold text-accent hover:underline"
+        >Ir a Calendario para publicar <AppIcon name="arrow-right" /></NuxtLink>
+      </div>
+      <p v-if="tournamentNotice" role="status" class="text-sm text-muted">{{ tournamentNotice }}</p>
       <p v-if="saveError" role="alert" class="rounded-panel border border-danger/50 bg-surface px-4 py-3 text-sm text-danger">{{ saveError }}</p>
       <p v-if="advanceWarning && tournament" role="alert" class="rounded-panel border border-danger/50 bg-surface px-4 py-3 text-sm text-danger">
         {{ advanceWarning }}
@@ -131,7 +155,7 @@ function confirmAction() {
 
       <LoadingState v-if="loading || loadingControls" />
       <ErrorState v-else-if="failed" message="No se pudo cargar el torneo." retryable @retry="loadTournament" />
-      <EmptyState v-else-if="!tournament" message="No hay un torneo actual." />
+      <EmptyState v-else-if="!tournament" message="Todavía no hay torneos disponibles." />
       <ErrorState v-else-if="loadError" :message="loadError" retryable @retry="loadControls" />
 
       <template v-else>
@@ -148,7 +172,7 @@ function confirmAction() {
             :disabled="saving || !matches.length"
             aria-haspopup="dialog"
             @click="dialog = 'select'"
-          >Cambiar partido <AppIcon name="chevron-down" /></AppButton>
+          >{{ readOnly ? 'Consultar partidos' : 'Cambiar partido' }} <AppIcon name="chevron-down" /></AppButton>
         </section>
 
         <template v-if="selectedMatch && savedMatchNames && actions">
@@ -159,6 +183,7 @@ function confirmAction() {
               :name="savedMatchNames.home"
               :goals="selectedMatch.homeGoals"
               :fouls="selectedMatch.homeFouls"
+              :read-only="readOnly"
               :disabled="saving || !actions.counters"
               @adjust="saveMatch({ action: 'counters', adjustment: $event })"
             />
@@ -168,6 +193,7 @@ function confirmAction() {
               :name="savedMatchNames.away"
               :goals="selectedMatch.awayGoals"
               :fouls="selectedMatch.awayFouls"
+              :read-only="readOnly"
               :disabled="saving || !actions.counters"
               @adjust="saveMatch({ action: 'counters', adjustment: $event })"
             />
@@ -179,7 +205,7 @@ function confirmAction() {
               <p v-else class="text-xs font-semibold tracking-widest text-muted uppercase">
                 {{ matchStatusLabels[selectedMatch.status] }}
               </p>
-              <div class="flex flex-wrap gap-2">
+              <div v-if="!readOnly" class="flex flex-wrap gap-2">
                 <AppButton variant="secondary" :disabled="saving || !actions.start" @click="saveMatch({ action: 'start' })">
                   Iniciar partido
                 </AppButton>
@@ -194,15 +220,15 @@ function confirmAction() {
                 >Corregir / reiniciar</AppButton>
               </div>
             </div>
-            <p v-if="blockedReason" class="text-sm text-muted">{{ blockedReason }}</p>
+            <p v-if="!readOnly && blockedReason" class="text-sm text-muted">{{ blockedReason }}</p>
           </section>
         </template>
         <EmptyState
           v-else
-          :message="matches.length ? 'Selecciona un partido para consultar o corregir el resultado.' : 'Todavía no hay partidos en el calendario.'"
+          :message="matches.length ? (readOnly ? 'Selecciona un partido para consultar el resultado.' : 'Selecciona un partido para consultar o corregir el resultado.') : 'Todavía no hay partidos en el calendario.'"
         />
 
-        <AdminTvControls v-if="display" :display="display" :disabled="saving" @change="saveDisplay" />
+        <AdminTvControls v-if="display && !readOnly" :display="display" :disabled="saving" @change="saveDisplay" />
       </template>
 
       <AdminDialog v-if="dialog === 'select'" title="Seleccionar partido" :busy="saving" @cancel="dialog = undefined">
@@ -236,7 +262,7 @@ function confirmAction() {
         </div>
       </AdminDialog>
 
-      <AdminDialog v-else-if="dialogCopy" :title="dialogCopy.title" :busy="saving" @cancel="dialog = undefined">
+      <AdminDialog v-else-if="dialogCopy && !readOnly" :title="dialogCopy.title" :busy="saving" @cancel="dialog = undefined">
         <p>{{ dialogCopy.question }}</p>
         <div class="mt-5 flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" @click="dialog = undefined">Cancelar</AppButton>

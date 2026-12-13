@@ -572,6 +572,20 @@ describe('active tournament API', () => {
     await expectTournamentSelection(latest.id, latest.id)
   })
 
+  it('uses the published fallback for an active draft and switches both defaults when it is deleted', async () => {
+    const running = seedTournament({ status: 'in_progress', date: '2026-02-01' })
+    const latestPublished = seedTournament({ status: 'finished', date: '2025-01-01' })
+    const draft = seedTournament({ status: 'draft' })
+    expect((await activateTournament(draft.id)).status).toBe(200)
+    await expectTournamentSelection(draft.id, running.id)
+
+    const deletion = await adminRequest(`/api/admin/tournaments/${draft.id}`, {
+      method: 'DELETE', body: JSON.stringify({ confirmName: draft.name }),
+    })
+    expect(deletion.status).toBe(200)
+    await expectTournamentSelection(latestPublished.id, latestPublished.id)
+  })
+
   it('serializes overlapping activations and never leaves a deleted target active', async () => {
     const first = seedTournament()
     const second = seedTournament({ status: 'finished' })

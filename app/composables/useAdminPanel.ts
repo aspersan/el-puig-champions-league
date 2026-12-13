@@ -1,10 +1,4 @@
 import type { SaveState } from '../utils/admin-live'
-import { useCurrentTournament } from './useCurrentTournament'
-
-export function useAdminPanel() {
-  return { ...useCurrentTournament(), ...useAdminSaveState() }
-}
-
 export function useAdminSaveState() {
   const route = useRoute()
   const saveState = ref<SaveState>('saved')

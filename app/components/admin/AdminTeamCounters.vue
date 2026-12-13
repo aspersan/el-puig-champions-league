@@ -12,6 +12,7 @@ const props = defineProps<{
   goals: number
   fouls: number
   disabled: boolean
+  readOnly?: boolean
 }>()
 const emit = defineEmits<{ adjust: [adjustment: MatchCounterAdjustment] }>()
 const titleId = useId()
@@ -21,7 +22,7 @@ const counters = [
 ] as const
 
 function adjust(counter: MatchCounter, delta: MatchCounterAdjustment['delta']) {
-  if (props.disabled || (delta === -1 && props[counter] === 0)) return
+  if (props.readOnly || props.disabled || (delta === -1 && props[counter] === 0)) return
 
   emit('adjust', { counter, side: props.side, delta })
 }
@@ -48,6 +49,7 @@ function adjust(counter: MatchCounter, delta: MatchCounterAdjustment['delta']) {
       </span>
       <div class="flex items-center justify-center gap-3" :class="{ 'w-full sm:gap-6': counter.key === 'goals' }">
         <AppButton
+          v-if="!readOnly"
           variant="secondary"
           icon-only
           class="action-raised"
@@ -61,6 +63,7 @@ function adjust(counter: MatchCounter, delta: MatchCounterAdjustment['delta']) {
           :class="counter.key === 'goals' ? 'min-w-[2ch] text-7xl sm:text-8xl' : 'min-w-[2ch] text-3xl'"
         ><span class="sr-only">{{ counter.label }}: </span>{{ props[counter.key] }}</span>
         <AppButton
+          v-if="!readOnly"
           icon-only
           class="action-raised"
           :disabled="disabled"
