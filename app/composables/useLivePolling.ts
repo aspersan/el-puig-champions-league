@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted, readonly, ref, shallowRef } from 'vue'
+import { onMounted, onUnmounted, readonly, ref, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import type { LiveStateDto } from '../../server/services/match-live'
 import { useApi } from './useApi'
 
@@ -8,7 +8,7 @@ const POLL_INTERVAL = 3000
 const MAX_RETRY_INTERVAL = 30000
 const REQUEST_TIMEOUT = 10000
 
-export function useLivePolling(tournamentId: number, interval = POLL_INTERVAL) {
+export function useLivePolling(tournamentId: MaybeRefOrGetter<number | undefined>, interval = POLL_INTERVAL) {
   const api = useApi()
   const data = shallowRef<LiveStateDto | null>(null)
   const offline = ref(false)
@@ -28,17 +28,19 @@ export function useLivePolling(tournamentId: number, interval = POLL_INTERVAL) {
 
   async function poll() {
     timer = undefined
-    if (!canPoll() || request) return
+    const id = toValue(tournamentId)
+    if (id === undefined || !canPoll() || request) return
 
     const controller = new AbortController()
     request = controller
     const revision = data.value?.revision
-    const result = await api<LiveResponse>(`/api/tournaments/${tournamentId}/live`, {
+    const result = await api<LiveResponse>(`/api/tournaments/${id}/live`, {
       query: revision === undefined ? undefined : { since: revision },
       signal: controller.signal,
       retry: 0,
       timeout: REQUEST_TIMEOUT,
     })
+    if (request !== controller) return
     request = undefined
 
     if (!canPoll()) return
@@ -57,6 +59,16 @@ export function useLivePolling(tournamentId: number, interval = POLL_INTERVAL) {
 
     timer = setTimeout(poll, delay)
   }
+
+  watch(() => toValue(tournamentId), () => {
+    clearTimer()
+    request?.abort()
+    request = undefined
+    data.value = null
+    offline.value = false
+    delay = interval
+    void poll()
+  })
 
   function onVisibilityChange() {
     if (document.hidden) {

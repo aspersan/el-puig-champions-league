@@ -1,5 +1,6 @@
 import type { MatchDto, MatchStage } from '../../server/services/calendar'
 import type { PublicTournamentDto } from '../../server/services/tournaments'
+import type { TeamSummaryDto } from '../../server/services/teams'
 
 const phases: readonly { stage: MatchStage; label: string }[] = [
   { stage: 'group', label: 'Fase de grupos' },
@@ -55,4 +56,30 @@ export function tournamentDate(date: string | null): string | undefined {
   if (!date) return
 
   return new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(date))
+}
+
+export function homeTitleLines(name: string): string[] {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length <= 1) return words
+
+  const last = words.at(-1) ?? ''
+  const roman = /^(?=[IVXLCDM])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})\.?$/
+  if (words.length > 2 && (roman.test(last) || /^\d+$/.test(last))) {
+    const edition = words.splice(-2).join(' ')
+    words.push(edition)
+  }
+  const split = Math.ceil(words.length / 2)
+  return [words.slice(0, split).join(' '), words.slice(split).join(' ')]
+}
+
+export function homePlayerCount(teams: readonly Pick<TeamSummaryDto, 'playerCount'>[] | undefined): number | undefined {
+  return teams?.reduce((total, team) => total + team.playerCount, 0)
+}
+
+export function homeChampion(matches: readonly MatchDto[] | undefined, recordedChampion: string | null): string | null {
+  if (!matches) return null
+  const final = matches.find(match => match.stage === 'final')
+  if (!final) return recordedChampion
+  if (!final.homeTeam || !final.awayTeam || final.homeGoals === final.awayGoals) return null
+  return tournamentChampion(final, null)
 }

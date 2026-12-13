@@ -9,6 +9,7 @@
   --color-card: #0c2855;
   --color-primary: #1768ff;
   --color-accent: #47d7ff;
+  --color-hero-accent: #ff8248;
   --color-success: #61f0b0;
   --color-danger: #f0a0a9;
   --color-fg: #f3f7ff;
@@ -24,6 +25,17 @@
   --spacing-gutter-wide: 3.875rem;
   --spacing-shell: 90rem;
   --spacing-tv-shell: 112rem;
+}
+
+@utility live-pulse {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: home-live-pulse 1.4s ease-out 3;
+  }
+}
+
+@keyframes home-live-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 70%, transparent); }
+  to { box-shadow: 0 0 0 .45rem transparent; }
 }
 
 @utility tv-scroll {

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   formatGroupLabel,
   groupSchedule,
+  homeChampion,
+  homePlayerCount,
+  homeTitleLines,
   standingsSubtitle,
   tournamentChampion,
   tournamentDate,
@@ -80,5 +83,30 @@ describe('standings display', () => {
   it('uses the configured starting round and number of advancing teams', () => {
     expect(standingsSubtitle({ knockoutStart: 'quarterfinal', qualifiersPerGroup: 2 }))
       .toBe('Los 2 primeros de cada grupo avanzan a cuartos de final')
+  })
+})
+
+describe('public home', () => {
+  it('balances the title and keeps a trailing edition with the preceding word', () => {
+    expect(homeTitleLines('  El Puig  Champions League IX ')).toEqual(['El Puig', 'Champions League IX'])
+    expect(homeTitleLines('Copa del Patio 2026')).toEqual(['Copa del', 'Patio 2026'])
+    expect(homeTitleLines('Copa de la Guardia Civil')).toEqual(['Copa de la', 'Guardia Civil'])
+    expect(homeTitleLines('Copa IX')).toEqual(['Copa', 'IX'])
+    expect(homeTitleLines('Trofeo')).toEqual(['Trofeo'])
+  })
+
+  it('distinguishes an unknown player total from a loaded empty team list', () => {
+    expect(homePlayerCount(undefined)).toBeUndefined()
+    expect(homePlayerCount([])).toBe(0)
+    expect(homePlayerCount([{ playerCount: 7 }, { playerCount: 3 }])).toBe(10)
+  })
+
+  it('only uses a recorded champion once the absence of a final is confirmed', () => {
+    const final: MatchDto = { ...match, stage: 'final' }
+    expect(homeChampion(undefined, 'Anterior')).toBeNull()
+    expect(homeChampion([match], 'Anterior')).toBe('Anterior')
+    expect(homeChampion([{ ...final, status: 'scheduled' }], 'Anterior')).toBeNull()
+    expect(homeChampion([{ ...final, homeTeam: null }], 'Anterior')).toBeNull()
+    expect(homeChampion([final], 'Anterior')).toBe('Cometas de Ópalo')
   })
 })

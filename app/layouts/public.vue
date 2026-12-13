@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppLogo from '../components/ui/AppLogo.vue'
 
-defineProps<{ year?: number }>()
+defineProps<{ year?: number; fullBleed?: boolean }>()
 
 const links = [
   { to: '/', label: 'Inicio' },
@@ -84,7 +84,7 @@ function dismissMenu() {
       </nav>
     </header>
 
-    <main class="mx-auto w-full max-w-shell flex-1 px-gutter py-8 lg:px-gutter-wide lg:py-12">
+    <main class="w-full flex-1" :class="{ 'mx-auto max-w-shell px-gutter py-8 lg:px-gutter-wide lg:py-12': !fullBleed }">
       <slot />
     </main>
 
