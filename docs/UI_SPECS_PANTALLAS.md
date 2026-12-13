@@ -13,6 +13,7 @@ Fuente: Figma "Champions" (lectura del 2026-12-09) + correcciones de docs/UI_DES
 - Estados de partido: `scheduled` → "PRÓXIMAMENTE" (marcador "— : —"), `live` → "EN DIRECTO" en verde, `finished` → "FINALIZADO".
 - Las horas son orientativas: mostrar solo la hora en los partidos no jugados ("09:20"), sin etiqueta adicional; en partidos finalizados no hace falta. En /jornadas, bajo el subtítulo, se añade la nota pequeña "Los horarios son orientativos y pueden variar."
 - Datos obsoletos o sin conexión: se mantiene lo último recibido y se muestra una pequeña indicación "Sin conexión · reintentando" (no vaciar la pantalla).
+- «Actualizar» es un botón de recarga de solo icono con nombre accesible, ayuda emergente y giro durante la carga. «Reintentar» conserva el texto. Las acciones de eliminación muestran una papelera; el texto se conserva salvo en las filas de Torneos. Los campos de fecha y hora usan el selector nativo con tema oscuro.
 
 ## /directo (TV) — prioridad 1
 
@@ -94,7 +95,7 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 ## Admin · Equipos y plantillas
 
 - `/admin/equipos`: selector de torneos de administración, incluidos los borradores. Preselecciona la edición pública actual cuando existe; nunca preselecciona un borrador. "Ver equipos" abre el listado del torneo seleccionado.
-- `/admin/equipos/[tournamentId]`: listado por nombre con búsqueda solo por nombre. Cada fila muestra escudo si existe (si no, iniciales), nombre y número de jugadores. Un icono de camiseta relleno con el color del equipo se alinea a la izquierda del ciclo y tiene su misma altura; el icono tiene un nombre accesible en español. Si falta uno de estos datos, solo se muestra el otro; si faltan ambos, no se muestra ninguno. No hay controles ni etiquetas de grupo.
+- `/admin/equipos/[tournamentId]`: listado por nombre con búsqueda solo por nombre. Rejilla de una columna en móvil, dos en tableta y tres o cuatro en escritorio. Cada tarjeta enlaza a la ficha mediante «Gestionar» y muestra escudo (`TeamBadge`), nombre y número de jugadores. Un icono de camiseta relleno con el color del equipo se alinea a la izquierda del ciclo y tiene su misma altura; el icono tiene un nombre accesible en español. Si falta uno de estos datos, solo se muestra el otro; si faltan ambos, no se muestra ninguno. No hay controles ni etiquetas de grupo.
 - "Nuevo equipo" abre un diálogo con nombre, color de camiseta, ciclo y correo del capitán. "Plantilla inicial (opcional)" está plegada al abrirlo. Si se introduce una plantilla, se crea junto al equipo en una sola operación. Al crear, se abre su ficha.
 - `/admin/equipos/[tournamentId]/[teamId]`: "Guardar datos" guarda solo los campos modificados; "Guardar plantilla" guarda la plantilla completa. Se puede guardar cada formulario sin perder los cambios sin guardar del otro. Al salir con cambios pendientes se pide confirmación.
 - Plantilla: capitán opcional en la primera fila, seguido de los demás jugadores en su orden guardado; los nuevos se añaden al final. Solo se pide nombre de pila o pseudónimo. "Hacer capitán" intercambia la posición del jugador con la del capitán anterior, que pasa a ser jugador; si no había capitán, mueve al jugador al principio. "Quitar" no abre un diálogo: la retirada, incluido dejar la plantilla vacía, solo se aplica al pulsar "Guardar plantilla". Contador `n/12` incluyendo al capitán; errores junto a la fila para nombres de 1–60 caracteres y duplicados (ignorando mayúsculas y normalizando espacios).
@@ -103,6 +104,11 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 - "Importar CSV", junto a "Nuevo equipo" incluso con el listado vacío, abre `/admin/equipos/[tournamentId]/importar`. El selector admite CSV de Google Forms en UTF-8, hasta 256 KiB y 100 equipos por lote. El archivo y el informe solo se mantienen en memoria de la página.
 - Cada selección (aunque sea el mismo archivo) y cada cambio de "Solo el primer nombre" (desactivado por defecto) generan otra vista previa. Se muestran recuentos, listas separadas de errores y avisos, cambios de nombre «Antes → Después» y detalles por equipo plegados. "Actualizar" repite la vista previa; un fallo invalida su uso aunque siga visible el informe anterior.
 - "Importar" solo se habilita con una vista previa del archivo y opción actuales, al menos un equipo y ningún error. El diálogo confirma el torneo y los recuentos de equipos y jugadores. Al terminar se limpia la selección, se muestran los recuentos importados y "Volver a equipos" recarga el listado. Una escritura a la vez, sin reintentos automáticos; si no se recibe la confirmación, se comprueba el listado antes de volver a intentarlo. Se pide confirmación al salir con un archivo sin aplicar. En móvil se apilan los bloques y los nombres largos se parten en varias líneas.
+
+## Admin · Torneos
+
+- `/admin/torneos`: cada edición tiene un engranaje para abrir su configuración y una papelera para eliminarla. Ambas acciones son de solo icono, con ayudas emergentes y nombres accesibles que identifican la edición.
+- La papelera abre el mismo diálogo que «Eliminar torneo» en la configuración: describe qué datos se perderán y pide escribir el nombre. Si falla, muestra el error en el diálogo; al eliminar desde la lista, esta se vuelve a consultar.
 
 ## Admin · Grupos, sorteo y calendario (bloque 7)
 
@@ -120,6 +126,8 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 
 ## Inicio
 
-- Cabecera de ancho completo con foto del estadio, degradado oscuro, insignia «FP · FORMACIÓN PROFESIONAL» y título del torneo en Barlow con acento naranja. Los textos editoriales viven en `app/content/inicio.ts`; se priorizan el nombre, la edición, la fecha y el lugar publicados. El título puede ocupar más de dos líneas si el nombre es largo.
+- La navegación pública expandida marca la sección con un borde inferior naranja. La hamburguesa solo aparece cuando los enlaces se pliegan; el menú plegado marca la sección con un borde izquierdo naranja. No hay fondo relleno en el enlace activo.
+- Cabecera de ancho completo con foto del estadio, sombreado localizado tras el texto y fundido inferior hacia el fondo de la página. La altura crece con el ancho en escritorio y admite títulos de más de dos líneas. Incluye la insignia «FP · FORMACIÓN PROFESIONAL» y el título en Barlow con acento naranja. Los textos editoriales viven en `app/content/inicio.ts`; se priorizan el nombre, la edición, la fecha y el lugar publicados.
+- El marco de vídeo se alinea con el borde derecho del contenedor de navegación y cifras. Sus controles de reproducción y sonido son de solo icono y accesibles por teclado. Pulsar sobre el vídeo alterna reproducir y pausar con un indicador breve. La reproducción inicial tiene sonido solo si hubo interacción previa y el navegador la permite; en caso contrario se intenta en silencio. En móvil se omite y, con movimiento reducido, solo se muestra el cartel si está disponible.
 - «Ver jornadas →» y «En directo» se apilan a todo el ancho en móvil. Si hay un partido en directo, la tarjeta bajo los botones muestra el marcador, los escudos y el grupo/jornada o la fase, y enlaza al directo. Si falla la conexión conserva el último marcador y deja de animar la indicación de directo.
 - Debajo se muestran grupos, equipos y jugadores; el campeón solo aparece cuando se conoce. Las cifras se animan una vez al aparecer, con el valor final disponible para lectores de pantalla y sin animación con movimiento reducido.

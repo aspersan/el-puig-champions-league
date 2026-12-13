@@ -18,8 +18,9 @@
 | `--color-bg` | `#030B24` | fondo de página |
 | `--color-surface` | `#091B40` | fondo secundario / barra lateral |
 | `--color-card` | `#0C2855` | tarjetas |
-| `--color-primary` | `#1768FF` | botones principales, activo en menú |
+| `--color-primary` | `#1768FF` | botones principales, activo en menú lateral de administración |
 | `--color-accent` | `#47D7FF` | etiquetas, números, detalles |
+| `--color-hero-accent` | `#FF8248` | acento de portada y borde activo de la navegación pública |
 | `--color-success` | `#61F0B0` | "En directo", guardado |
 | `--color-danger` | rojo apagado (botón "Eliminar") | acciones destructivas |
 
@@ -30,6 +31,12 @@
 ## 3. Componentes
 
 Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, grupo, hora, estado) · tabla de clasificación · tarjeta de grupo · tarjeta de equipo/plantilla · pestañas de fase y jornada · botón primario/secundario/peligro · campo de formulario · barra lateral de administración · indicador "Guardado" · estado vacío · selector de color de camiseta (lista cerrada de 14).
+
+### Iconos
+
+- Usa `AppIcon` y los nombres tipados de `app/utils/app-icons.ts` para iconos de interfaz. Son trazos SVG de Lucide (ISC, con MIT para los derivados de Feather), incluidos localmente, sin dependencia. Se dibujan con `currentColor` y miden `1em` por defecto; `size` acepta un número en píxeles o una longitud CSS. Son decorativos salvo cuando se les asigna `label`. El escudo generado de `TeamBadge` y la camiseta rellena de `ShirtIcon` son emblemas específicos del equipo.
+- Los botones de solo icono tienen un nombre accesible en español, un `title` con la acción y un área de interacción de al menos 44 × 44 px. Usa `RefreshButton` para «Actualizar»: se deshabilita y gira durante la carga, sin giro con movimiento reducido. «Reintentar» conserva su texto. Las acciones de eliminación llevan papelera y tema de peligro, con borde, fondo y foco en rojo.
+- Los botones habilitados tienen sombra, realce bajo el puntero y estado presionado; los controles de goles y faltas llevan más elevación. El foco es visible y se omiten los desplazamientos y transiciones con movimiento reducido. Los campos nativos de fecha y hora declaran `color-scheme: dark` para los iconos y selectores del navegador.
 
 ## 4. Pantallas públicas
 
@@ -50,11 +57,11 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 
 **Barra de administración en la TV:** al pasar el ratón por la pestaña de TV aparece una barra de acciones solo si hay sesión de administración; los espectadores no la ven. Permite alternar modo y panel. La pantalla hace polling cada 3 s con `?since=<revision>`, conserva los últimos datos si falla una petición y reintenta según el protocolo de `ARCHITECTURE.md` §3.
 
-**Móvil:** el menú se pliega en hamburguesa; las tarjetas de partido pasan a una columna.
+**Navegación pública:** desde 1280 px se muestran los enlaces con un borde inferior naranja en la sección activa. Por debajo, la hamburguesa reemplaza esos enlaces y la sección activa lleva un borde izquierdo naranja. En ambos casos la sección activa no tiene relleno. Administración y TV tienen layouts independientes; administración usa su barra lateral y TV no tiene menú. En móvil, las tarjetas de partido pasan a una columna.
 
 **Escudos:** `TeamBadge` respeta el escudo indicado en los datos. Si falta, busca `public/escudos/<slug>.webp`: nombre en minúsculas, sin tildes, con cada secuencia fuera de `a-z0-9` convertida en un guion y sin guiones en los extremos. Cuando no hay imagen se muestra un emblema con iniciales, color de camiseta y contraste suficiente. Las imágenes conservan su proporción dentro de un cuadro. Para comprobar los archivos de un torneo publicado en una instancia local: `node --import tsx scripts/check-team-crests.ts --tournament <id>`.
 
-**Portada:** el fondo usa `public/brand/estadio.webp` con un degradado legible que también funciona si falla la imagen. El vídeo decorativo `public/brand/portada-lateral.mp4` se distribuye fuera de Git; se recomienda vertical, sin sonido, de 6 a 10 s y hasta 1,5 MB. Se reproduce en escritorio y tableta con un control de pausa. En móvil no se solicita; con movimiento reducido se usa solo el cartel opcional `public/brand/portada-lateral.jpg`. Si no hay medios laterales se oculta el marco.
+**Portada:** la foto `public/brand/estadio.webp` cubre una cabecera que crece con el ancho en escritorio y se funde con el fondo. Un degradado local y sombra de texto mantienen el contraste de la columna izquierda. El vídeo decorativo `public/brand/portada-lateral.mp4` se distribuye fuera de Git; se recomienda vertical, de 6 a 10 s y hasta 1,5 MB. En escritorio y tableta, su marco se alinea al borde derecho del contenedor. Tiene botones de reproducción y sonido de solo icono; pulsar el vídeo también alterna reproducir y pausar e indica el cambio brevemente. Arranca silenciado, salvo si el documento ya recibió interacción y el navegador permite reproducir con sonido. En móvil no se solicita; con movimiento reducido se usa solo el cartel opcional `public/brand/portada-lateral.jpg`. Si no hay medios laterales se oculta el marco.
 
 ## 5. Pantallas de administración
 
@@ -68,7 +75,7 @@ La plantilla inicial es opcional, está plegada al abrir el alta y se guarda con
 
 **Pantallas que faltan en el Figma y se añaden:**
 
-1. Lista y selector de torneos (crear, editar, borrar con confirmación escribiendo el nombre).
+1. Lista y selector de torneos (crear y, en cada edición, engranaje para configurar y papelera para eliminar). La lista y la configuración comparten el diálogo de confirmación escribiendo el nombre.
 2. Configuración del torneo (puntos, criterios de desempate, clasificados por grupo, inicio de eliminatorias, tercer puesto, duraciones, pausa, hora de inicio).
 3. Sorteo de grupos (manual y aleatorio con vista previa).
 4. Calendario: generar, regenerar, borrar y editar la fecha/hora de un partido de grupo programado. La edición de orden y equipos queda fuera del bloque 7.
