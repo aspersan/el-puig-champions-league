@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppButton from '../components/ui/AppButton.vue'
+import AppIcon from '../components/ui/AppIcon.vue'
 import AppLogo from '../components/ui/AppLogo.vue'
 import { useApi } from '../composables/useApi'
 import type { SaveState } from '../utils/admin-live'
@@ -78,8 +79,8 @@ async function logout() {
         <p v-if="tournamentSummary" class="w-full text-xs font-semibold text-muted wrap-anywhere">{{ tournamentSummary }}</p>
         <NuxtLink
           to="/"
-          class="flex min-h-11 items-center justify-center rounded-panel border border-border bg-card px-3 py-2 text-sm font-semibold hover:border-accent"
-        >Volver al torneo ↗</NuxtLink>
+          class="action-surface flex min-h-11 items-center justify-center gap-2 rounded-panel border border-border bg-card px-3 py-2 text-sm font-semibold hover:border-accent"
+        >Volver al torneo <AppIcon name="arrow-right" /></NuxtLink>
         <AppButton variant="ghost" class="md:w-full" :disabled="loggingOut || saveState === 'saving'" @click="logout">
           {{ loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión' }}
         </AppButton>

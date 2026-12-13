@@ -25,6 +25,30 @@
   --spacing-gutter-wide: 3.875rem;
   --spacing-shell: 90rem;
   --spacing-tv-shell: 112rem;
+  --shadow-action: 0 1px 2px rgb(0 0 0 / 25%), 0 2px 4px rgb(0 0 0 / 20%);
+  --shadow-action-raised: 0 2px 0 rgb(0 0 0 / 35%), 0 5px 9px rgb(0 0 0 / 40%);
+}
+
+@utility action-surface {
+  box-shadow: var(--shadow-action);
+
+  &:hover { filter: brightness(1.09); }
+  &:active { box-shadow: none; filter: brightness(.96); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate 150ms ease, filter 150ms ease, box-shadow 150ms ease,
+      background-color 150ms ease, border-color 150ms ease;
+    &:hover { translate: 0 -1px; }
+    &:active { translate: 0 1px; }
+  }
+}
+
+@utility action-danger {
+  &:enabled:is(:hover, :focus-visible) {
+    border-color: var(--color-danger);
+    background-color: color-mix(in srgb, var(--color-danger) 24%, var(--color-bg));
+  }
+  &:enabled:focus-visible { outline-color: var(--color-danger); }
 }
 
 @utility live-pulse {
@@ -60,6 +84,19 @@
 }
 
 @layer base {
+  :where(button:enabled, summary) {
+    @apply action-surface;
+  }
+
+  button.action-raised:enabled:not(:active) {
+    box-shadow: var(--shadow-action-raised);
+  }
+
+  :where(input[type="date"], input[type="time"], input[type="datetime-local"]) {
+    color-scheme: dark;
+    max-inline-size: 100%;
+  }
+
   @media (min-width: 1024px) {
     :root:has(.tv-layout) {
       font-size: clamp(14px, calc(100vw / 120), 40px);

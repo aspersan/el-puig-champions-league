@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppButton from '../../components/ui/AppButton.vue'
+import AppIcon from '../../components/ui/AppIcon.vue'
 import AppLogo from '../../components/ui/AppLogo.vue'
 import SectionHeader from '../../components/ui/SectionHeader.vue'
 import { useApi } from '../../composables/useApi'
@@ -100,16 +101,16 @@ async function submit() {
           </div>
           <p v-if="errorMessage" id="login-error" role="alert" class="text-sm text-danger">{{ errorMessage }}</p>
           <AppButton type="submit" class="w-full" :disabled="isSubmitting">
-            {{ isSubmitting ? 'Entrando…' : 'Entrar al panel →' }}
+            {{ isSubmitting ? 'Entrando…' : 'Entrar al panel' }} <AppIcon v-if="!isSubmitting" name="arrow-right" />
           </AppButton>
         </form>
 
         <p class="text-center text-sm text-muted">Solo para la organización del torneo.</p>
         <NuxtLink
           to="/"
-          class="flex min-h-11 items-center justify-center rounded-panel border border-border bg-card px-4 py-2 text-sm font-semibold hover:border-accent"
+          class="action-surface flex min-h-11 items-center justify-center gap-2 rounded-panel border border-border bg-card px-4 py-2 text-sm font-semibold hover:border-accent"
         >
-          ← Volver al torneo
+          <AppIcon name="arrow-left" /> Volver al torneo
         </NuxtLink>
       </section>
     </main>
