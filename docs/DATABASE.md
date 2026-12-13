@@ -120,9 +120,18 @@ Restricciones:
 - FK compuestas `(tournament_id, home_team_id)`, `(tournament_id, away_team_id)` → `teams (tournament_id, id)`, y `(tournament_id, group_id)` → `groups (tournament_id, id)`.
 - Índice único parcial `UNIQUE (tournament_id) WHERE status = 'live'`: un solo partido en directo por torneo.
 
+### 3.6 `tournament_settings`
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `id` | INTEGER PK NOT NULL | `CHECK (id = 1)`: como máximo una fila |
+| `active_tournament_id` | INTEGER NULL | FK → `tournaments.id` **ON DELETE SET NULL** |
+
+La ausencia de fila y una referencia nula equivalen a selección automática. La selección explícita se cambia en una transacción `IMMEDIATE`, sin modificar las filas de `tournaments`, sus revisiones ni sus fechas de modificación. La edición predeterminada y el torneo actual público se resuelven al leer (ver `BUSINESS_RULES.md` §1).
+
 ## 4. Comportamiento de borrado
 
-- Borrar un **torneo** borra en cascada grupos, equipos, jugadores y partidos. La interfaz exige escribir el nombre del torneo para confirmar.
+- Borrar un **torneo** borra en cascada grupos, equipos, jugadores y partidos. Si era el activo, SQLite pone la referencia a `NULL` y se vuelve a la selección automática. La interfaz exige escribir el nombre del torneo para confirmar.
 - Borrar un **equipo** con partidos asociados se rechaza hasta eliminar o reasignar esos partidos. Esas claves foráneas usan `NO ACTION` (no `RESTRICT`) para que el borrado en cascada de un torneo completo no falle por el orden de borrado.
 - Borrar un **grupo**: la aplicación desasigna primero sus equipos (`group_id = NULL`) dentro de una transacción. Se rechaza si hay partidos de ese grupo.
 - Borrar un **jugador** no afecta a nada más.
@@ -216,6 +225,7 @@ El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `sta
 - Se aplican con un script de migración en el despliegue, **después de copiar la base de datos** (copia de seguridad previa).
 - Ninguna migración destructiva sin aprobación del propietario.
 - `0001_dear_owl.sql` es aditiva y no destructiva: `ALTER TABLE tournaments ADD tv_display_state ... NOT NULL DEFAULT ...`. No reconstruye la tabla y las filas existentes reciben el valor por defecto.
+- La migración de P2 solo crea `tournament_settings`. Se aplica también sobre una base con ediciones existentes: no modifica ni rellena filas y deja la selección en modo automático.
 
 ## 9. Importación desde Google Sheets (CSV)
 

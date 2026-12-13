@@ -41,7 +41,7 @@ docs/
 
 | Ruta | Contenido | Códigos |
 |---|---|---|
-| `GET /api/tournaments` | `{ current, tournaments }`; solo torneos `in_progress` y `finished` | `200` |
+| `GET /api/tournaments` | `{ current, tournaments }`; solo torneos `in_progress` y `finished`. `current` es un id de la lista o `null`; ver `BUSINESS_RULES.md` §1 | `200` |
 | `GET /api/tournaments/:id` | `PublicTournamentDto`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/teams` | `{ teams }` con `TeamSummaryDto`; un borrador o un torneo inexistente responde igual | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/teams/:teamId` | `PublicTeamDto` con la plantilla; sin correo del capitán ni `tiebreakOverride` | `200`, `400 invalid_id`, `404 not_found` |
@@ -54,7 +54,8 @@ docs/
 
 | Método y ruta | Comportamiento | Códigos |
 |---|---|---|
-| `GET /api/admin/tournaments` | Lista todos los torneos, incluidos borradores y `notes` | `200` |
+| `GET /api/admin/tournaments` | `{ tournaments, defaultTournamentId, publicCurrentId }`; incluye borradores y `notes`. Cada edición añade `isActive` (solo la selección explícita), `teamCount` y `groupCount` | `200` |
+| `PUT /api/admin/tournaments/active` | Cuerpo estricto `{ tournamentId }` con un entero positivo seguro o `null` para volver al modo automático. Responde `{ activeTournamentId }` con la selección explícita guardada | `200`, `400 invalid_request`, `404 not_found` |
 | `POST /api/admin/tournaments` | Valida con `tournamentCreateSchema` | `201`, `400 invalid_request` |
 | `GET /api/admin/tournaments/:id` | Detalle de administración | `200`, `400 invalid_id`, `404 not_found` |
 | `PATCH /api/admin/tournaments/:id` | Valida con `tournamentUpdateSchema`; permite editar torneos `finished`; rechaza cambios efectivos de la configuración de eliminatorias si hay cuadro | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 knockout_matches_exist` |
@@ -104,6 +105,13 @@ Los equipos, las plantillas, los grupos, el sorteo, el listado de partidos, la g
 ```
 
 Validación de entradas con un esquema Zod por endpoint. El servidor nunca confía en la validación del cliente.
+
+### Selección del torneo
+
+- Los listados público y de administración comparten la regla de `BUSINESS_RULES.md` §1 y leen selección y ediciones en la misma transacción de lectura. Se conserva el orden del listado por fecha del torneo (`NULL` al final) e `id` descendente. `defaultTournamentId` y `publicCurrentId` pueden ser `null`; el segundo coincide con `current` para el mismo estado de la base. Los campos de administración no se añaden al detalle ni a los DTOs públicos.
+- Los recuentos se agrupan por torneo, sin consultas por tarjeta. Incluyen equipos sin grupo y grupos vacíos, y devuelven cero cuando no hay filas.
+- El `PUT` reemplaza la selección explícita en una transacción `IMMEDIATE`. Comprueba la existencia del destino antes de escribir; si no existe devuelve `404 not_found` y conserva la selección. Repetir el mismo valor no escribe. Ante peticiones simultáneas, prevalece la última escritura confirmada. La guardia aplica `403 forbidden_origin` y `401 unauthorized` según §4. El cambio no publica una edición ni sube su revisión.
+- Se conservan los códigos de error JSON habituales. Mensajes de interfaz previstos: «Selecciona un torneo válido.» (`invalid_request`), «El torneo ya no está disponible.» (`not_found`), «La sesión ha caducado. Vuelve a iniciar sesión.» (`unauthorized`) y «No se pudo confirmar el cambio. Actualiza la lista antes de volver a intentarlo.» (`forbidden_origin` o fallo sin confirmar).
 
 ### Límites de validación de torneos
 

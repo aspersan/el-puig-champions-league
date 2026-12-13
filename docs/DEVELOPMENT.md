@@ -53,6 +53,8 @@ Flujo de migraciones:
 
 Los archivos SQL y la carpeta `meta/` (journal y snapshot) se commitean. Nunca se edita una migración ya commiteada: los cambios se hacen en una migración nueva.
 
+**Despliegue en la VM:** detén los procesos que puedan escribir en SQLite y haz una copia de seguridad consistente (incluido el estado de WAL, mediante la API de copia de SQLite o con la base cerrada y el WAL consolidado). Verifica que `DATABASE_PATH` señala al archivo persistente de la VM y ejecuta `npm run db:migrate` con las migraciones versionadas antes de arrancar la nueva versión. No ejecutes `db:generate` en la VM. La migración de P2 deja la selección en modo automático: antes del evento, marca explícitamente la edición real como activa y comprueba que es la edición publicada que devuelve `GET /api/tournaments` en `current`.
+
 ### Importar equipos y plantillas desde Google Forms
 
 Guarda el CSV fuera del repositorio y expórtalo con comas, en UTF-8 (con o sin BOM). La vía habitual es **Administración → Equipos → torneo → Importar CSV**. Selecciona el archivo (máximo 256 KiB y 100 equipos), revisa los errores y avisos y, si usas «Solo el primer nombre», comprueba los cambios mostrados. Corrige los errores en el CSV y vuelve a seleccionarlo. Con una vista previa válida, confirma el torneo y los recuentos, y vuelve al listado para comprobar el resultado.
