@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/ui/AppIcon.vue'
 import AppLogo from '../components/ui/AppLogo.vue'
 
 defineProps<{ year?: number; fullBleed?: boolean }>()
@@ -35,16 +36,14 @@ function dismissMenu() {
         <button
           ref="menuButton"
           type="button"
-          class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-panel border border-border hover:bg-card"
+          class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-panel border border-border hover:bg-card xl:hidden"
           :aria-label="menuOpen ? 'Cerrar menú' : 'Abrir menú'"
+          :title="menuOpen ? 'Cerrar menú' : 'Abrir menú'"
           :aria-expanded="menuOpen"
           :aria-controls="menuId"
           @click="menuOpen = !menuOpen"
         >
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5">
-            <path v-if="menuOpen" d="m6 6 12 12M18 6 6 18" />
-            <path v-else d="M3 6h18M3 12h18M3 18h18" />
-          </svg>
+          <AppIcon :name="menuOpen ? 'x' : 'menu'" :size="20" />
         </button>
         <NuxtLink to="/" class="shrink-0 rounded-panel" @click="menuOpen = false">
           <AppLogo />
@@ -54,8 +53,8 @@ function dismissMenu() {
             v-for="link in links"
             :key="link.to"
             :to="link.to"
-            :exact-active-class="link.to === '/directo' ? 'bg-card' : 'bg-primary text-on-primary'"
-            class="rounded-panel px-3 py-2 text-sm font-semibold hover:bg-card"
+            exact-active-class="nav-current"
+            class="nav-link flex min-h-11 items-center border-b-2 px-3 py-2 text-sm font-semibold"
             :class="{ 'text-success': link.to === '/directo' }"
           >
             {{ link.label }}
@@ -66,15 +65,15 @@ function dismissMenu() {
         v-show="menuOpen"
         :id="menuId"
         aria-label="Menú principal"
-        class="absolute inset-x-0 top-full max-h-[calc(100dvh-5rem)] overflow-y-auto border-y border-border bg-surface"
+        class="absolute inset-x-0 top-full max-h-[calc(100dvh-5rem)] overflow-y-auto border-y border-border bg-surface xl:hidden"
       >
         <div class="mx-auto grid max-w-shell gap-1 px-gutter py-4 lg:px-gutter-wide">
           <NuxtLink
             v-for="link in links"
             :key="link.to"
             :to="link.to"
-            :exact-active-class="link.to === '/directo' ? 'bg-card' : 'bg-primary text-on-primary'"
-            class="flex min-h-11 items-center rounded-panel px-3 font-semibold hover:bg-card"
+            exact-active-class="nav-current"
+            class="nav-link flex min-h-11 items-center border-l-2 px-3 font-semibold"
             :class="{ 'text-success': link.to === '/directo' }"
             @click="menuOpen = false"
           >
@@ -96,3 +95,15 @@ function dismissMenu() {
     </footer>
   </div>
 </template>
+
+<style scoped>
+.nav-link {
+  border-color: transparent;
+}
+.nav-link:not(.nav-current):hover {
+  background-color: var(--color-card);
+}
+.nav-current {
+  border-color: var(--color-hero-accent);
+}
+</style>

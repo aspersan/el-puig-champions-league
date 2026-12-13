@@ -3,6 +3,7 @@ import type { MatchDto } from '../../../server/services/calendar'
 import type { PublicTournamentDto } from '../../../server/services/tournaments'
 import { inicio } from '../../content/inicio'
 import { homeTitleLines, tournamentDate } from '../../utils/public-tournament'
+import AppIcon from '../ui/AppIcon.vue'
 import PublicHomeLive from './PublicHomeLive.vue'
 import PublicHomeMedia from './PublicHomeMedia.vue'
 
@@ -30,13 +31,12 @@ const showPlace = computed(() => location.value?.toLocaleLowerCase('es-ES') !== 
       width="3000"
       height="1802"
       fetchpriority="high"
-      class="absolute inset-0 -z-20 size-full object-cover object-[62%_50%] md:object-center"
+      class="home-hero-image absolute inset-0 -z-10 size-full object-cover"
       @load="imageSettled = true"
       @error="imageSettled = true; imageFailed = true"
     >
-    <div aria-hidden="true" class="home-hero-shade absolute inset-0 -z-10" />
-    <div class="mx-auto flex min-h-[33.125rem] w-full max-w-shell flex-col justify-center gap-8 px-gutter py-8 md:min-h-[39.375rem] md:flex-row md:items-center md:justify-between lg:gap-16 lg:px-gutter-wide md:py-12">
-      <div class="w-full min-w-0 max-w-4xl space-y-5 md:space-y-6">
+    <div class="home-hero-content mx-auto flex w-full max-w-shell flex-col justify-center gap-8 px-gutter py-8 md:flex-row md:items-center md:justify-between md:py-12 lg:gap-16 lg:px-gutter-wide">
+      <div class="home-hero-copy relative isolate w-full min-w-0 max-w-4xl space-y-5 md:space-y-6">
         <p class="inline-flex max-w-full items-center gap-2 rounded-full border border-accent/45 bg-surface/85 px-3 py-1.5 text-xs font-semibold tracking-wider text-accent wrap-anywhere">
           {{ inicio.pill }}
         </p>
@@ -55,12 +55,12 @@ const showPlace = computed(() => location.value?.toLocaleLowerCase('es-ES') !== 
           </p>
         </div>
         <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <NuxtLink to="/jornadas" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-panel border border-transparent bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary/85">
-            Ver jornadas <span aria-hidden="true">→</span>
+          <NuxtLink to="/jornadas" class="action-surface inline-flex min-h-12 items-center justify-center gap-2 rounded-panel border border-transparent bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary/85">
+            Ver jornadas <AppIcon name="arrow-right" :size="18" />
           </NuxtLink>
           <NuxtLink
             to="/directo"
-            class="inline-flex min-h-12 items-center justify-center gap-2 rounded-panel border bg-surface px-5 text-sm font-semibold hover:border-success"
+            class="action-surface inline-flex min-h-12 items-center justify-center gap-2 rounded-panel border bg-surface px-5 text-sm font-semibold hover:border-success"
             :class="liveMatch && !liveStale ? 'border-success text-success' : 'border-border text-fg'"
           >
             <span class="size-2 rounded-full bg-success" :class="{ 'live-pulse': liveMatch && !liveStale }" aria-hidden="true" />
@@ -80,17 +80,45 @@ const showPlace = computed(() => location.value?.toLocaleLowerCase('es-ES') !== 
 
 <style scoped>
 .home-hero {
-  background: radial-gradient(ellipse at 83% 18%, var(--color-card), var(--color-bg) 82%);
+  overflow: clip;
+  background: radial-gradient(ellipse at 83% 18%, var(--color-card), transparent 78%), var(--color-bg);
+  background-size: 100% 80%, auto;
+  background-repeat: no-repeat;
 }
-.home-hero-shade {
-  background:
-    linear-gradient(90deg, var(--color-bg), color-mix(in srgb, var(--color-bg) 85%, transparent) 55%, color-mix(in srgb, var(--color-bg) 45%, transparent)),
-    linear-gradient(0deg, var(--color-bg), transparent 60%);
+.home-hero-image {
+  object-position: 64% 55%;
+  mask-image: linear-gradient(to bottom, black 62%, rgb(0 0 0 / 70%) 79%, transparent 100%);
 }
-@media (width < 768px) {
-  .home-hero-shade {
-    background: linear-gradient(115deg, color-mix(in srgb, var(--color-bg) 97%, transparent), color-mix(in srgb, var(--color-bg) 76%, transparent)),
-      linear-gradient(0deg, var(--color-bg), transparent 75%);
+.home-hero-content {
+  min-height: 33.125rem;
+}
+.home-hero-copy {
+  text-shadow: 0 1px 5px var(--color-bg), 0 2px 14px var(--color-bg);
+}
+.home-hero-copy::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -2.25rem -3rem -2.25rem -1.5rem;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-bg) 78%, transparent);
+  mask-image:
+    linear-gradient(to right, black calc(100% - 3rem), transparent),
+    linear-gradient(to bottom, transparent, black 2.25rem, black calc(100% - 2.25rem), transparent);
+  mask-composite: intersect;
+}
+@media (width >= 768px) {
+  .home-hero-content {
+    min-height: clamp(39.375rem, 42vw, 61rem);
+  }
+  .home-hero-image {
+    object-position: center 61%;
+  }
+  .home-hero-copy::before {
+    inset-inline: -10rem -9rem;
+    mask-image:
+      linear-gradient(to right, transparent, black 9rem, black calc(100% - 9rem), transparent),
+      linear-gradient(to bottom, transparent, black 2.25rem, black calc(100% - 2.25rem), transparent);
   }
 }
 </style>
