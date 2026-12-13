@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../ui/AppIcon.vue'
 import type { MatchDto } from '../../../server/services/calendar'
 import type { PublicTournamentDto } from '../../../server/services/tournaments'
 import { estimatedMatchTime, matchSideName } from '../../utils/match-display'
@@ -68,9 +69,7 @@ const sides = computed(() => [
       </div>
 
       <div v-if="champion" class="mx-auto max-w-xl rounded-panel border border-success/40 bg-success/10 p-4">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="mx-auto mb-2 size-8 text-success">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M8 3h8v6a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 3h8m-7 0 1-3h4l1 3" />
-        </svg>
+        <AppIcon name="trophy" class="mx-auto mb-2 block size-8 text-success" />
         <p class="text-sm font-semibold tracking-widest text-success uppercase">Campeón</p>
         <p class="font-display text-4xl leading-tight font-bold wrap-anywhere uppercase">{{ champion }}</p>
       </div>
