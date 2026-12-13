@@ -95,22 +95,31 @@ async function create() {
           <input id="team-search" v-model="query" type="search" class="min-h-11 w-full rounded-panel border border-border bg-bg px-3 py-2">
         </div>
         <EmptyState v-if="!filtered.length" message="No hay equipos que coincidan con la búsqueda." />
-        <ul v-else class="space-y-2">
-          <li v-for="item in filtered" :key="item.id">
+        <ul v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-label="Equipos inscritos">
+          <li v-for="item in filtered" :key="item.id" class="min-w-0">
             <NuxtLink
               :to="`/admin/equipos/${tournamentId}/${item.id}`"
-              class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-panel border border-border bg-card p-3 hover:border-accent sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:p-4"
+              :aria-label="`Gestionar ${item.name}`"
+              class="group flex h-full flex-col gap-4 rounded-panel border border-border bg-linear-to-b from-card to-surface p-4 hover:border-accent focus-visible:border-accent"
             >
-              <TeamBadge :name="item.name" :src="item.badgePath" :shirt-color="item.shirtColor" decorative />
-              <span class="min-w-0">
-                <span class="block font-display text-2xl font-bold wrap-anywhere">{{ item.name }}</span>
-                <span class="grid min-h-[1.25em] grid-cols-[1.25em_minmax(0,1fr)] items-start gap-x-1.5 text-sm leading-[1.25em] text-muted wrap-anywhere">
-                  <ShirtIcon v-if="item.shirtColor" :color="item.shirtColor" />
-                  <span v-if="item.cycle" class="col-start-2 row-start-1">{{ item.cycle }}</span>
+              <span class="flex items-start gap-3">
+                <TeamBadge :name="item.name" :src="item.badgePath" :shirt-color="item.shirtColor" decorative />
+                <span class="min-w-0">
+                  <span class="block font-display text-2xl leading-tight font-bold wrap-anywhere">{{ item.name }}</span>
+                  <span v-if="item.shirtColor || item.cycle" class="mt-1 flex items-start gap-1.5 text-sm leading-[1.25em] text-muted">
+                    <ShirtIcon v-if="item.shirtColor" :color="item.shirtColor" />
+                    <span v-if="item.cycle" class="min-w-0 wrap-anywhere">{{ item.cycle }}</span>
+                  </span>
                 </span>
               </span>
-              <span class="col-start-2 text-sm text-muted sm:col-start-3">
-                {{ item.playerCount }} {{ item.playerCount === 1 ? 'jugador' : 'jugadores' }}
+              <span class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs">
+                <span class="inline-flex items-center gap-1.5 text-muted">
+                  <AppIcon name="users" :size="16" />
+                  {{ item.playerCount }} {{ item.playerCount === 1 ? 'jugador' : 'jugadores' }}
+                </span>
+                <span class="inline-flex items-center gap-1.5 font-semibold text-accent group-hover:text-fg">
+                  Gestionar <AppIcon name="arrow-right" :size="16" />
+                </span>
               </span>
             </NuxtLink>
           </li>

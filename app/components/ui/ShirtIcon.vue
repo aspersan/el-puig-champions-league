@@ -8,7 +8,7 @@ const name = computed(() => SHIRT_COLORS.find(option => option.hex === props.col
 <template>
   <svg
     viewBox="0 0 24 24"
-    class="block size-[1.25em] stroke-muted"
+    class="block size-[1.25em] shrink-0 stroke-muted"
     :fill="color"
     stroke-width="1"
     stroke-linejoin="round"
