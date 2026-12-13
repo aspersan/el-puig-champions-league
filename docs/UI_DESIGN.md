@@ -20,7 +20,7 @@
 | `--color-card` | `#0C2855` | tarjetas |
 | `--color-primary` | `#1768FF` | botones principales, activo en menú lateral de administración |
 | `--color-accent` | `#47D7FF` | etiquetas, números, detalles |
-| `--color-institute-accent` | `#FB8200` | naranja corporativo del instituto: borde activo del menú público, línea del título de Inicio y destaque de las tarjetas activas o en vista |
+| `--color-institute-accent` | `#FB8200` | naranja corporativo del instituto: borde activo del menú público, línea del título de Inicio e indicadores de selección de torneo |
 | `--color-success` | `#61F0B0` | "En directo", guardado |
 | `--color-danger` | rojo apagado (botón "Eliminar") | acciones destructivas |
 
@@ -44,9 +44,9 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 | Ruta | Contenido |
 |---|---|
 | `/` | Portada de ancho completo: nombre, edición, fecha y lugar, cifras de grupos, equipos, jugadores y campeón cuando exista, botones «Ver jornadas» y «En directo» y tarjeta de marcador si hay un partido en juego. |
-| `/equipos`, `/equipos/[id]` | Lista y ficha con plantilla (sin correo del capitán). |
-| `/jugadores` | Lista de jugadores por equipo. |
-| `/grupos` | Grupos con sus equipos. |
+| `/equipos` | Cuadrícula o lista con escudo, nombre de hasta dos líneas, camiseta y datos de grupo, ciclo y jugadores con iconos. La lista ancha añade los nombres de la plantilla. La vista seleccionada usa el azul primario. Las tarjetas llevan a su plantilla en `/jugadores`. |
+| `/jugadores` | Tarjetas con la misma cabecera y el mismo degradado azul marino que Equipos, capitán primero, nombres de pila o pseudónimos y pie con los iconos y valores de grupo, ciclo y recuento. El borde de la tarjeta de destino se resalta brevemente en cian. |
+| `/grupos` | Fase de grupos: cuadrícula con identificador en cian, equipos con escudo y recuentos de equipos y partidos de grupo publicados. |
 | `/jornadas` | Pestañas Fase de grupos / Semifinales / Final (y Cuartos / Tercer puesto si existen) y por jornada. |
 | `/clasificacion` | Tabla por grupo con enlaces de salto a cada tarjeta. El enlace activo usa el azul primario y el borde de la tarjeta de destino se resalta brevemente en cian. |
 | `/directo` | Pantalla de TV: partido en directo con marcador y faltas; modo completo o dividido y panel lateral; polling cada 3 s mediante `revision`. |
@@ -62,7 +62,7 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 
 **Escudos:** `TeamBadge` respeta el escudo indicado en los datos. Si falta, busca `public/escudos/<slug>.webp`: nombre en minúsculas, sin tildes, con cada secuencia fuera de `a-z0-9` convertida en un guion y sin guiones en los extremos. Cuando no hay imagen se muestra un emblema con iniciales, color de camiseta y contraste suficiente. Las imágenes conservan su proporción dentro de un cuadro. Para comprobar los archivos de un torneo publicado en una instancia local: `node --import tsx scripts/check-team-crests.ts --tournament <id>`.
 
-**Portada:** la foto `public/brand/estadio.webp` cubre una cabecera que crece con el ancho en escritorio y se funde con el fondo. Un degradado local y sombra de texto mantienen el contraste de la columna izquierda. El vídeo decorativo `public/brand/portada-lateral.mp4` se distribuye fuera de Git; se recomienda vertical, de 6 a 10 s y hasta 1,5 MB. En escritorio y tableta, su marco se alinea al borde derecho del contenedor. Tiene botones de reproducción y sonido de solo icono; pulsar el vídeo también alterna reproducir y pausar e indica el cambio brevemente. Arranca silenciado, salvo si el documento ya recibió interacción y el navegador permite reproducir con sonido. En móvil no se solicita; con movimiento reducido se usa solo el cartel opcional `public/brand/portada-lateral.jpg`. Si no hay medios laterales se oculta el marco.
+**Portada:** la foto `public/brand/estadio.webp` cubre una cabecera que crece con el ancho en escritorio y se funde con el fondo. Un degradado suave cubre toda la cabecera, con más sombra en la zona del texto y menos en el resto del estadio. El vídeo decorativo `public/brand/portada-lateral.mp4` se distribuye fuera de Git; se recomienda vertical, de 6 a 10 s y hasta 1,5 MB. En escritorio y tableta, su marco se alinea al borde derecho del contenedor. Tiene botones de reproducción y sonido de solo icono; pulsar el vídeo también alterna reproducir y pausar e indica el cambio brevemente. Arranca silenciado, salvo si el documento ya recibió interacción y el navegador permite reproducir con sonido. En móvil no se solicita; con movimiento reducido se usa solo el cartel opcional `public/brand/portada-lateral.jpg`. Si no hay medios laterales se oculta el marco.
 
 ## 5. Pantallas de administración
 
@@ -110,7 +110,7 @@ Acciones y avisos:
 - **Empate sin resolver:** el diálogo de decisión manual solo aparece cuando el grupo ha terminado y el empate cruza el corte de clasificación. Antes, o si el empate no cruza el corte, la tabla muestra un aviso discreto sin diálogo. En empates de tres o más equipos la elección se repite entre los que siguen empatados. Cada grupo tiene un botón "Borrar decisiones".
 - **Eliminatorias:** el botón de finalizar se bloquea con empate, también en el partido por el tercer puesto, y explica que los penaltis se anotan como marcador normal.
 - **Control en directo:** botones grandes de +1/−1 para goles y faltas (el decremento no baja de 0), iniciar, finalizar, reabrir y deshacer el inicio. Solo un partido en directo; iniciar exige ambos equipos. Reabrir conserva el marcador y deshacer el inicio lo resetea.
-- Control en directo usa el torneo predeterminado de administración sin selector de edición; la selección global se gestiona en Torneos. Un borrador se consulta en modo de solo lectura y enlaza a su Calendario para publicarlo. Inicio, Directo público, Clasificación y Jornadas usan el torneo actual que devuelve la API pública.
+- Control en directo usa el torneo predeterminado de administración sin selector de edición; la selección global se gestiona en Torneos. Un borrador se consulta en modo de solo lectura y enlaza a su Calendario para publicarlo. Inicio, Directo público, Clasificación, Jornadas, Grupos, Equipos y Jugadores usan el torneo actual que devuelve la API pública.
 - **Borrados:** confirmación explícita; borrar torneo exige escribir su nombre.
 - Los errores de API conocidos se traducen a mensajes de interfaz en español según el código devuelto; los demás usan un mensaje genérico. No se muestran datos internos.
 
