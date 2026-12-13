@@ -80,13 +80,15 @@ Cuando aún no hay eliminatorias generadas: EmptyState "Las eliminatorias se pub
 Layout `admin`: barra lateral izquierda (≈ 237 px): logo, etiqueta "ADMINISTRACIÓN" y enlaces solo a pantallas disponibles, numerados por posición desde «01» y sin saltos. Aparecen "01 Equipos", "02 Grupos", "03 Calendario" y "04 Control en directo"; la sección activa se resalta en azul primario. Al pie: resumen del torneo cuando está disponible, botón "Volver al torneo ↗" (abre la web pública) y "Cerrar sesión". Cabecera superior: "PANEL DE ORGANIZACIÓN" (cian) y a la derecha indicador de guardado ("● Guardado" en verde; "Guardando…"/"Error al guardar" según estado).
 
 Contenido:
-1. Título "CONTROL EN DIRECTO", subtítulo "Los cambios se guardan automáticamente y actualizan la pantalla pública." Botón "Ver pantalla pública ↗" (abre /directo en pestaña nueva).
+1. Título «CONTROL EN DIRECTO» y cabecera compacta «Torneo: …» con estado y enlace a Torneos. Abre `defaultTournamentId` sin selector de torneo. Para una edición publicada, se mantienen «Actualizar», el subtítulo de guardado y «Ver pantalla pública» (abre `/directo` en otra pestaña).
 2. Barra "PARTIDO ACTUAL": "Jornada 2 / Grupo A · Pineda FC — Control-Z FC" y a la derecha "Cambiar partido ▾" que abre el modal "SELECCIONAR PARTIDO" (lista de partidos de la jornada y grupo: equipos, hora, estado y "Seleccionar →"; botón "Cancelar").
 3. Dos tarjetas (local/visitante): escudo, nombre, etiqueta "LOCAL"/"VISITANTE" (cian). Marcador grande al centro con botones "−" (secundario) y "+" (primario, grande). Debajo, fila "FALTAS" con botones "−" y "+" más pequeños.
 4. Barra de estado del partido: "EN DIRECTO" (verde) (**sin "12:34 · Primera parte"**, no hay cronómetro) y botones "Iniciar partido", "Finalizar" (primario), "Corregir / reiniciar" (peligro, rojo apagado, con confirmación). Habilitar solo las acciones válidas según el estado: iniciar solo si programado y no hay otro en juego; finalizar solo si en juego; reabrir si finalizado; "reiniciar" = deshacer inicio (`unstart`).
 5. **Se elimina** "REGISTRO DE GOLES" (no hay goleadores).
 
 Reglas: "−" en 0 no hace nada (sin error). Cada pulsación llama al endpoint de contadores; mientras responde se muestra estado "Guardando…"; si falla, se revierte y se avisa. Confirmación modal en "Finalizar" ("¿Finalizar el partido con el resultado 2 – 1?") y "Corregir / reiniciar". Tras finalizar un partido de eliminatoria, llamar a `knockout/advance` y mostrar si se han rellenado cruces.
+
+Si la edición predeterminada es un borrador, se muestra un aviso y un enlace a su Calendario para publicarla. En ese estado solo se pueden consultar los partidos: no hay controles de marcador, de estado del partido ni de configuración de TV. Si el torneo devuelve un 404 definitivo, se vuelve a resolver el predeterminado una vez y se informa del cambio o de que no hay una edición disponible.
 
 Selector de modo de TV: bloque adicional (no está en el Figma) con "Vista de TV: Completa / Dividida" y "Panel: Clasificación / Próximos". Se refresca desde el servidor cada 3 s mientras la pestaña está visible, sin pisar un guardado en curso. No incluye el aviso de siguiente partido: el campo `showNextMatchPopup` queda como resto sin uso en la interfaz y se conserva al guardar.
 
@@ -132,7 +134,7 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 
 ## Inicio
 
-- La navegación pública expandida marca la sección con un borde inferior naranja. La hamburguesa solo aparece cuando los enlaces se pliegan; el menú plegado marca la sección con un borde izquierdo naranja. No hay fondo relleno en el enlace activo.
+- La navegación pública expandida marca la sección con un borde inferior del naranja corporativo. La hamburguesa solo aparece cuando los enlaces se pliegan; el menú plegado marca la sección con un borde izquierdo del mismo color. No hay fondo relleno en el enlace activo.
 - Cabecera de ancho completo con foto del estadio, sombreado localizado tras el texto y fundido inferior hacia el fondo de la página. La altura crece con el ancho en escritorio y admite títulos de más de dos líneas. Incluye la insignia «FP · FORMACIÓN PROFESIONAL» y el título en Barlow con acento naranja. Los textos editoriales viven en `app/content/inicio.ts`; se priorizan el nombre, la edición, la fecha y el lugar publicados.
 - El marco de vídeo se alinea con el borde derecho del contenedor de navegación y cifras. Sus controles de reproducción y sonido son de solo icono y accesibles por teclado. Pulsar sobre el vídeo alterna reproducir y pausar con un indicador breve. La reproducción inicial tiene sonido solo si hubo interacción previa y el navegador la permite; en caso contrario se intenta en silencio. En móvil se omite y, con movimiento reducido, solo se muestra el cartel si está disponible.
 - «Ver jornadas →» y «En directo» se apilan a todo el ancho en móvil. Si hay un partido en directo, la tarjeta bajo los botones muestra el marcador, los escudos y el grupo/jornada o la fase, y enlaza al directo. Si falla la conexión conserva el último marcador y deja de animar la indicación de directo.

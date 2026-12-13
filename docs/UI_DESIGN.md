@@ -20,7 +20,7 @@
 | `--color-card` | `#0C2855` | tarjetas |
 | `--color-primary` | `#1768FF` | botones principales, activo en menú lateral de administración |
 | `--color-accent` | `#47D7FF` | etiquetas, números, detalles |
-| `--color-hero-accent` | `#FF8248` | acento de portada y borde activo de la navegación pública |
+| `--color-institute-accent` | `#FB8200` | naranja corporativo del instituto: borde activo del menú público, línea del título de Inicio y destaque de las tarjetas activas o en vista |
 | `--color-success` | `#61F0B0` | "En directo", guardado |
 | `--color-danger` | rojo apagado (botón "Eliminar") | acciones destructivas |
 
@@ -37,6 +37,7 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 - Usa `AppIcon` y los nombres tipados de `app/utils/app-icons.ts` para iconos de interfaz. Son trazos SVG de Lucide (ISC, con MIT para los derivados de Feather), incluidos localmente, sin dependencia. Se dibujan con `currentColor` y miden `1em` por defecto; `size` acepta un número en píxeles o una longitud CSS. Son decorativos salvo cuando se les asigna `label`. El escudo generado de `TeamBadge` y la camiseta rellena de `ShirtIcon` son emblemas específicos del equipo.
 - Los botones de solo icono tienen un nombre accesible en español, un `title` con la acción y un área de interacción de al menos 44 × 44 px. Usa `RefreshButton` para «Actualizar»: se deshabilita y gira durante la carga, sin giro con movimiento reducido. «Reintentar» conserva su texto. Las acciones de eliminación llevan papelera y tema de peligro, con borde, fondo y foco en rojo.
 - Los botones habilitados tienen sombra, realce bajo el puntero y estado presionado; los controles de goles y faltas llevan más elevación. El foco es visible y se omiten los desplazamientos y transiciones con movimiento reducido. Los campos nativos de fecha y hora declaran `color-scheme: dark` para los iconos y selectores del navegador.
+- El naranja corporativo se usa para los bordes, la estrella activa y las insignias «Activo» y «En vista» sobre fondo oscuro. Si se usa como relleno detrás de texto, el texto debe ser oscuro. El foco general conserva el anillo cian y el foco de peligro, el rojo.
 
 ## 4. Pantallas públicas
 
@@ -57,7 +58,7 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 
 **Barra de administración en la TV:** al pasar el ratón por la pestaña de TV aparece una barra de acciones solo si hay sesión de administración; los espectadores no la ven. Permite alternar modo y panel. La pantalla hace polling cada 3 s con `?since=<revision>`, conserva los últimos datos si falla una petición y reintenta según el protocolo de `ARCHITECTURE.md` §3.
 
-**Navegación pública:** desde 1280 px se muestran los enlaces con un borde inferior naranja en la sección activa. Por debajo, la hamburguesa reemplaza esos enlaces y la sección activa lleva un borde izquierdo naranja. En ambos casos la sección activa no tiene relleno. Administración y TV tienen layouts independientes; administración usa su barra lateral y TV no tiene menú. En móvil, las tarjetas de partido pasan a una columna.
+**Navegación pública:** desde 1280 px se muestran los enlaces con un borde inferior del naranja corporativo en la sección activa. Por debajo, la hamburguesa reemplaza esos enlaces y la sección activa lleva un borde izquierdo del mismo color. En ambos casos la sección activa no tiene relleno. Administración y TV tienen layouts independientes; administración usa su barra lateral y TV no tiene menú. En móvil, las tarjetas de partido pasan a una columna.
 
 **Escudos:** `TeamBadge` respeta el escudo indicado en los datos. Si falta, busca `public/escudos/<slug>.webp`: nombre en minúsculas, sin tildes, con cada secuencia fuera de `a-z0-9` convertida en un guion y sin guiones en los extremos. Cuando no hay imagen se muestra un emblema con iniciales, color de camiseta y contraste suficiente. Las imágenes conservan su proporción dentro de un cuadro. Para comprobar los archivos de un torneo publicado en una instancia local: `node --import tsx scripts/check-team-crests.ts --tournament <id>`.
 
@@ -109,6 +110,7 @@ Acciones y avisos:
 - **Empate sin resolver:** el diálogo de decisión manual solo aparece cuando el grupo ha terminado y el empate cruza el corte de clasificación. Antes, o si el empate no cruza el corte, la tabla muestra un aviso discreto sin diálogo. En empates de tres o más equipos la elección se repite entre los que siguen empatados. Cada grupo tiene un botón "Borrar decisiones".
 - **Eliminatorias:** el botón de finalizar se bloquea con empate, también en el partido por el tercer puesto, y explica que los penaltis se anotan como marcador normal.
 - **Control en directo:** botones grandes de +1/−1 para goles y faltas (el decremento no baja de 0), iniciar, finalizar, reabrir y deshacer el inicio. Solo un partido en directo; iniciar exige ambos equipos. Reabrir conserva el marcador y deshacer el inicio lo resetea.
+- Control en directo usa el torneo predeterminado de administración sin selector de edición; la selección global se gestiona en Torneos. Un borrador se consulta en modo de solo lectura y enlaza a su Calendario para publicarlo. Inicio, Directo público, Clasificación y Jornadas usan el torneo actual que devuelve la API pública.
 - **Borrados:** confirmación explícita; borrar torneo exige escribir su nombre.
 - Los errores de API conocidos se traducen a mensajes de interfaz en español según el código devuelto; los demás usan un mensaje genérico. No se muestran datos internos.
 
