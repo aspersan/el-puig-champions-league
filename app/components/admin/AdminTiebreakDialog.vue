@@ -33,7 +33,7 @@ const name = useId()
           class="flex min-h-11 min-w-0 items-center gap-2 rounded-panel border border-border bg-card p-3"
         >
           <input v-model="selected" type="radio" :name="name" :value="row.team.id" class="size-4 shrink-0 accent-primary">
-          <TeamBadge :name="row.team.name" :src="row.team.badgePath" size="small" decorative />
+          <TeamBadge :name="row.team.name" :src="row.team.badgePath" :shirt-color="row.team.shirtColor" size="small" decorative />
           <ShirtIcon v-if="row.team.shirtColor" :color="row.team.shirtColor" class="w-5 shrink-0" />
           <span class="min-w-0">
             <span class="block font-semibold wrap-anywhere">{{ row.team.name }}</span>

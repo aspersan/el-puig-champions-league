@@ -122,7 +122,7 @@ async function remove() {
       <NuxtLink :to="listPath" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Volver a equipos</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex min-w-0 items-center gap-3 wrap-anywhere">
-          <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" size="large" decorative />
+          <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" size="large" decorative />
           <SectionHeader :title="team?.name ?? 'Ficha de equipo'" :subtitle="tournament?.name" />
         </div>
         <AppButton v-if="team" variant="secondary" :disabled="loading || saving" @click="load">

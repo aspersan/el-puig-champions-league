@@ -101,7 +101,7 @@ async function create() {
               :to="`/admin/equipos/${tournamentId}/${item.id}`"
               class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-panel border border-border bg-card p-3 hover:border-accent sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:p-4"
             >
-              <TeamBadge :name="item.name" :src="item.badgePath" decorative />
+              <TeamBadge :name="item.name" :src="item.badgePath" :shirt-color="item.shirtColor" decorative />
               <span class="min-w-0">
                 <span class="block font-display text-2xl font-bold wrap-anywhere">{{ item.name }}</span>
                 <span class="grid min-h-[1.25em] grid-cols-[1.25em_minmax(0,1fr)] items-start gap-x-1.5 text-sm leading-[1.25em] text-muted wrap-anywhere">

@@ -43,6 +43,7 @@ const sides = computed(() => [
             v-if="team"
             :name="team.name"
             :src="team.badgePath"
+            :shirt-color="team.shirtColor"
             size="large"
             class="sm:size-24 sm:text-4xl lg:size-32"
             decorative

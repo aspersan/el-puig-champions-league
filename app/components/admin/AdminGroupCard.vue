@@ -84,7 +84,7 @@ const rows = computed(() => {
           @dragend="emit('teamDragEnd')"
         >
           <div class="pointer-events-none flex min-w-0 items-center gap-2">
-            <TeamBadge :name="team.name" :src="team.badgePath" decorative />
+            <TeamBadge :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" decorative />
             <ShirtIcon v-if="team.shirtColor" :color="team.shirtColor" class="w-5 shrink-0" />
             <span class="min-w-0 font-semibold wrap-anywhere">{{ team.name }}</span>
           </div>

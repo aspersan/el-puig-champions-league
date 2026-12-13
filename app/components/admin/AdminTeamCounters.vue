@@ -29,7 +29,7 @@ function adjust(counter: MatchCounter, delta: MatchCounterAdjustment['delta']) {
 <template>
   <article :aria-labelledby="titleId" class="rounded-panel border border-border bg-card p-4 sm:p-6">
     <header class="flex items-center gap-3">
-      <TeamBadge v-if="team" :name="name" :src="team.badgePath" size="large" decorative />
+      <TeamBadge v-if="team" :name="name" :src="team.badgePath" :shirt-color="team.shirtColor" size="large" decorative />
       <div class="min-w-0">
         <p class="text-xs font-semibold tracking-widest text-accent">{{ side === 'home' ? 'LOCAL' : 'VISITANTE' }}</p>
         <h2 :id="titleId" class="font-display text-3xl leading-tight font-bold wrap-anywhere uppercase">{{ name }}</h2>

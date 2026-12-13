@@ -17,7 +17,7 @@ defineProps<{ groups: readonly { id: number; name: string; teams: readonly Group
       </p>
       <ul v-if="group.teams.length" class="space-y-2">
         <li v-for="team in group.teams" :key="team.id" class="flex min-w-0 items-center gap-2">
-          <TeamBadge :name="team.name" :src="team.badgePath" decorative />
+          <TeamBadge :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" decorative />
           <ShirtIcon v-if="team.shirtColor" :color="team.shirtColor" class="w-5 shrink-0" />
           <span class="min-w-0 wrap-anywhere">{{ team.name }}</span>
         </li>

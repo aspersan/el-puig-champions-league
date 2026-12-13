@@ -80,7 +80,7 @@ const columns = [
               <td class="border-l-[0.25rem] text-center" :class="isLiveTeam(row.team.id) ? 'border-l-accent' : 'border-l-transparent'">{{ row.position }}</td>
               <th scope="row" class="px-1 py-2 text-left lg:px-3">
                 <span class="flex items-center gap-1 sm:gap-2">
-                  <TeamBadge :name="row.team.name" :src="row.team.badgePath" size="small" class="lg:size-9 lg:text-base" decorative />
+                  <TeamBadge :name="row.team.name" :src="row.team.badgePath" :shirt-color="row.team.shirtColor" size="small" class="lg:size-9 lg:text-base" decorative />
                   <span class="font-display text-base leading-tight font-bold wrap-anywhere uppercase lg:text-2xl">{{ row.team.name }}</span>
                 </span>
               </th>

@@ -268,7 +268,7 @@ async function saveTime() {
                     ]"
                     :key="side" class="flex min-w-0 items-center gap-2"
                   >
-                    <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" size="small" decorative />
+                    <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" size="small" decorative />
                     <ShirtIcon v-if="team?.shirtColor" :color="team.shirtColor" class="w-5 shrink-0" />
                     <span class="min-w-0 font-semibold wrap-anywhere">{{ matchSideName(team, label) }}</span>
                   </div>

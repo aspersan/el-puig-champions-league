@@ -56,7 +56,7 @@ const columns = [
           </td>
           <th scope="row" class="sticky left-10 z-10 border-r border-r-border bg-(--row-bg) px-2 py-2 text-left">
             <span class="flex items-center gap-2">
-              <TeamBadge :name="row.team.name" :src="row.team.badgePath" size="small" decorative />
+              <TeamBadge :name="row.team.name" :src="row.team.badgePath" :shirt-color="row.team.shirtColor" size="small" decorative />
               <span class="min-w-0">
                 <span class="line-clamp-3 font-display text-base leading-tight font-bold wrap-anywhere uppercase sm:line-clamp-none">
                   {{ row.team.name }}
