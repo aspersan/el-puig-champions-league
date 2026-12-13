@@ -4,10 +4,12 @@ import AdminDialog from '../../components/admin/AdminDialog.vue'
 import AdminTeamCounters from '../../components/admin/AdminTeamCounters.vue'
 import AdminTvControls from '../../components/admin/AdminTvControls.vue'
 import AppButton from '../../components/ui/AppButton.vue'
+import AppIcon from '../../components/ui/AppIcon.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import LiveBadge from '../../components/ui/LiveBadge.vue'
 import LoadingState from '../../components/ui/LoadingState.vue'
+import RefreshButton from '../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../components/ui/SectionHeader.vue'
 import { useAdminLiveControl } from '../../composables/useAdminLiveControl'
 import { matchStageLabels, matchStatusLabels, type MatchAction } from '../../utils/admin-live'
@@ -107,23 +109,23 @@ function confirmAction() {
           subtitle="Los cambios se guardan automáticamente y actualizan la pantalla pública."
         />
         <div class="flex flex-wrap gap-2">
-          <AppButton
-            v-if="tournament" variant="secondary" :disabled="saving || loading || loadingControls"
+          <RefreshButton
+            v-if="tournament" :loading="loadingControls" :disabled="saving || loading"
             @click="reloadMatches"
-          >{{ loadingControls ? 'Actualizando…' : 'Actualizar' }}</AppButton>
+          />
           <NuxtLink
             to="/directo"
             target="_blank"
             rel="noopener"
-            class="inline-flex min-h-11 items-center rounded-panel border border-border bg-card px-4 py-2 text-sm font-semibold hover:border-accent"
-          >Ver pantalla pública ↗</NuxtLink>
+            class="action-surface inline-flex min-h-11 items-center gap-2 rounded-panel border border-border bg-card px-4 py-2 text-sm font-semibold hover:border-accent"
+          >Ver pantalla pública <AppIcon name="external-link" /></NuxtLink>
         </div>
       </div>
 
       <p v-if="saveError" role="alert" class="rounded-panel border border-danger/50 bg-surface px-4 py-3 text-sm text-danger">{{ saveError }}</p>
       <p v-if="advanceWarning && tournament" role="alert" class="rounded-panel border border-danger/50 bg-surface px-4 py-3 text-sm text-danger">
         {{ advanceWarning }}
-        <NuxtLink :to="`/admin/eliminatorias/${tournament.id}`" class="font-semibold text-accent underline">Ir a Eliminatorias →</NuxtLink>
+        <NuxtLink :to="`/admin/eliminatorias/${tournament.id}`" class="font-semibold text-accent underline">Ir a Eliminatorias <AppIcon name="arrow-right" /></NuxtLink>
       </p>
       <p v-if="advanceNotice" role="status" class="rounded-panel border border-success/50 bg-surface px-4 py-3 text-sm text-success">{{ advanceNotice }}</p>
 
@@ -146,7 +148,7 @@ function confirmAction() {
             :disabled="saving || !matches.length"
             aria-haspopup="dialog"
             @click="dialog = 'select'"
-          >Cambiar partido ▾</AppButton>
+          >Cambiar partido <AppIcon name="chevron-down" /></AppButton>
         </section>
 
         <template v-if="selectedMatch && savedMatchNames && actions">
@@ -226,7 +228,7 @@ function confirmAction() {
               variant="secondary"
               :aria-label="`Seleccionar: ${matchSideName(match.homeTeam, match.homeLabel)} contra ${matchSideName(match.awayTeam, match.awayLabel)}`"
               @click="selectMatch(match.id)"
-            >Seleccionar →</AppButton>
+            >Seleccionar <AppIcon name="arrow-right" /></AppButton>
           </li>
         </ul>
         <div class="mt-4 flex justify-end">

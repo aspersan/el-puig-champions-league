@@ -31,7 +31,7 @@ function update(field: keyof LocalKickoff, event: Event) {
         >
       </div>
     </fieldset>
-    <AppButton v-if="model.date || model.time" variant="ghost" :disabled="disabled" @click="model = { date: '', time: '' }">
+    <AppButton v-if="model.date || model.time" variant="danger" icon="trash" :disabled="disabled" @click="model = { date: '', time: '' }">
       Quitar hora
     </AppButton>
     <p v-if="error" :id="`${id}-error`" role="alert" class="text-sm text-danger">{{ error }}</p>

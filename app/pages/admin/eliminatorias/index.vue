@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AdminTournamentPicker from '../../../components/admin/AdminTournamentPicker.vue'
-import AppButton from '../../../components/ui/AppButton.vue'
+import RefreshButton from '../../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../../components/ui/SectionHeader.vue'
 import { useAdminTeams } from '../../../composables/useAdminTeams'
 
@@ -15,9 +15,7 @@ const { tournaments, loading, loadError, load, saveState } = useAdminTeams()
     <div class="space-y-5">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <SectionHeader title="Eliminatorias" subtitle="Selecciona el torneo que quieres gestionar." />
-        <AppButton v-if="tournaments" variant="secondary" :disabled="loading" @click="load">
-          {{ loading ? 'Actualizando…' : 'Actualizar' }}
-        </AppButton>
+        <RefreshButton v-if="tournaments" :loading="loading" @click="load" />
       </div>
       <AdminTournamentPicker
         :tournaments="tournaments" :loading="loading" :error="loadError" action="Ver eliminatorias"

@@ -4,6 +4,8 @@ import AdminCalendarSettings from '../../../../components/admin/AdminCalendarSet
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminMatchTimeForm from '../../../../components/admin/AdminMatchTimeForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
+import AppIcon from '../../../../components/ui/AppIcon.vue'
+import RefreshButton from '../../../../components/ui/RefreshButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
@@ -193,14 +195,12 @@ async function saveTime() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary" :before-logout="beforeLogout">
     <div class="space-y-5">
-      <NuxtLink to="/admin/calendario" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Cambiar torneo</NuxtLink>
+      <NuxtLink to="/admin/calendario" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="min-w-0 wrap-anywhere"><SectionHeader title="Calendario" :subtitle="tournament?.name" /></div>
         <div v-if="matches" class="flex flex-wrap gap-2">
-          <AppButton variant="secondary" :disabled="saving || loading || missing" @click="load">
-            {{ loading ? 'Actualizando…' : 'Actualizar' }}
-          </AppButton>
-          <NuxtLink :to="`/admin/grupos/${tournamentId}`" class="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent">Ver grupos →</NuxtLink>
+          <RefreshButton :loading="loading" :disabled="saving || missing" @click="load" />
+          <NuxtLink :to="`/admin/grupos/${tournamentId}`" class="inline-flex min-h-11 items-center gap-2 px-2 text-sm font-semibold text-accent">Ver grupos <AppIcon name="arrow-right" /></NuxtLink>
         </div>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!matches && !missing" @retry="load" />
@@ -224,7 +224,7 @@ async function saveTime() {
             <AppButton :variant="rounds.length ? 'secondary' : 'primary'" :disabled="!canGenerate" @click="generate">
               {{ saving && savingAction === 'generate' ? 'Generando…' : rounds.length ? 'Regenerar calendario' : 'Generar calendario' }}
             </AppButton>
-            <AppButton v-if="rounds.length" variant="danger" :disabled="disabled || locks.groupMatchesStarted" @click="open({ kind: 'delete' })">
+            <AppButton v-if="rounds.length" variant="danger" icon="trash" :disabled="disabled || locks.groupMatchesStarted" @click="open({ kind: 'delete' })">
               Eliminar calendario de grupos
             </AppButton>
           </div>
@@ -239,8 +239,8 @@ async function saveTime() {
           <div v-if="section.key === 'knockout'" class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-x-4">
               <h2 id="calendar-knockout" class="font-display text-3xl font-bold">Eliminatorias</h2>
-              <NuxtLink :to="`/admin/eliminatorias/${tournamentId}`" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
-                Gestionar cuadro y cruces →
+              <NuxtLink :to="`/admin/eliminatorias/${tournamentId}`" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent">
+                Gestionar cuadro y cruces <AppIcon name="arrow-right" />
               </NuxtLink>
             </div>
             <EmptyState v-if="!section.rounds.length" message="Todavía no se ha generado el cuadro." />
@@ -280,7 +280,7 @@ async function saveTime() {
                   </p>
                 </div>
                 <AppButton
-                  v-if="match.status === 'scheduled'" variant="secondary" :disabled="disabled" class="justify-self-start"
+                  v-if="match.status === 'scheduled'" variant="secondary" icon="clock" :disabled="disabled" class="justify-self-start"
                   :aria-label="`Editar hora del partido ${match.matchOrder}`" @click="open({ kind: 'time', match })"
                 >Editar hora</AppButton>
                 <p v-else class="max-w-40 text-xs text-muted">{{ describeCalendarError({ error: 'match_not_editable' }, 'time') }}</p>
@@ -315,7 +315,7 @@ async function saveTime() {
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" :disabled="saving" @click="cancel">Cancelar</AppButton>
-          <AppButton :variant="destructiveCopy[dialog.kind].variant" :disabled="disabled" @click="confirmAction">
+          <AppButton :variant="destructiveCopy[dialog.kind].variant" :icon="dialog.kind === 'delete' ? 'trash' : undefined" :disabled="disabled" @click="confirmAction">
             {{ saving ? 'Guardando…' : destructiveCopy[dialog.kind].title }}
           </AppButton>
         </div>

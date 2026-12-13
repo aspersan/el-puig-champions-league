@@ -5,6 +5,8 @@ import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminDrawPreview from '../../../../components/admin/AdminDrawPreview.vue'
 import AdminGroupCard from '../../../../components/admin/AdminGroupCard.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
+import AppIcon from '../../../../components/ui/AppIcon.vue'
+import RefreshButton from '../../../../components/ui/RefreshButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
@@ -206,16 +208,14 @@ async function applyDraw() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary">
     <div class="space-y-5">
-      <NuxtLink to="/admin/grupos" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Cambiar torneo</NuxtLink>
+      <NuxtLink to="/admin/grupos" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
         <SectionHeader title="Grupos" :subtitle="tournament?.name" />
         <div v-if="membership" class="flex flex-wrap gap-2">
-          <AppButton variant="secondary" :disabled="busy || loading || missing" @click="load">
-            {{ loading ? 'Actualizando…' : 'Actualizar' }}
-          </AppButton>
-          <AppButton :disabled="disabled" @click="open({ kind: 'name' })">Crear grupo</AppButton>
+          <RefreshButton :loading="loading" :disabled="busy || missing" @click="load" />
+          <AppButton icon="plus" :disabled="disabled" @click="open({ kind: 'name' })">Crear grupo</AppButton>
           <AppButton variant="secondary" :disabled="disabled || !!drawBlocked" @click="openDraw">Vista previa del sorteo</AppButton>
-          <NuxtLink :to="`/admin/calendario/${tournamentId}`" class="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent">Ver calendario →</NuxtLink>
+          <NuxtLink :to="`/admin/calendario/${tournamentId}`" class="inline-flex min-h-11 items-center gap-2 px-2 text-sm font-semibold text-accent">Ver calendario <AppIcon name="arrow-right" /></NuxtLink>
         </div>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!membership && !missing" @retry="load" />
@@ -287,7 +287,7 @@ async function applyDraw() {
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" :disabled="busy" @click="cancel">Cancelar</AppButton>
-          <AppButton variant="danger" :disabled="disabled || locks.groups.has(dialog.group.id)" @click="deleteGroup">Eliminar grupo</AppButton>
+          <AppButton variant="danger" icon="trash" :disabled="disabled || locks.groups.has(dialog.group.id)" @click="deleteGroup">Eliminar grupo</AppButton>
         </div>
       </div>
     </AdminDialog>

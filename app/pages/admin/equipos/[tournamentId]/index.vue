@@ -3,9 +3,11 @@ import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminRosterEditor from '../../../../components/admin/AdminRosterEditor.vue'
 import AdminTeamForm from '../../../../components/admin/AdminTeamForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
+import AppIcon from '../../../../components/ui/AppIcon.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
+import RefreshButton from '../../../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import ShirtIcon from '../../../../components/ui/ShirtIcon.vue'
 import TeamBadge from '../../../../components/ui/TeamBadge.vue'
@@ -73,17 +75,15 @@ async function create() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary">
     <div class="space-y-5">
-      <NuxtLink to="/admin/equipos" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Cambiar torneo</NuxtLink>
+      <NuxtLink to="/admin/equipos" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
         <SectionHeader title="Equipos" :subtitle="tournament?.name" class="min-w-0 wrap-anywhere" />
         <div v-if="teams" class="flex flex-wrap gap-2">
-          <AppButton variant="secondary" :disabled="loading || saving" @click="load">
-            {{ loading ? 'Actualizando…' : 'Actualizar' }}
-          </AppButton>
+          <RefreshButton :loading="loading" :disabled="saving" @click="load" />
           <AppButton variant="secondary" :disabled="loading || saving || missing" @click="navigateTo(`/admin/equipos/${tournamentId}/importar`)">
             Importar CSV
           </AppButton>
-          <AppButton :disabled="loading || saving || missing" @click="openCreate">Nuevo equipo</AppButton>
+          <AppButton icon="plus" :disabled="loading || saving || missing" @click="openCreate">Nuevo equipo</AppButton>
         </div>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!missing" @retry="load" />

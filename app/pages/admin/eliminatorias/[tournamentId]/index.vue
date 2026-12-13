@@ -3,6 +3,8 @@ import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminKnockoutPairings from '../../../../components/admin/AdminKnockoutPairings.vue'
 import AdminTiebreakDialog from '../../../../components/admin/AdminTiebreakDialog.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
+import AppIcon from '../../../../components/ui/AppIcon.vue'
+import RefreshButton from '../../../../components/ui/RefreshButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
@@ -195,21 +197,19 @@ async function clearTiebreak() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary" :before-logout="beforeLogout">
     <div class="space-y-5">
-      <NuxtLink to="/admin/eliminatorias" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Cambiar torneo</NuxtLink>
+      <NuxtLink to="/admin/eliminatorias" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="min-w-0 wrap-anywhere"><SectionHeader title="Eliminatorias" :subtitle="tournament?.name" /></div>
-        <AppButton v-if="tournament" variant="secondary" :disabled="loading || saving" @click="load">
-          {{ loading ? 'Actualizando…' : 'Actualizar' }}
-        </AppButton>
+        <RefreshButton v-if="tournament" :loading="loading" :disabled="saving" @click="load" />
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!tournament && !missing" @retry="load" />
       <LoadingState v-else-if="!tournament" message="Cargando el cuadro…" />
 
       <template v-if="tournament && standings && readiness">
         <nav class="flex flex-wrap gap-x-4" aria-label="Gestionar esta edición">
-          <NuxtLink :to="settingsPath" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">Configuración del torneo →</NuxtLink>
-          <NuxtLink :to="`/admin/calendario/${tournamentId}`" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">Calendario →</NuxtLink>
-          <NuxtLink to="/admin/directo" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">Control en directo →</NuxtLink>
+          <NuxtLink :to="settingsPath" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent">Configuración del torneo <AppIcon name="arrow-right" /></NuxtLink>
+          <NuxtLink :to="`/admin/calendario/${tournamentId}`" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent">Calendario <AppIcon name="arrow-right" /></NuxtLink>
+          <NuxtLink to="/admin/directo" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent">Control en directo <AppIcon name="arrow-right" /></NuxtLink>
         </nav>
 
         <section class="space-y-3 rounded-panel border border-border bg-surface p-4 sm:p-5" aria-labelledby="knockout-readiness">
@@ -230,10 +230,8 @@ async function clearTiebreak() {
               {{ saving && savingAction === 'generate' ? 'Generando…' : rounds.length ? 'Regenerar cuadro' : 'Generar cuadro' }}
             </AppButton>
             <template v-if="rounds.length">
-              <AppButton variant="secondary" :disabled="disabled || dirty" @click="advance">
-                {{ saving && savingAction === 'advance' ? 'Actualizando cruces…' : 'Actualizar cruces' }}
-              </AppButton>
-              <AppButton variant="danger" :disabled="disabled || dirty || readiness.started" aria-haspopup="dialog" @click="openDialog('delete')">
+              <RefreshButton label="Actualizar cruces" :loading="saving && savingAction === 'advance'" :disabled="disabled || dirty" @click="advance" />
+              <AppButton variant="danger" icon="trash" :disabled="disabled || dirty || readiness.started" aria-haspopup="dialog" @click="openDialog('delete')">
                 Eliminar cuadro
               </AppButton>
             </template>
@@ -273,7 +271,7 @@ async function clearTiebreak() {
               </ul>
               <p v-else class="text-sm text-muted">Sin empates pendientes.</p>
               <AppButton
-                variant="ghost" :disabled="disabled || dirty" aria-haspopup="dialog"
+                variant="danger" icon="trash" :disabled="disabled || dirty" aria-haspopup="dialog"
                 @click="openTiebreak({ kind: 'clear', groupId: group.id, groupName: group.name })"
               >Borrar decisiones</AppButton>
             </section>
@@ -331,7 +329,7 @@ async function clearTiebreak() {
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" :disabled="saving" @click="cancelDialog">Cancelar</AppButton>
-          <AppButton :variant="confirmations[dialog].variant" :disabled="disabled" @click="confirmAction">
+          <AppButton :variant="confirmations[dialog].variant" :icon="dialog === 'delete' ? 'trash' : undefined" :disabled="disabled" @click="confirmAction">
             {{ saving ? 'Guardando…' : confirmations[dialog].title }}
           </AppButton>
         </div>
@@ -351,7 +349,7 @@ async function clearTiebreak() {
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" :disabled="saving" @click="cancelTiebreak">Cancelar</AppButton>
-          <AppButton variant="danger" :disabled="disabled" @click="clearTiebreak">{{ saving ? 'Borrando…' : 'Borrar decisiones' }}</AppButton>
+          <AppButton variant="danger" icon="trash" :disabled="disabled" @click="clearTiebreak">{{ saving ? 'Borrando…' : 'Borrar decisiones' }}</AppButton>
         </div>
       </div>
     </AdminDialog>

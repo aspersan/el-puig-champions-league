@@ -55,7 +55,7 @@ function removePlayer(key: symbol) {
         </div>
         <div class="flex flex-wrap gap-2 sm:pt-6">
           <AppButton v-if="!row.isCaptain" variant="secondary" @click="rows = setRosterCaptain(rows, row.key)">Hacer capitán</AppButton>
-          <AppButton variant="ghost" :aria-label="row.isCaptain ? 'Quitar capitán' : `Quitar jugador ${index + 1 - Number(hasCaptain)}`" @click="removePlayer(row.key)">Quitar</AppButton>
+          <AppButton variant="danger" icon="trash" :aria-label="row.isCaptain ? 'Quitar capitán' : `Quitar jugador ${index + 1 - Number(hasCaptain)}`" @click="removePlayer(row.key)">Quitar</AppButton>
         </div>
       </li>
     </ol>

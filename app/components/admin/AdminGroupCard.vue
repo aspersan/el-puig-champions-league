@@ -2,6 +2,7 @@
 import type { GroupDto, GroupTeamDto } from '../../../server/services/groups'
 import { groupIsTooSmall, teamInsertionIndex } from '../../utils/admin-groups'
 import AppButton from '../ui/AppButton.vue'
+import AppIcon from '../ui/AppIcon.vue'
 import ShirtIcon from '../ui/ShirtIcon.vue'
 import TeamBadge from '../ui/TeamBadge.vue'
 
@@ -89,7 +90,7 @@ const rows = computed(() => {
             <span class="min-w-0 font-semibold wrap-anywhere">{{ team.name }}</span>
           </div>
           <span v-if="lockedTeams.has(team.id)" class="text-xs text-muted">
-            <span aria-hidden="true">🔒</span> Tiene partidos de grupo: no se puede mover
+            <AppIcon name="lock" /> Tiene partidos de grupo: no se puede mover
           </span>
         </li>
       </template>
@@ -97,7 +98,7 @@ const rows = computed(() => {
     <template v-if="group">
       <div class="flex flex-wrap gap-2">
         <AppButton variant="secondary" :disabled="disabled" @click="emit('rename')">Cambiar nombre</AppButton>
-        <AppButton variant="danger" :disabled="disabled || lockedGroup" @click="emit('delete')">Eliminar grupo</AppButton>
+        <AppButton variant="danger" icon="trash" :disabled="disabled || lockedGroup" @click="emit('delete')">Eliminar grupo</AppButton>
       </div>
       <p v-if="lockedGroup" class="text-sm text-muted">No se puede eliminar el grupo porque tiene partidos asociados.</p>
     </template>

@@ -4,6 +4,8 @@ import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminRosterEditor from '../../../../components/admin/AdminRosterEditor.vue'
 import AdminTeamForm from '../../../../components/admin/AdminTeamForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
+import AppIcon from '../../../../components/ui/AppIcon.vue'
+import RefreshButton from '../../../../components/ui/RefreshButton.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
@@ -119,15 +121,13 @@ async function remove() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary">
     <div class="space-y-5">
-      <NuxtLink :to="listPath" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Volver a equipos</NuxtLink>
+      <NuxtLink :to="listPath" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Volver a equipos</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex min-w-0 items-center gap-3 wrap-anywhere">
           <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" size="large" decorative />
           <SectionHeader :title="team?.name ?? 'Ficha de equipo'" :subtitle="tournament?.name" />
         </div>
-        <AppButton v-if="team" variant="secondary" :disabled="loading || saving" @click="load">
-          {{ loading ? 'Actualizando…' : 'Actualizar' }}
-        </AppButton>
+        <RefreshButton v-if="team" :loading="loading" :disabled="saving" @click="load" />
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!missing" @retry="load" />
       <LoadingState v-else-if="!team" message="Cargando equipo…" />
@@ -158,7 +158,7 @@ async function remove() {
             </AppButton>
           </form>
         </div>
-        <AppButton variant="danger" :disabled="!canSave" @click="openDelete">Eliminar equipo</AppButton>
+        <AppButton variant="danger" icon="trash" :disabled="!canSave" @click="openDelete">Eliminar equipo</AppButton>
       </template>
     </div>
     <AdminDialog v-if="deleting && team" title="Eliminar equipo" :busy="saving" @cancel="closeDelete">
@@ -167,7 +167,7 @@ async function remove() {
         <p v-if="saveMethod === 'DELETE' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" :disabled="saving" @click="closeDelete">Cancelar</AppButton>
-          <AppButton variant="danger" :disabled="!canSave" @click="remove">{{ saving ? 'Eliminando…' : 'Eliminar equipo' }}</AppButton>
+          <AppButton variant="danger" icon="trash" :disabled="!canSave" @click="remove">{{ saving ? 'Eliminando…' : 'Eliminar equipo' }}</AppButton>
         </div>
       </div>
     </AdminDialog>

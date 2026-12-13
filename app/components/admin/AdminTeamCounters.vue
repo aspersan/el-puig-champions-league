@@ -2,6 +2,7 @@
 import type { MatchTeamDto } from '../../../server/services/calendar'
 import type { MatchCounter, MatchSide, MatchCounterAdjustment } from '../../../server/services/match-live'
 import AppButton from '../ui/AppButton.vue'
+import AppIcon from '../ui/AppIcon.vue'
 import TeamBadge from '../ui/TeamBadge.vue'
 
 const props = defineProps<{
@@ -48,21 +49,25 @@ function adjust(counter: MatchCounter, delta: MatchCounterAdjustment['delta']) {
       <div class="flex items-center justify-center gap-3" :class="{ 'w-full sm:gap-6': counter.key === 'goals' }">
         <AppButton
           variant="secondary"
+          icon-only
+          class="action-raised"
           :disabled="disabled || props[counter.key] === 0"
           :aria-label="`Quitar ${counter.singular} a ${name}`"
           :class="counter.key === 'goals' ? 'size-14 sm:size-16' : 'size-11'"
           @click="adjust(counter.key, -1)"
-        ><span aria-hidden="true" :class="counter.key === 'goals' ? 'text-3xl' : 'text-xl'">−</span></AppButton>
+        ><AppIcon name="minus" :size="counter.key === 'goals' ? 28 : 20" /></AppButton>
         <span
           class="text-center font-display leading-none font-bold tabular-nums"
           :class="counter.key === 'goals' ? 'min-w-[2ch] text-7xl sm:text-8xl' : 'min-w-[2ch] text-3xl'"
         ><span class="sr-only">{{ counter.label }}: </span>{{ props[counter.key] }}</span>
         <AppButton
+          icon-only
+          class="action-raised"
           :disabled="disabled"
           :aria-label="`Añadir ${counter.singular} a ${name}`"
           :class="counter.key === 'goals' ? 'size-14 sm:size-16' : 'size-11'"
           @click="adjust(counter.key, 1)"
-        ><span aria-hidden="true" :class="counter.key === 'goals' ? 'text-3xl' : 'text-xl'">+</span></AppButton>
+        ><AppIcon name="plus" :size="counter.key === 'goals' ? 28 : 20" /></AppButton>
       </div>
     </div>
   </article>

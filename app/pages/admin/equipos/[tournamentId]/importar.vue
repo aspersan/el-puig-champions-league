@@ -2,6 +2,8 @@
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminTeamImportPreview from '../../../../components/admin/AdminTeamImportPreview.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
+import AppIcon from '../../../../components/ui/AppIcon.vue'
+import RefreshButton from '../../../../components/ui/RefreshButton.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
@@ -50,7 +52,7 @@ async function confirmApply() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournament?.name" :before-logout="beforeLogout">
     <div class="min-w-0 space-y-5">
-      <NuxtLink v-if="!completed" :to="listPath" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Volver a equipos</NuxtLink>
+      <NuxtLink v-if="!completed" :to="listPath" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Volver a equipos</NuxtLink>
       <SectionHeader title="Importar CSV" :subtitle="tournament?.name" class="wrap-anywhere" />
       <ErrorState v-if="tournamentError" :message="tournamentError" :retryable="!tournamentMissing" @retry="loadTournament" />
       <LoadingState v-else-if="!tournament" message="Cargando torneo…" />
@@ -79,9 +81,7 @@ async function confirmApply() {
             <input type="checkbox" class="size-4 shrink-0 accent-primary" :checked="firstWordOnly" :disabled="saving" @change="toggleFirstWord">
             Solo el primer nombre
           </label>
-          <AppButton variant="secondary" :disabled="!selection || busy || saving" @click="refresh()">
-            {{ busy ? 'Actualizando…' : 'Actualizar' }}
-          </AppButton>
+          <RefreshButton :loading="busy" :disabled="!selection || saving" @click="refresh()" />
         </section>
         <LoadingState v-if="busy" :message="state.status === 'reading' ? 'Leyendo el archivo…' : 'Preparando la vista previa…'" />
         <ErrorState v-if="state.error" :message="state.error" />
