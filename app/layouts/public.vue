@@ -104,6 +104,6 @@ function dismissMenu() {
   background-color: var(--color-card);
 }
 .nav-current {
-  border-color: var(--color-hero-accent);
+  border-color: var(--color-institute-accent);
 }
 </style>

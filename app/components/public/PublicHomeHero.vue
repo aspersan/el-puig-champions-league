@@ -40,7 +40,7 @@ const showPlace = computed(() => location.value?.toLocaleLowerCase('es-ES') !== 
         <p class="inline-flex max-w-full items-center gap-2 rounded-full border border-accent/45 bg-surface/85 px-3 py-1.5 text-xs font-semibold tracking-wider text-accent wrap-anywhere">
           {{ inicio.pill }}
         </p>
-        <div class="border-l-[0.3rem] border-hero-accent pl-3 sm:pl-5">
+        <div class="border-l-[0.3rem] border-institute-accent pl-3 sm:pl-5">
           <h1 class="font-display text-[clamp(2.65rem,7vw,7.25rem)] leading-[.88] font-bold tracking-tight text-fg wrap-anywhere uppercase">
             <template v-for="(line, index) in title" :key="index">
               <br v-if="index">{{ line }}

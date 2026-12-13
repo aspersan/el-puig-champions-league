@@ -142,7 +142,7 @@ async function create() {
                 :aria-label="`Torneo activo: ${edition.name}`" aria-haspopup="dialog"
                 :title="edition.isActive ? 'Volver a selección automática' : 'Marcar como activo'"
                 @click="openSelection(edition)"
-              ><AppIcon name="star" :size="20" :class="{ 'fill-hero-accent text-hero-accent': edition.isActive }" /></AppButton>
+              ><AppIcon name="star" :size="20" :class="{ 'fill-institute-accent text-institute-accent': edition.isActive }" /></AppButton>
               <NuxtLink
                 :to="`/admin/torneos/${edition.id}`" :aria-label="`Configurar ${edition.name}`" title="Configurar torneo"
                 class="action-surface inline-flex size-11 items-center justify-center rounded-panel border border-border bg-surface text-accent hover:border-accent"

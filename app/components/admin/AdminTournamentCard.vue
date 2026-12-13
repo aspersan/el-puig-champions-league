@@ -31,8 +31,10 @@ const statusStyles = {
 
 <template>
   <article
-    class="flex h-full min-w-0 flex-col rounded-panel border bg-linear-to-br shadow-action focus-within:border-accent motion-safe:transition motion-safe:hover:-translate-y-0.5"
-    :class="[gradients[edition.status], edition.isActive ? 'border-hero-accent/65' : 'border-border']"
+    class="flex h-full min-w-0 flex-col rounded-panel border bg-linear-to-br shadow-action motion-safe:transition motion-safe:hover:-translate-y-0.5"
+    :class="[gradients[edition.status], edition.isActive || viewing
+      ? 'border-institute-accent'
+      : 'border-border focus-within:border-accent']"
   >
     <component
       :is="to ? NuxtLink : 'div'" :to="to"
@@ -55,7 +57,7 @@ const statusStyles = {
           <span
             v-if="badge"
             class="inline-flex items-center gap-1 rounded-full border bg-bg/85 px-2.5 py-1"
-            :class="edition.isActive ? 'border-hero-accent/55 text-hero-accent' : 'border-border text-fg'"
+            :class="edition.isActive ? 'border-institute-accent/55 text-institute-accent' : 'border-border text-fg'"
           >
             <AppIcon v-if="edition.isActive" name="star" />
             {{ badge }}
@@ -63,7 +65,7 @@ const statusStyles = {
           <span v-if="edition.id === publicCurrentId" class="rounded-full border border-accent/35 bg-bg/85 px-2.5 py-1 text-accent">
             Actual en la web pública
           </span>
-          <span v-if="viewing" class="rounded-full border border-accent/35 bg-bg/85 px-2.5 py-1 text-accent">En vista</span>
+          <span v-if="viewing" class="rounded-full border border-institute-accent/55 bg-bg/85 px-2.5 py-1 text-institute-accent">En vista</span>
         </div>
         <p v-if="edition.editionLabel || edition.location" class="text-sm text-muted wrap-anywhere">
           {{ [edition.editionLabel, edition.location].filter(Boolean).join(' · ') }}
