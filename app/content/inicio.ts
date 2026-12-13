@@ -1,8 +1,7 @@
-// Copy and media paths for the current edition. Published tournament data takes precedence.
+// Editorial copy and media paths for the public home page.
 export const inicio = {
   fallbackTitle: 'El Puig Champions League',
   pill: 'FP · FORMACIÓN PROFESIONAL',
-  edition: 'IX Edición',
   tagline: 'Deporte, equipo, convivencia y diversión.',
   description: 'Una jornada lúdico-deportiva en El Puig Castellar.',
   institution: 'INSTITUT PUIG CASTELLAR',

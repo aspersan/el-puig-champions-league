@@ -16,7 +16,7 @@ const props = defineProps<{
 const imageSettled = ref(false)
 const imageFailed = ref(false)
 const title = computed(() => homeTitleLines(props.tournament?.name || inicio.fallbackTitle))
-const edition = computed(() => (props.tournament?.editionLabel?.trim() || inicio.edition).replace(/\.$/, ''))
+const edition = computed(() => props.tournament?.editionLabel?.trim().replace(/\.$/, ''))
 const date = computed(() => tournamentDate(props.tournament?.date ?? null))
 const location = computed(() => props.tournament?.location?.trim())
 const showPlace = computed(() => location.value?.toLocaleLowerCase('es-ES') !== inicio.place.toLocaleLowerCase('es-ES'))
@@ -46,7 +46,7 @@ const showPlace = computed(() => location.value?.toLocaleLowerCase('es-ES') !== 
               <br v-if="index">{{ line }}
             </template>
           </h1>
-          <p class="mt-4 text-base leading-relaxed font-semibold text-fg wrap-anywhere sm:text-lg">{{ edition }}. {{ inicio.tagline }}</p>
+          <p class="mt-4 text-base leading-relaxed font-semibold text-fg wrap-anywhere sm:text-lg">{{ edition ? `${edition}. ${inicio.tagline}` : inicio.tagline }}</p>
           <p class="text-sm leading-relaxed text-muted sm:text-base">{{ inicio.description }}</p>
           <p v-if="date || location" class="mt-2 flex flex-wrap gap-x-2 text-sm font-semibold text-fg wrap-anywhere">
             <time v-if="date" :datetime="tournament?.date ?? undefined">{{ date }}</time>
@@ -89,23 +89,20 @@ const showPlace = computed(() => location.value?.toLocaleLowerCase('es-ES') !== 
   object-position: 64% 55%;
   mask-image: linear-gradient(to bottom, black 62%, rgb(0 0 0 / 70%) 79%, transparent 100%);
 }
+.home-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--color-bg) 80%, transparent),
+    color-mix(in srgb, var(--color-bg) 73%, transparent));
+}
 .home-hero-content {
   min-height: 33.125rem;
 }
 .home-hero-copy {
   text-shadow: 0 1px 5px var(--color-bg), 0 2px 14px var(--color-bg);
-}
-.home-hero-copy::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -2.25rem -3rem -2.25rem -1.5rem;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--color-bg) 78%, transparent);
-  mask-image:
-    linear-gradient(to right, black calc(100% - 3rem), transparent),
-    linear-gradient(to bottom, transparent, black 2.25rem, black calc(100% - 2.25rem), transparent);
-  mask-composite: intersect;
 }
 @media (width >= 768px) {
   .home-hero-content {
@@ -114,11 +111,13 @@ const showPlace = computed(() => location.value?.toLocaleLowerCase('es-ES') !== 
   .home-hero-image {
     object-position: center 61%;
   }
-  .home-hero-copy::before {
-    inset-inline: -10rem -9rem;
-    mask-image:
-      linear-gradient(to right, transparent, black 9rem, black calc(100% - 9rem), transparent),
-      linear-gradient(to bottom, transparent, black 2.25rem, black calc(100% - 2.25rem), transparent);
+}
+@media (width >= 1024px) {
+  .home-hero::before {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--color-bg) 82%, transparent),
+      color-mix(in srgb, var(--color-bg) 75%, transparent) 55%,
+      color-mix(in srgb, var(--color-bg) 72%, transparent) 70%,
+      color-mix(in srgb, var(--color-bg) 16%, transparent));
   }
 }
 </style>
