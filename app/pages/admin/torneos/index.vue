@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import type { TournamentDto } from '../../../../server/services/tournaments'
 import AdminDialog from '../../../components/admin/AdminDialog.vue'
+import AdminTournamentDeleteDialog from '../../../components/admin/AdminTournamentDeleteDialog.vue'
 import AppButton from '../../../components/ui/AppButton.vue'
+import AppIcon from '../../../components/ui/AppIcon.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../components/ui/LoadingState.vue'
+import RefreshButton from '../../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../../components/ui/SectionHeader.vue'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../composables/useAdminTeams'
 import { useAdminTournaments } from '../../../composables/useAdminTournaments'
@@ -14,10 +18,13 @@ definePageMeta({ layout: false })
 useHead({ title: 'Torneos · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
 
 const {
-  tournaments, loading, loadError, saveError, fieldErrors, saveState, saving, sessionExpired,
+  tournaments, loading, loadError, saveError, saveAction, fieldErrors, saveState, saving, sessionExpired,
   load, save, clearSaveError,
 } = useAdminTournaments()
 const creating = ref(false)
+const deleting = shallowRef<TournamentDto>()
+const listHeading = useTemplateRef<HTMLDivElement>('listHeading')
+const disabled = computed(() => loading.value || saving.value || !!loadError.value)
 const name = ref('')
 const validation = ref<ReturnType<typeof describeTournamentIssues>>()
 const nameId = useId()
@@ -47,6 +54,27 @@ function beforeLogout() {
   return true
 }
 
+function openDelete(edition: TournamentDto) {
+  clearSaveError()
+  deleting.value = edition
+}
+
+function closeDelete() {
+  deleting.value = undefined
+  clearSaveError()
+}
+
+async function remove(confirmName: string) {
+  if (!deleting.value || disabled.value) return
+  const deleted = await save({ action: 'delete', id: deleting.value.id, confirmName })
+  if (!deleted || !('ok' in deleted)) return
+
+  closeDelete()
+  await nextTick()
+  listHeading.value?.focus()
+  await load()
+}
+
 async function create() {
   if (!creating.value || saving.value || loading.value || loadError.value) return
   const parsed = buildTournamentCreate(name.value)
@@ -66,12 +94,12 @@ async function create() {
   <NuxtLayout name="admin" :save-state="saveState" :before-logout="beforeLogout">
     <div class="space-y-5">
       <div class="flex flex-wrap items-end justify-between gap-4">
-        <SectionHeader title="Torneos" subtitle="Crea y configura las ediciones del torneo." />
+        <div ref="listHeading" tabindex="-1">
+          <SectionHeader title="Torneos" subtitle="Crea y configura las ediciones del torneo." />
+        </div>
         <div v-if="tournaments" class="flex flex-wrap gap-2">
-          <AppButton variant="secondary" :disabled="loading || saving" @click="load">
-            {{ loading ? 'Actualizando…' : 'Actualizar' }}
-          </AppButton>
-          <AppButton :disabled="loading || saving || !!loadError" aria-haspopup="dialog" @click="creating = true">Nuevo torneo</AppButton>
+          <RefreshButton :loading="loading" :disabled="saving" @click="load" />
+          <AppButton icon="plus" :disabled="disabled" aria-haspopup="dialog" @click="creating = true">Nuevo torneo</AppButton>
         </div>
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!tournaments" @retry="load" />
@@ -88,10 +116,16 @@ async function create() {
               {{ tournamentStatusLabels[edition.status] }}<template v-if="edition.date"> · {{ tournamentDate(edition.date) }}</template>
             </p>
           </div>
-          <NuxtLink
-            :to="`/admin/torneos/${edition.id}`" :aria-label="`Configurar ${edition.name}`"
-            class="inline-flex min-h-11 items-center rounded-panel border border-border bg-surface px-4 text-sm font-semibold text-accent hover:border-accent"
-          >Configurar →</NuxtLink>
+          <div class="ml-auto flex shrink-0 gap-2">
+            <NuxtLink
+              :to="`/admin/torneos/${edition.id}`" :aria-label="`Configurar ${edition.name}`" title="Configurar torneo"
+              class="action-surface inline-flex size-11 items-center justify-center rounded-panel border border-border bg-surface text-accent hover:border-accent"
+            ><AppIcon name="settings" :size="20" /></NuxtLink>
+            <AppButton
+              variant="danger" icon="trash" icon-only :disabled="disabled" aria-haspopup="dialog"
+              :aria-label="`Eliminar ${edition.name}`" title="Eliminar torneo" @click="openDelete(edition)"
+            />
+          </div>
         </li>
       </ul>
     </div>
@@ -114,5 +148,10 @@ async function create() {
         </div>
       </form>
     </AdminDialog>
+    <AdminTournamentDeleteDialog
+      v-else-if="deleting" :name="deleting.name" :busy="saving" :disabled="disabled"
+      :error="saveAction === 'delete' ? saveError : ''"
+      @cancel="closeDelete" @confirm="remove" @edit="clearSaveError"
+    />
   </NuxtLayout>
 </template>

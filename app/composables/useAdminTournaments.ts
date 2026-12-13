@@ -10,7 +10,7 @@ type TournamentChange =
   | { action: 'create'; name: string }
   | { action: 'settings'; body: TournamentUpdateInput }
   | { action: 'finish' }
-  | { action: 'delete'; confirmName: string }
+  | { action: 'delete'; id: number; confirmName: string }
 
 export function useAdminTournaments(tournamentId?: string) {
   const api = useApi()
@@ -91,12 +91,16 @@ export function useAdminTournaments(tournamentId?: string) {
       case 'create': return api<TournamentDto>(base, { ...options, method: 'POST', body: { name: change.name } })
       case 'settings': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: change.body })
       case 'finish': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: { status: 'finished' } })
-      case 'delete': return api<{ ok: true }>(detail, { ...options, method: 'DELETE', body: { confirmName: change.confirmName } })
+      case 'delete': return api<{ ok: true }>(`${base}/${change.id}`, { ...options, method: 'DELETE', body: { confirmName: change.confirmName } })
     }
   }
 
   async function save(change: TournamentChange) {
-    if (loading.value || loadError.value || (change.action === 'create' ? !tournaments.value : !tournament.value)) return
+    if (loading.value || loadError.value) return
+    if (change.action === 'create' && !tournaments.value) return
+    if ((change.action === 'settings' || change.action === 'finish') && !tournament.value) return
+    if (change.action === 'delete' && tournament.value?.id !== change.id &&
+        !tournaments.value?.some(edition => edition.id === change.id)) return
 
     let updated: TournamentDto | { ok: true } | undefined
     await panel.runSave(async () => {
@@ -107,6 +111,9 @@ export function useAdminTournaments(tournamentId?: string) {
       if (result.ok) {
         updated = result.data
         if (change.action !== 'create' && 'id' in updated) tournament.value = updated
+        if (change.action === 'delete' && tournaments.value) {
+          tournaments.value = tournaments.value.filter(edition => edition.id !== change.id)
+        }
         return true
       }
 

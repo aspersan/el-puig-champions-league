@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import type { TournamentDto } from '../../../../../server/services/tournaments'
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
+import AdminTournamentDeleteDialog from '../../../../components/admin/AdminTournamentDeleteDialog.vue'
 import AdminTournamentForm from '../../../../components/admin/AdminTournamentForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
+import AppIcon from '../../../../components/ui/AppIcon.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
+import RefreshButton from '../../../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
 import { useAdminTournaments } from '../../../../composables/useAdminTournaments'
@@ -27,8 +30,6 @@ const form = ref<ReturnType<typeof tournamentForm>>()
 const baseline = shallowRef<TournamentDto>()
 const validation = ref<ReturnType<typeof describeTournamentIssues>>()
 const dialog = ref<'delete' | 'finish'>()
-const confirmName = ref('')
-const confirmId = useId()
 const dirty = computed(() => !!form.value && !!baseline.value && tournamentFormChanged(form.value, baseline.value))
 const disabled = computed(() => !tournament.value || loading.value || saving.value || !!loadError.value)
 const knockoutLocked = computed(() => matches.value?.some(match => match.stage !== 'group') ?? false)
@@ -51,9 +52,6 @@ watch(tournament, (edition) => {
 watch(form, () => {
   validation.value = undefined
   if (saveAction.value === 'settings') clearSaveError()
-})
-watch(confirmName, () => {
-  if (saveAction.value === 'delete') clearSaveError()
 })
 
 function discard() {
@@ -87,7 +85,6 @@ async function saveSettings() {
 
 function openDialog(kind: NonNullable<typeof dialog.value>) {
   clearSaveError()
-  confirmName.value = ''
   dialog.value = kind
 }
 
@@ -97,9 +94,9 @@ function cancelDialog() {
   clearSaveError()
 }
 
-async function remove() {
-  if (disabled.value || dialog.value !== 'delete' || !confirmName.value.trim()) return
-  const deleted = await save({ action: 'delete', confirmName: confirmName.value })
+async function remove(confirmName: string) {
+  if (!tournament.value || disabled.value || dialog.value !== 'delete') return
+  const deleted = await save({ action: 'delete', id: tournament.value.id, confirmName })
   if (!deleted || !('ok' in deleted)) return
 
   if (tournament.value) resetForm(tournament.value)
@@ -120,14 +117,12 @@ async function finish() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary" :before-logout="beforeLogout">
     <div class="space-y-5">
-      <NuxtLink to="/admin/torneos" class="inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Volver a torneos</NuxtLink>
+      <NuxtLink to="/admin/torneos" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Volver a torneos</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="min-w-0 wrap-anywhere">
           <SectionHeader title="Configuración del torneo" :subtitle="tournament?.name" />
         </div>
-        <AppButton v-if="tournament" variant="secondary" :disabled="loading || saving" @click="load">
-          {{ loading ? 'Actualizando…' : 'Actualizar' }}
-        </AppButton>
+        <RefreshButton v-if="tournament" :loading="loading" :disabled="saving" @click="load" />
       </div>
       <ErrorState v-if="loadError" :message="loadError" :retryable="!missing && !tournament" @retry="load" />
       <LoadingState v-else-if="!tournament" message="Cargando el torneo…" />
@@ -148,8 +143,8 @@ async function finish() {
                 { path: 'calendario', label: 'Calendario' }, { path: 'eliminatorias', label: 'Eliminatorias' },
               ]"
               :key="path" :to="`/admin/${path}/${tournament.id}`"
-              class="inline-flex min-h-11 items-center text-sm font-semibold text-accent"
-            >{{ label }} →</NuxtLink>
+              class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"
+            >{{ label }} <AppIcon name="arrow-right" /></NuxtLink>
           </nav>
           <template v-if="tournament.status === 'in_progress'">
             <p v-if="closeBlock" class="text-sm text-muted">{{ closeBlock }}</p>
@@ -172,31 +167,15 @@ async function finish() {
         </AdminTournamentForm>
 
         <section class="border-t border-border pt-5">
-          <AppButton variant="danger" :disabled="disabled" aria-haspopup="dialog" @click="openDialog('delete')">Eliminar torneo</AppButton>
+          <AppButton variant="danger" icon="trash" :disabled="disabled" aria-haspopup="dialog" @click="openDialog('delete')">Eliminar torneo</AppButton>
         </section>
       </template>
     </div>
-    <AdminDialog v-if="tournament && dialog === 'delete'" title="Eliminar torneo" :busy="saving" @cancel="cancelDialog">
-      <form class="space-y-4" @submit.prevent="remove">
-        <p>Se eliminarán esta edición, sus grupos, equipos, plantillas y todos sus partidos, incluidos los resultados. Esta acción no se puede deshacer.</p>
-        <label :for="confirmId" class="block text-sm font-semibold wrap-anywhere">
-          Escribe <strong>{{ tournament.name }}</strong> para confirmar.
-        </label>
-        <input
-          :id="confirmId" v-model="confirmName" type="text" required :disabled="saving" autocomplete="off"
-          :aria-invalid="saveAction === 'delete' && !!saveError"
-          :aria-describedby="saveAction === 'delete' && saveError ? `${confirmId}-error` : undefined"
-          class="min-h-11 w-full min-w-0 rounded-panel border border-border bg-bg px-3 py-2 aria-invalid:border-danger"
-        >
-        <p v-if="saveAction === 'delete' && saveError" :id="`${confirmId}-error`" role="alert" class="text-sm text-danger">{{ saveError }}</p>
-        <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving" @click="cancelDialog">Cancelar</AppButton>
-          <AppButton type="submit" variant="danger" :disabled="disabled || !confirmName.trim()">
-            {{ saving ? 'Eliminando…' : 'Eliminar torneo' }}
-          </AppButton>
-        </div>
-      </form>
-    </AdminDialog>
+    <AdminTournamentDeleteDialog
+      v-if="tournament && dialog === 'delete'" :name="tournament.name" :busy="saving" :disabled="disabled"
+      :error="saveAction === 'delete' ? saveError : ''"
+      @cancel="cancelDialog" @confirm="remove" @edit="clearSaveError"
+    />
     <AdminDialog v-else-if="dialog === 'finish'" title="Finalizar torneo" :busy="saving" @cancel="cancelDialog">
       <div class="space-y-4">
         <p>¿Finalizar el torneo? La edición seguirá visible en la web pública y se podrá corregir.</p>
