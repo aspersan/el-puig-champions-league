@@ -35,7 +35,7 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 
 | Ruta | Contenido |
 |---|---|
-| `/` | Portada: nombre, edición, lugar, estadísticas (grupos, equipos, jugadores, campeón), botones "Ver jornadas" y "En directo". |
+| `/` | Portada de ancho completo: nombre, edición, fecha y lugar, cifras de grupos, equipos, jugadores y campeón cuando exista, botones «Ver jornadas» y «En directo» y tarjeta de marcador si hay un partido en juego. |
 | `/equipos`, `/equipos/[id]` | Lista y ficha con plantilla (sin correo del capitán). |
 | `/jugadores` | Lista de jugadores por equipo. |
 | `/grupos` | Grupos con sus equipos. |
@@ -51,6 +51,10 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 **Barra de administración en la TV:** al pasar el ratón por la pestaña de TV aparece una barra de acciones solo si hay sesión de administración; los espectadores no la ven. Permite alternar modo y panel. La pantalla hace polling cada 3 s con `?since=<revision>`, conserva los últimos datos si falla una petición y reintenta según el protocolo de `ARCHITECTURE.md` §3.
 
 **Móvil:** el menú se pliega en hamburguesa; las tarjetas de partido pasan a una columna.
+
+**Escudos:** `TeamBadge` respeta el escudo indicado en los datos. Si falta, busca `public/escudos/<slug>.webp`: nombre en minúsculas, sin tildes, con cada secuencia fuera de `a-z0-9` convertida en un guion y sin guiones en los extremos. Cuando no hay imagen se muestra un emblema con iniciales, color de camiseta y contraste suficiente. Las imágenes conservan su proporción dentro de un cuadro. Para comprobar los archivos de un torneo publicado en una instancia local: `node --import tsx scripts/check-team-crests.ts --tournament <id>`.
+
+**Portada:** el fondo usa `public/brand/estadio.webp` con un degradado legible que también funciona si falla la imagen. El vídeo decorativo `public/brand/portada-lateral.mp4` se distribuye fuera de Git; se recomienda vertical, sin sonido, de 6 a 10 s y hasta 1,5 MB. Se reproduce en escritorio y tableta con un control de pausa. En móvil no se solicita; con movimiento reducido se usa solo el cartel opcional `public/brand/portada-lateral.jpg`. Si no hay medios laterales se oculta el marco.
 
 ## 5. Pantallas de administración
 

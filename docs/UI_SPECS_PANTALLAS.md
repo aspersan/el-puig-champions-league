@@ -1,6 +1,6 @@
 # Especificaciones de pantallas — Fase 11
 
-Fuente: Figma "Champions" (lectura del 2026-12-09) + correcciones de docs/UI_DESIGN.md. Si este documento y el Figma discrepan, manda este documento. Todos los textos, cifras, fechas y nombres salen de los datos de la API; nunca se escriben fijos. Textos de interfaz en español.
+Fuente: Figma "Champions" (lectura del 2026-12-09) + correcciones de docs/UI_DESIGN.md. Si este documento y el Figma discrepan, manda este documento. Las cifras, fechas y nombres del torneo salen de la API; la portada tiene textos editoriales en `app/content/inicio.ts`. Textos de interfaz en español.
 
 ## Reglas comunes
 
@@ -8,7 +8,7 @@ Fuente: Figma "Champions" (lectura del 2026-12-09) + correcciones de docs/UI_DES
 - Contenedor de contenido: ancho máx. 1440, márgenes laterales de 62 px en escritorio y 16 px en móvil.
 - Cabecera de página pública (todas menos /directo): "eyebrow" pequeño en cian y mayúsculas, título grande Barlow Condensed Bold en mayúsculas, subtítulo en gris azulado. Pie: línea fina superior, a la izquierda "EL PUIG CHAMPIONS LEAGUE {año}", a la derecha "Institut Puig Castellar · Santa Coloma de Gramenet".
 - Se elimina de todas las pantallas: enlace público a Administración, cronómetro, "Pista principal", registro de goleadores, contraseña demo, chip "SIMULACIÓN ELIMINATORIA" (solo es de maqueta).
-- Escudo: imagen del equipo; si no hay, círculo con iniciales sobre color de superficie.
+- Escudo: imagen indicada por el equipo, imagen local por nombre o emblema generado con sus iniciales y el color de camiseta.
 - Nombre de equipo: Barlow Condensed Bold, mayúsculas. Si el equipo aún no existe en un cruce, mostrar la etiqueta (homeLabel/awayLabel) en gris y sin escudo.
 - Estados de partido: `scheduled` → "PRÓXIMAMENTE" (marcador "— : —"), `live` → "EN DIRECTO" en verde, `finished` → "FINALIZADO".
 - Las horas son orientativas: mostrar solo la hora en los partidos no jugados ("09:20"), sin etiqueta adicional; en partidos finalizados no hace falta. En /jornadas, bajo el subtítulo, se añade la nota pequeña "Los horarios son orientativos y pueden variar."
@@ -118,6 +118,8 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 - **Publicar torneo:** disponible en borrador cuando hay calendario de grupos y todos esos partidos tienen hora. La confirmación indica: "Toda la edición pasará a ser pública y no se inicia ningún partido." Para ediciones visibles: "Los cambios guardados se verán en la web pública."
 - Ambas pantallas cargan al entrar, al pulsar "Actualizar" y tras un guardado confirmado. Una escritura a la vez, sin reintentos automáticos de escritura. En caso de error se conservan los datos de la última carga correcta, se muestra un mensaje en español y se puede actualizar manualmente. Se pide confirmación al abandonar formularios o vistas previas sin guardar.
 
-## Inicio y móvil — prioridad 5 (después)
+## Inicio
 
-Inicio: héroe con título "EL PUIG / CHAMPIONS LEAGUE" (acento naranja a la izquierda), subtítulo con la edición, botones "Ver jornadas →" y "● En directo", bloque "INSTITUT PUIG CASTELLAR · Santa Coloma de Gramenet · Barcelona" y franja de cifras (4 grupos, 16 equipos, 112 jugadores, 1 campeón) **calculadas de los datos**; el "1 campeón" solo si hay campeón. Móvil: botones a todo el ancho, cifras en una línea ("16 EQUIPOS · 112 JUGADORES · 1 CAMPEÓN"). Insignia "FP · FORMACIÓN PROFESIONAL" solo si el dato existe en el torneo; si no, omitir. Menú móvil: panel a pantalla completa con los mismos enlaces.
+- Cabecera de ancho completo con foto del estadio, degradado oscuro, insignia «FP · FORMACIÓN PROFESIONAL» y título del torneo en Barlow con acento naranja. Los textos editoriales viven en `app/content/inicio.ts`; se priorizan el nombre, la edición, la fecha y el lugar publicados. El título puede ocupar más de dos líneas si el nombre es largo.
+- «Ver jornadas →» y «En directo» se apilan a todo el ancho en móvil. Si hay un partido en directo, la tarjeta bajo los botones muestra el marcador, los escudos y el grupo/jornada o la fase, y enlaza al directo. Si falla la conexión conserva el último marcador y deja de animar la indicación de directo.
+- Debajo se muestran grupos, equipos y jugadores; el campeón solo aparece cuando se conoce. Las cifras se animan una vez al aparecer, con el valor final disponible para lectores de pantalla y sin animación con movimiento reducido.
