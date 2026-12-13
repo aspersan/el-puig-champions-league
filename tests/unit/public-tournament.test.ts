@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatGroupLabel,
+  groupFixtureCounts,
+  groupNamesById,
   groupSchedule,
+  groupStageSubtitle,
   homeChampion,
   homePlayerCount,
   homeTitleLines,
@@ -83,6 +86,42 @@ describe('standings display', () => {
   it('uses the configured starting round and number of advancing teams', () => {
     expect(standingsSubtitle({ knockoutStart: 'quarterfinal', qualifiersPerGroup: 2 }))
       .toBe('Los 2 primeros de cada grupo avanzan a cuartos de final')
+  })
+})
+
+describe('public group cards', () => {
+  const team = { id: 1, name: 'Prisma', badgePath: null, shirtColor: null }
+  const group = { teams: [team, { ...team, id: 2 }] }
+
+  it('uses the group name without a leading Grupo label for team facts', () => {
+    expect(groupNamesById([
+      { id: 1, name: 'Grupo A' }, { id: 2, name: 'Norte' }, { id: 3, name: 'Amigos del Grupo A' },
+    ])).toEqual(new Map([[1, 'A'], [2, 'Norte'], [3, 'Amigos del Grupo A']]))
+    expect(groupNamesById(undefined).size).toBe(0)
+  })
+
+  it('uses the group sizes, qualification places and configured destination', () => {
+    expect(groupStageSubtitle([group, group], { qualifiersPerGroup: 1, knockoutStart: 'semifinal' }))
+      .toBe('2 grupos de 2 equipos. El líder de cada grupo avanza a semifinales.')
+    expect(groupStageSubtitle([group], { qualifiersPerGroup: 2, knockoutStart: 'quarterfinal' }))
+      .toBe('1 grupo de 2 equipos. Los 2 primeros de cada grupo avanzan a cuartos de final.')
+  })
+
+  it('omits a uniform size or specific qualification details when unavailable', () => {
+    expect(groupStageSubtitle([group, { teams: [] }])).toBe('2 grupos con distinto número de equipos.')
+    expect(groupStageSubtitle([group], { qualifiersPerGroup: 1 }))
+      .toBe('1 grupo de 2 equipos. El líder de cada grupo avanza a la siguiente fase.')
+    expect(groupStageSubtitle(undefined)).toBe('Consulta el reparto de equipos en la fase de grupos.')
+  })
+
+  it('counts only fixtures that belong to a group in the group stage', () => {
+    expect(groupFixtureCounts([
+      match,
+      { ...match, id: 2, groupId: 2 },
+      { ...match, id: 3, groupId: 3 },
+      { ...match, id: 4, stage: 'final' },
+      { ...match, id: 5, groupId: null },
+    ])).toEqual(new Map([[2, 2], [3, 1]]))
   })
 })
 

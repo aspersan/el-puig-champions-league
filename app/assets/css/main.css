@@ -57,6 +57,11 @@
   }
 }
 
+@utility public-team-surface {
+  background-color: var(--color-surface);
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--color-card) 32%, var(--color-surface)), var(--color-surface));
+}
+
 @keyframes home-live-pulse {
   from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 70%, transparent); }
   to { box-shadow: 0 0 0 .45rem transparent; }

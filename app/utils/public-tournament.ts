@@ -1,4 +1,5 @@
 import type { MatchDto, MatchStage } from '../../server/services/calendar'
+import type { GroupDto } from '../../server/services/groups'
 import type { PublicTournamentDto } from '../../server/services/tournaments'
 import type { TeamSummaryDto } from '../../server/services/teams'
 
@@ -39,6 +40,46 @@ export function tournamentChampion(final: MatchDto | undefined, recordedChampion
 
 export function formatGroupLabel(name: string): string {
   return /^grupo(?:\s|$)/i.test(name) ? name : `Grupo ${name}`
+}
+
+export function groupDisplayName(name: string): string {
+  return name.replace(/^grupo\s+/i, '')
+}
+
+export function groupNamesById(groups: readonly Pick<GroupDto, 'id' | 'name'>[] | undefined) {
+  return new Map(groups?.map(({ id, name }) => [id, groupDisplayName(name)]))
+}
+
+export function groupFixtureCounts(matches: readonly Pick<MatchDto, 'stage' | 'groupId'>[]) {
+  const counts = new Map<number, number>()
+  for (const { stage, groupId } of matches) {
+    if (stage === 'group' && groupId !== null) counts.set(groupId, (counts.get(groupId) ?? 0) + 1)
+  }
+  return counts
+}
+
+export function groupStageSubtitle(
+  groups: readonly Pick<GroupDto, 'teams'>[] | undefined,
+  rules?: Partial<Pick<PublicTournamentDto, 'knockoutStart' | 'qualifiersPerGroup'>>,
+): string {
+  const firstGroup = groups?.[0]
+  if (!groups || !firstGroup) return 'Consulta el reparto de equipos en la fase de grupos.'
+
+  const size = firstGroup.teams.length
+  const label = groups.length === 1 ? '1 grupo' : `${groups.length} grupos`
+  const summary = groups.every(group => group.teams.length === size)
+    ? `${label} de ${size} ${size === 1 ? 'equipo' : 'equipos'}.`
+    : `${label} con distinto número de equipos.`
+
+  const count = rules?.qualifiersPerGroup
+  if (!count) return summary
+
+  const round = rules.knockoutStart === 'quarterfinal' ? 'cuartos de final'
+    : rules.knockoutStart === 'semifinal' ? 'semifinales'
+      : 'la siguiente fase'
+  const advancement = count === 1 ? `El líder de cada grupo avanza a ${round}.`
+    : `Los ${count} primeros de cada grupo avanzan a ${round}.`
+  return `${summary} ${advancement}`
 }
 
 export function standingsSubtitle(

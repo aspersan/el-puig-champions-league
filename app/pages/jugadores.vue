@@ -1,14 +1,61 @@
 <script setup lang="ts">
+import PublicRosterCard from '../components/public/PublicRosterCard.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
+import ErrorState from '../components/ui/ErrorState.vue'
+import LoadingState from '../components/ui/LoadingState.vue'
 import SectionHeader from '../components/ui/SectionHeader.vue'
+import { usePublicDirectory } from '../composables/usePublicDirectory'
+import { usePublicTeamRosters } from '../composables/usePublicTeamRosters'
+import { groupNamesById } from '../utils/public-tournament'
 
-definePageMeta({ layout: 'public' })
+definePageMeta({ layout: false })
 useHead({ title: 'Jugadores · El Puig Champions League' })
+const { tournament, tournamentId, data, related, loading, failed, retry } = usePublicDirectory('teams')
+const teams = computed(() => data.value?.teams)
+const groupNames = computed(() => groupNamesById(related.value?.groups))
+const { rosters, retryRoster } = usePublicTeamRosters(tournamentId, teams)
+const route = useRoute()
+const highlightedTeamId = ref<number>()
+let highlightTimer: ReturnType<typeof setTimeout> | undefined
+
+watch([() => route.hash, teams], ([hash, currentTeams]) => {
+  clearTimeout(highlightTimer)
+  highlightedTeamId.value = undefined
+  const team = currentTeams?.find(team => hash === `#equipo-${team.id}`)
+  if (!team) return
+
+  const target = document.getElementById(`equipo-${team.id}`)
+  if (!target) return
+
+  target.focus({ preventScroll: true })
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth' })
+  highlightedTeamId.value = team.id
+  highlightTimer = setTimeout(() => { highlightedTeamId.value = undefined }, 1600)
+}, { flush: 'post' })
+
+onUnmounted(() => clearTimeout(highlightTimer))
 </script>
 
 <template>
-  <div class="space-y-5">
-    <SectionHeader title="Jugadores" />
-    <EmptyState message="La sección de jugadores estará disponible próximamente." />
-  </div>
+  <NuxtLayout name="public" :year="tournament?.year ?? undefined" sticky-header>
+    <div class="space-y-6">
+      <SectionHeader eyebrow="Los protagonistas" title="Jugadores" subtitle="Plantillas oficiales · El capitán aparece en primer lugar." />
+      <LoadingState v-if="loading" message="Cargando los equipos…" />
+      <ErrorState v-else-if="failed" message="No se han podido cargar los equipos." retryable @retry="retry" />
+      <EmptyState v-else-if="!tournament" message="No hay ningún torneo publicado." />
+      <EmptyState v-else-if="!teams?.length" message="Todavía no hay equipos publicados." />
+      <div v-else class="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <PublicRosterCard
+          v-for="team in teams"
+          :key="team.id"
+          :team="team"
+          :group-name="team.groupId === null ? undefined : groupNames.get(team.groupId)"
+          :roster="rosters.get(team.id)"
+          :highlighted="highlightedTeamId === team.id"
+          @retry="retryRoster(team.id)"
+        />
+      </div>
+    </div>
+  </NuxtLayout>
 </template>

@@ -11,7 +11,7 @@ const props = withDefaults(defineProps<{
   name: string
   src?: string | null
   shirtColor?: string | null
-  size?: 'small' | 'medium' | 'large'
+  size?: 'small' | 'medium' | 'medium-large' | 'large' | 'extra-large'
   decorative?: boolean
   lazy?: boolean
 }>(), { size: 'medium' })
@@ -28,7 +28,9 @@ function markMissing(event: Event) {
 const sizeClasses = {
   small: 'size-7 text-xs',
   medium: 'size-11 text-lg',
+  'medium-large': 'size-13 text-xl',
   large: 'size-16 text-2xl',
+  'extra-large': 'size-18 text-2xl',
 }
 </script>
 

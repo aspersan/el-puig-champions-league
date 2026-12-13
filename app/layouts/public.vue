@@ -2,7 +2,7 @@
 import AppIcon from '../components/ui/AppIcon.vue'
 import AppLogo from '../components/ui/AppLogo.vue'
 
-defineProps<{ year?: number; fullBleed?: boolean }>()
+defineProps<{ year?: number; fullBleed?: boolean; stickyHeader?: boolean }>()
 
 const links = [
   { to: '/', label: 'Inicio' },
@@ -31,7 +31,7 @@ function dismissMenu() {
 
 <template>
   <div class="flex min-h-screen flex-col bg-bg font-sans text-fg">
-    <header class="relative z-10 border-b border-border bg-surface" @keydown.esc="dismissMenu">
+    <header class="z-10 border-b border-border bg-surface" :class="stickyHeader ? 'sticky top-0' : 'relative'" @keydown.esc="dismissMenu">
       <div class="mx-auto flex min-h-20 max-w-shell items-center gap-4 px-gutter lg:px-gutter-wide">
         <button
           ref="menuButton"

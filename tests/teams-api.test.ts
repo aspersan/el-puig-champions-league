@@ -14,7 +14,10 @@ import adminApplyTeamImportHandler from '../server/api/admin/tournaments/[id]/te
 import adminPreviewTeamImportHandler from '../server/api/admin/tournaments/[id]/teams/import/preview.post'
 import publicGetTeamHandler from '../server/api/tournaments/[id]/teams/[teamId].get'
 import publicListTeamsHandler from '../server/api/tournaments/[id]/teams/index.get'
+import publicListGroupsHandler from '../server/api/tournaments/[id]/groups/index.get'
+import publicListTournamentsHandler from '../server/api/tournaments/index.get'
 import {
+  groups,
   matches,
   players,
   teams,
@@ -301,6 +304,8 @@ beforeAll(async () => {
   const router = createRouter()
 
   router.post('/api/admin/login', loginHandler)
+  router.get('/api/tournaments', publicListTournamentsHandler)
+  router.get('/api/tournaments/:id/groups', publicListGroupsHandler)
   router.get('/api/tournaments/:id/teams', publicListTeamsHandler)
   router.get('/api/tournaments/:id/teams/:teamId', publicGetTeamHandler)
   router.get('/api/admin/tournaments/:id/teams', adminListTeamsHandler)
@@ -1396,6 +1401,47 @@ describe('team validation', () => {
 })
 
 describe('public teams API', () => {
+  it('only exposes published directory data and excludes private fields at every step', async () => {
+    const notes = 'Nota privada de prueba'
+    const email = 'capitan-privado@example.test'
+    const draftName = 'Borrador privado de prueba'
+    const published = seedTournament({ status: 'in_progress', notes })
+    const draft = seedTournament({ name: draftName, status: 'draft', notes })
+    const team = seedTeam(published.id, { captainEmail: email }, { captain: 'Prisma', players: ['Eco del Alba'] })
+    const draftTeam = seedTeam(draft.id, { name: draftName, captainEmail: email }, { captain: draftName, players: [] })
+    const group = testDatabase.db.insert(groups)
+      .values({ tournamentId: published.id, name: 'Grupo A', sortOrder: 1 })
+      .returning().get()
+    testDatabase.db.update(teams).set({ groupId: group.id }).where(eq(teams.id, team.id)).run()
+
+    const responses = await Promise.all([
+      '/api/tournaments',
+      `/api/tournaments/${published.id}/groups`,
+      `/api/tournaments/${published.id}/teams`,
+      `/api/tournaments/${published.id}/teams/${team.id}`,
+    ].map(path => request(path, { origin: null })))
+    const bodies = await Promise.all(responses.map(async (response) => {
+      expect(response.status).toBe(200)
+      const body = await response.text()
+      for (const privateValue of ['"notes"', notes, '"captainEmail"', email, '"tiebreakOverride"', draftName]) {
+        expect(body).not.toContain(privateValue)
+      }
+      return JSON.parse(body)
+    }))
+    expect(bodies[0]).toMatchObject({ current: published.id, tournaments: [expect.objectContaining({ id: published.id })] })
+    expect(bodies[1]).toMatchObject({ groups: [{ teams: [{ id: team.id }] }] })
+    expect(bodies[2]).toMatchObject({ teams: [{ id: team.id }] })
+    expect(bodies[3]).toMatchObject({
+      players: [{ name: 'Prisma', isCaptain: true }, { name: 'Eco del Alba', isCaptain: false }],
+    })
+
+    for (const endpoint of ['groups', 'teams', `teams/${draftTeam.id}`]) {
+      const response = await request(`/api/tournaments/${draft.id}/${endpoint}`, { origin: null })
+      expect(response.status).toBe(404)
+      expect(await response.json()).toEqual({ error: 'not_found' })
+    }
+  })
+
   it('lists public summaries without private fields or other tournaments', async () => {
     const visible = seedTournament({
       name: 'Visible',
