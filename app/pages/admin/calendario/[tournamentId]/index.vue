@@ -3,6 +3,7 @@ import type { MatchDto } from '../../../../../server/services/calendar'
 import AdminCalendarSettings from '../../../../components/admin/AdminCalendarSettings.vue'
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminMatchTimeForm from '../../../../components/admin/AdminMatchTimeForm.vue'
+import AdminTournamentSwitcher from '../../../../components/admin/AdminTournamentSwitcher.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import AppIcon from '../../../../components/ui/AppIcon.vue'
 import RefreshButton from '../../../../components/ui/RefreshButton.vue'
@@ -27,7 +28,7 @@ useHead({ title: 'Calendario · El Puig Champions League', meta: [{ name: 'robot
 type Dialog = { kind: 'generate' | 'delete' | 'publish' } | { kind: 'time'; match: MatchDto }
 const tournamentId = String(useRoute().params.tournamentId)
 const {
-  tournament, tournamentSummary, membership, matches, loading, missing, sessionExpired, loadError, saveError,
+  tournament, tournamentSummary, membership, matches, loading, missing, tournamentUnavailable, sessionExpired, loadError, saveError,
   timingErrors, saveState, saving, savingAction, clearSaveError, load, save,
 } = useAdminCalendar(tournamentId)
 const disabled = computed(() => saving.value || loading.value || missing.value)
@@ -195,17 +196,22 @@ async function saveTime() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary" :before-logout="beforeLogout">
     <div class="space-y-5">
-      <NuxtLink to="/admin/calendario" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
-        <div class="min-w-0 wrap-anywhere"><SectionHeader title="Calendario" :subtitle="tournament?.name" /></div>
-        <div v-if="matches" class="flex flex-wrap gap-2">
+        <div class="min-w-0 space-y-2">
+          <SectionHeader title="Calendario" />
+          <AdminTournamentSwitcher
+            section="calendario" :tournament-id="tournamentId" :name="tournament?.name"
+            :unavailable="tournamentUnavailable" :disabled="saving" @session-expired="sessionExpired = true"
+          />
+        </div>
+        <div v-if="matches && !tournamentUnavailable" class="flex flex-wrap gap-2">
           <RefreshButton :loading="loading" :disabled="saving || missing" @click="load" />
           <NuxtLink :to="`/admin/grupos/${tournamentId}`" class="inline-flex min-h-11 items-center gap-2 px-2 text-sm font-semibold text-accent">Ver grupos <AppIcon name="arrow-right" /></NuxtLink>
         </div>
       </div>
-      <ErrorState v-if="loadError" :message="loadError" :retryable="!matches && !missing" @retry="load" />
-      <LoadingState v-else-if="!matches" message="Cargando el calendario…" />
-      <template v-if="tournament && matches">
+      <ErrorState v-if="loadError && !tournamentUnavailable" :message="loadError" :retryable="!matches && !missing" @retry="load" />
+      <LoadingState v-else-if="!matches && !tournamentUnavailable" message="Cargando el calendario…" />
+      <template v-if="tournament && matches && !tournamentUnavailable">
         <AdminCalendarSettings
           v-model="settings"
           :errors="settingsValidation?.fields ?? timingErrors"

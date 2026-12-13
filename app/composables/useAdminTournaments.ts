@@ -1,5 +1,5 @@
 import type { MatchDto } from '../../server/services/calendar'
-import type { TournamentDto } from '../../server/services/tournaments'
+import type { AdminTournamentListDto, TournamentDto } from '../../server/services/tournaments'
 import type { TournamentUpdateInput } from '../../server/validation/tournament'
 import { isTeamRouteId } from '../utils/admin-teams'
 import { describeTournamentError, describeTournamentIssues } from '../utils/admin-tournaments'
@@ -11,15 +11,22 @@ type TournamentChange =
   | { action: 'settings'; body: TournamentUpdateInput }
   | { action: 'finish' }
   | { action: 'delete'; id: number; confirmName: string }
+  | { action: 'setActive'; tournamentId: number | null }
 
-export function useAdminTournaments(tournamentId?: string) {
+export function useAdminTournaments(tournamentId?: string, config: {
+  immediate?: boolean
+  onSessionExpired?: () => void
+} = {}) {
   const api = useApi()
   const panel = useAdminSaveState()
   const base = '/api/admin/tournaments'
   const detail = `${base}/${encodeURIComponent(tournamentId ?? '')}`
   const request = new AbortController()
   const options = { retry: 0, timeout: 10000, signal: request.signal }
-  const tournaments = shallowRef<TournamentDto[]>()
+  const list = shallowRef<AdminTournamentListDto>()
+  const tournaments = computed(() => list.value?.tournaments)
+  const defaultTournamentId = computed(() => list.value?.defaultTournamentId ?? null)
+  const publicCurrentId = computed(() => list.value?.publicCurrentId ?? null)
   const tournament = shallowRef<TournamentDto>()
   const matches = shallowRef<MatchDto[]>()
   const loading = ref(false)
@@ -32,6 +39,7 @@ export function useAdminTournaments(tournamentId?: string) {
 
   function expireSession() {
     sessionExpired.value = true
+    config.onSessionExpired?.()
     return panel.redirectToLogin()
   }
 
@@ -47,9 +55,9 @@ export function useAdminTournaments(tournamentId?: string) {
     loadError.value = ''
     try {
       if (tournamentId === undefined) {
-        const result = await api<{ tournaments: TournamentDto[] }>(base, options)
+        const result = await api<AdminTournamentListDto>(base, options)
         if (request.signal.aborted) return
-        if (result.ok) tournaments.value = result.data.tournaments
+        if (result.ok) list.value = result.data
         else if (result.status === 401) await expireSession()
         else loadError.value = describeTournamentError(result.error, 'read')
         return
@@ -92,17 +100,20 @@ export function useAdminTournaments(tournamentId?: string) {
       case 'settings': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: change.body })
       case 'finish': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: { status: 'finished' } })
       case 'delete': return api<{ ok: true }>(`${base}/${change.id}`, { ...options, method: 'DELETE', body: { confirmName: change.confirmName } })
+      case 'setActive': return api<{ activeTournamentId: number | null }>(`${base}/active`, {
+        ...options, method: 'PUT', body: { tournamentId: change.tournamentId },
+      })
     }
   }
 
   async function save(change: TournamentChange) {
     if (loading.value || loadError.value) return
-    if (change.action === 'create' && !tournaments.value) return
+    if ((change.action === 'create' || change.action === 'setActive') && !list.value) return
     if ((change.action === 'settings' || change.action === 'finish') && !tournament.value) return
     if (change.action === 'delete' && tournament.value?.id !== change.id &&
         !tournaments.value?.some(edition => edition.id === change.id)) return
 
-    let updated: TournamentDto | { ok: true } | undefined
+    let updated: TournamentDto | { ok: true } | { activeTournamentId: number | null } | undefined
     await panel.runSave(async () => {
       clearSaveError()
       saveAction.value = change.action
@@ -111,8 +122,11 @@ export function useAdminTournaments(tournamentId?: string) {
       if (result.ok) {
         updated = result.data
         if (change.action !== 'create' && 'id' in updated) tournament.value = updated
-        if (change.action === 'delete' && tournaments.value) {
-          tournaments.value = tournaments.value.filter(edition => edition.id !== change.id)
+        if (change.action === 'delete' && list.value) {
+          list.value = {
+            ...list.value,
+            tournaments: list.value.tournaments.filter(edition => edition.id !== change.id),
+          }
         }
         return true
       }
@@ -130,11 +144,22 @@ export function useAdminTournaments(tournamentId?: string) {
     return updated
   }
 
-  onMounted(load)
+  async function setActive(tournamentId: number | null) {
+    const updated = await save({ action: 'setActive', tournamentId })
+    if (!updated || !('activeTournamentId' in updated)) return false
+
+    await load()
+    // The write succeeded; an unsuccessful read must not leave the old badges visible.
+    if (loadError.value) list.value = undefined
+    return true
+  }
+
+  if (config.immediate !== false) onMounted(load)
   onUnmounted(() => request.abort())
 
   return {
-    ...panel, tournaments, tournament, matches, loading, missing, sessionExpired,
-    loadError, saveError, saveAction, fieldErrors, load, save, clearSaveError,
+    ...panel, list, tournaments, defaultTournamentId, publicCurrentId,
+    tournament, matches, loading, missing, sessionExpired,
+    loadError, saveError, saveAction, fieldErrors, load, save, setActive, clearSaveError,
   }
 }

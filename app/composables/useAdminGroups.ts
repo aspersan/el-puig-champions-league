@@ -31,6 +31,7 @@ export function useAdminGroups(tournamentId: string) {
   const loadError = ref('')
   const saveError = ref('')
   const missing = ref(false)
+  const tournamentUnavailable = ref(false)
   const sessionExpired = ref(false)
   const locks = computed(() => groupFixtureLocks(matches.value))
   const tournamentSummary = computed(() => tournament.value
@@ -62,6 +63,7 @@ export function useAdminGroups(tournamentId: string) {
       if (request.signal.aborted) return
       if (edition.ok && groups.ok && fixtures.ok) {
         missing.value = false
+        tournamentUnavailable.value = false
         tournament.value = edition.data
         membership.value = groups.data
         matches.value = fixtures.data.matches
@@ -75,6 +77,7 @@ export function useAdminGroups(tournamentId: string) {
       const failure = failures[0]
       if (!failure) return
       missing.value = failures.some(result => result.status === 404 || result.status === 400)
+      tournamentUnavailable.value = failures.some(result => result.status === 404 && result.error.error === 'not_found')
       loadError.value = describeGroupError(failure.error, 'read')
     } finally {
       loading.value = false
@@ -133,7 +136,7 @@ export function useAdminGroups(tournamentId: string) {
   onUnmounted(() => request.abort())
 
   return {
-    ...panel, tournament, tournamentSummary, membership, locks, loading, previewing, missing, sessionExpired,
+    ...panel, tournament, tournamentSummary, membership, locks, loading, previewing, missing, tournamentUnavailable, sessionExpired,
     loadError, saveError, clearSaveError, load, preview, save,
   }
 }

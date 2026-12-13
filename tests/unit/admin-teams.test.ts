@@ -3,7 +3,6 @@ import {
   buildRosterPayload,
   buildTeamCreate,
   buildTeamPatch,
-  defaultTeamTournament,
   describeTeamError,
   describeTeamIssues,
   filterTeams,
@@ -103,16 +102,6 @@ describe('admin team navigation and filtering', () => {
     expect(filterTeams(teams, ' cOmEtA  ')).toEqual([teams[0], teams[2]])
     expect(filterTeams(teams, '   ')).toEqual(teams)
     expect(filterTeams(teams, 'Órbita')).toEqual([])
-  })
-
-  it('prefers the first running tournament, then the first finished one, never a draft', () => {
-    const draft = { id: 3, status: 'draft' } as const
-    const closed = { id: 2, status: 'finished' } as const
-    const active = { id: 1, status: 'in_progress' } as const
-    expect(defaultTeamTournament([draft, closed, active])).toEqual(active)
-    expect(defaultTeamTournament([draft, closed])).toEqual(closed)
-    expect(defaultTeamTournament([draft])).toBeUndefined()
-    expect(defaultTeamTournament([])).toBeUndefined()
   })
 
   it('rejects invalid IDs before interpolating API paths', () => {

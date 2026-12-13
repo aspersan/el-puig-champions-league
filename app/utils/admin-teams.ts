@@ -1,4 +1,3 @@
-import type { TournamentDto } from '../../server/services/tournaments'
 import type { TeamDto, TeamPlayerDto } from '../../server/services/teams'
 import type { ApiErrorBody, ApiIssue } from '../../server/utils/http-errors'
 import { rosterSchema, teamCreateSchema, type RosterInput, type TeamCreateInput, type TeamCreateWithRosterInput, type TeamUpdateInput } from '../../server/validation/team'
@@ -166,10 +165,4 @@ export function filterTeams<T extends { name: string }>(teams: readonly T[], que
 
 export function isTeamRouteId(id: string): boolean {
   return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))
-}
-
-// The admin endpoint already sorts by date (undated last) and then by ID, descending.
-export function defaultTeamTournament(tournaments: readonly Pick<TournamentDto, 'id' | 'status'>[]) {
-  return tournaments.find(tournament => tournament.status === 'in_progress')
-    ?? tournaments.find(tournament => tournament.status === 'finished')
 }

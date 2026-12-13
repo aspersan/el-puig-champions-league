@@ -1,5 +1,5 @@
 import type { MatchDto } from '../../server/services/calendar'
-import type { TournamentDto } from '../../server/services/tournaments'
+import type { AdminTournamentListDto, TournamentDto } from '../../server/services/tournaments'
 import type { ApiErrorBody, ApiIssue } from '../../server/utils/http-errors'
 import { tournamentCreateSchema, tournamentUpdateSchema } from '../../server/validation/tournament'
 
@@ -8,6 +8,25 @@ export const tournamentStatusLabels = {
   in_progress: 'En curso',
   finished: 'Finalizado',
 } satisfies Record<TournamentDto['status'], string>
+
+export type AdminTournamentListItem = AdminTournamentListDto['tournaments'][number]
+export type AdminTournamentSection = 'equipos' | 'grupos' | 'calendario' | 'eliminatorias'
+
+export function adminTournamentPath(section: AdminTournamentSection, tournamentId: number) {
+  return `/admin/${section}/${tournamentId}`
+}
+
+export function tournamentSelectionBadge(
+  edition: Pick<AdminTournamentListItem, 'id' | 'isActive'>,
+  defaultTournamentId: number | null,
+) {
+  if (edition.isActive) return 'Activo'
+  if (edition.id === defaultTournamentId) return 'Predeterminado'
+}
+
+export function recoveredTournamentId(defaultId: number | null, unavailableId: string) {
+  return defaultId !== null && String(defaultId) !== unavailableId ? defaultId : null
+}
 
 export const tiebreakerLabels = {
   points: 'Puntos',
@@ -44,7 +63,7 @@ export type TournamentForm = ReturnType<typeof tournamentForm>
 type Field = keyof TournamentForm
 type FieldErrors = Partial<Record<Field, string>>
 type FieldIssue = Pick<ApiIssue, 'code'> & { path: string | readonly PropertyKey[] }
-export type TournamentAction = 'create' | 'settings' | 'finish' | 'delete'
+export type TournamentAction = 'create' | 'settings' | 'finish' | 'delete' | 'setActive'
 
 const durationMessage = 'Introduce una duración de entre 1 y 240 minutos.'
 const pointsMessage = 'Introduce un número entero entre 0 y 20.'
@@ -127,6 +146,15 @@ export function describeTournamentIssues(issues: readonly FieldIssue[] = []) {
 }
 
 export function describeTournamentError(error: ApiErrorBody, action: TournamentAction | 'read') {
+  if (action === 'setActive') {
+    switch (error.error) {
+      case 'invalid_request': return 'Selecciona un torneo válido.'
+      case 'not_found': return 'El torneo ya no está disponible. Actualiza la lista.'
+      case 'unauthorized': return 'La sesión ha caducado. Vuelve a iniciar sesión.'
+      default: return 'No se pudo confirmar el cambio. Actualiza la lista antes de volver a intentarlo.'
+    }
+  }
+
   switch (error.error) {
     case 'invalid_id': return 'El enlace no es válido.'
     case 'not_found': return 'El torneo ya no está disponible.'

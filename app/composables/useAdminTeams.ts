@@ -12,15 +12,14 @@ type TeamChange = { method: 'POST'; body: TeamCreateWithRosterInput }
   | { method: 'PUT'; body: RosterInput }
   | { method: 'DELETE' }
 
-export function useAdminTeams(tournamentId?: string, teamId?: string) {
+export function useAdminTeams(tournamentId: string, teamId?: string) {
   const api = useApi()
   const panel = useAdminSaveState()
   const baseUrl = '/api/admin/tournaments'
-  const tournamentUrl = `${baseUrl}/${encodeURIComponent(tournamentId ?? '')}`
+  const tournamentUrl = `${baseUrl}/${encodeURIComponent(tournamentId)}`
   const teamsUrl = `${tournamentUrl}/teams`
   const teamUrl = `${teamsUrl}/${encodeURIComponent(teamId ?? '')}`
   const request = new AbortController()
-  const tournaments = shallowRef<TournamentDto[]>()
   const tournament = shallowRef<TournamentDto>()
   const teams = shallowRef<TeamSummaryDto[]>()
   const team = shallowRef<TeamDto>()
@@ -31,6 +30,7 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
   const fieldErrors = ref<TeamFieldErrors>({})
   const rosterErrors = ref<RosterErrors>()
   const missing = ref(false)
+  const tournamentUnavailable = ref(false)
   const sessionExpired = ref(false)
 
   const tournamentSummary = computed(() => {
@@ -61,15 +61,6 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
     loadError.value = ''
     const options = { ...requestOptions, signal: request.signal }
     try {
-      if (tournamentId === undefined) {
-        const result = await api<{ tournaments: TournamentDto[] }>(baseUrl, options)
-        if (request.signal.aborted) return
-        if (result.ok) tournaments.value = result.data.tournaments
-        else if (result.status === 401) await redirectToLogin()
-        else loadError.value = describeTeamError(result.error, 'tournament', 'read').message
-        return
-      }
-
       if (!isTeamRouteId(tournamentId) || (teamId !== undefined && !isTeamRouteId(teamId))) {
         missing.value = true
         loadError.value = describeTeamError({ error: 'invalid_id' }, 'tournament', 'read').message
@@ -88,6 +79,8 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
         return
       }
       const failure = !edition.ok ? edition : !items.ok ? items : undefined
+      tournamentUnavailable.value = (!edition.ok && edition.status === 404 && edition.error.error === 'not_found')
+        || (teamId === undefined && !items.ok && items.status === 404 && items.error.error === 'not_found')
       if (!edition.ok || !items.ok) {
         if (!failure) return
         loadError.value = describeTeamError(failure.error, edition.ok && teamId !== undefined ? 'team' : 'tournament', 'read').message
@@ -144,8 +137,8 @@ export function useAdminTeams(tournamentId?: string, teamId?: string) {
   onUnmounted(() => request.abort())
 
   return {
-    ...panel, tournaments, tournament, teams, team, loading, loadError, saveError, saveMethod, fieldErrors, rosterErrors,
-    missing, sessionExpired, tournamentSummary, load, save, clearSaveErrors,
+    ...panel, tournament, teams, team, loading, loadError, saveError, saveMethod, fieldErrors, rosterErrors,
+    missing, tournamentUnavailable, sessionExpired, tournamentSummary, load, save, clearSaveErrors,
   }
 }
 

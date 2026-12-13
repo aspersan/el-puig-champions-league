@@ -1,30 +1,31 @@
 <script setup lang="ts">
 import type { TournamentDto } from '../../../../server/services/tournaments'
 import AdminDialog from '../../../components/admin/AdminDialog.vue'
+import AdminTournamentCard from '../../../components/admin/AdminTournamentCard.vue'
 import AdminTournamentDeleteDialog from '../../../components/admin/AdminTournamentDeleteDialog.vue'
+import AdminTournamentGrid from '../../../components/admin/AdminTournamentGrid.vue'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppIcon from '../../../components/ui/AppIcon.vue'
-import EmptyState from '../../../components/ui/EmptyState.vue'
-import ErrorState from '../../../components/ui/ErrorState.vue'
-import LoadingState from '../../../components/ui/LoadingState.vue'
 import RefreshButton from '../../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../../components/ui/SectionHeader.vue'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../composables/useAdminTeams'
 import { useAdminTournaments } from '../../../composables/useAdminTournaments'
-import { buildTournamentCreate, describeTournamentIssues, tournamentStatusLabels } from '../../../utils/admin-tournaments'
-import { tournamentDate } from '../../../utils/public-tournament'
+import { buildTournamentCreate, describeTournamentIssues, type AdminTournamentListItem } from '../../../utils/admin-tournaments'
 
 definePageMeta({ layout: false })
 useHead({ title: 'Torneos · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
 
 const {
-  tournaments, loading, loadError, saveError, saveAction, fieldErrors, saveState, saving, sessionExpired,
-  load, save, clearSaveError,
+  tournaments, defaultTournamentId, publicCurrentId, loading, loadError, saveError, saveAction, fieldErrors,
+  saveState, saving, sessionExpired, load, save, setActive, clearSaveError,
 } = useAdminTournaments()
 const creating = ref(false)
 const deleting = shallowRef<TournamentDto>()
+const selection = shallowRef<AdminTournamentListItem | null>()
 const listHeading = useTemplateRef<HTMLDivElement>('listHeading')
 const disabled = computed(() => loading.value || saving.value || !!loadError.value)
+const hasExplicitSelection = computed(() => tournaments.value?.some(edition => edition.isActive) ?? false)
+const selectionTitle = computed(() => selection.value ? 'Marcar como activo' : 'Volver a selección automática')
 const name = ref('')
 const validation = ref<ReturnType<typeof describeTournamentIssues>>()
 const nameId = useId()
@@ -64,6 +65,25 @@ function closeDelete() {
   clearSaveError()
 }
 
+function openSelection(edition: AdminTournamentListItem | null) {
+  clearSaveError()
+  selection.value = edition?.isActive ? null : edition
+}
+
+function closeSelection() {
+  selection.value = undefined
+  clearSaveError()
+}
+
+async function confirmSelection() {
+  if (selection.value === undefined || disabled.value) return
+  if (!await setActive(selection.value?.id ?? null)) return
+
+  closeSelection()
+  await nextTick()
+  if (document.activeElement === document.body) listHeading.value?.focus()
+}
+
 async function remove(confirmName: string) {
   if (!deleting.value || disabled.value) return
   const deleted = await save({ action: 'delete', id: deleting.value.id, confirmName })
@@ -95,39 +115,46 @@ async function create() {
     <div class="space-y-5">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div ref="listHeading" tabindex="-1">
-          <SectionHeader title="Torneos" subtitle="Crea y configura las ediciones del torneo." />
+          <SectionHeader title="Torneos" subtitle="Configura las ediciones y elige cuál se abre por defecto." />
         </div>
         <div v-if="tournaments" class="flex flex-wrap gap-2">
           <RefreshButton :loading="loading" :disabled="saving" @click="load" />
           <AppButton icon="plus" :disabled="disabled" aria-haspopup="dialog" @click="creating = true">Nuevo torneo</AppButton>
         </div>
       </div>
-      <ErrorState v-if="loadError" :message="loadError" :retryable="!tournaments" @retry="load" />
-      <LoadingState v-else-if="!tournaments" message="Cargando torneos…" />
-      <EmptyState v-else-if="!tournaments.length" message="Todavía no hay torneos. Crea uno para empezar." />
-      <ul v-if="tournaments?.length" class="space-y-2" aria-label="Ediciones del torneo">
-        <li
-          v-for="edition in tournaments" :key="edition.id"
-          class="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-card p-4"
-        >
-          <div class="min-w-0 space-y-1">
-            <p class="text-lg font-semibold wrap-anywhere">{{ edition.name }}</p>
-            <p class="text-sm text-muted">
-              {{ tournamentStatusLabels[edition.status] }}<template v-if="edition.date"> · {{ tournamentDate(edition.date) }}</template>
-            </p>
-          </div>
-          <div class="ml-auto flex shrink-0 gap-2">
-            <NuxtLink
-              :to="`/admin/torneos/${edition.id}`" :aria-label="`Configurar ${edition.name}`" title="Configurar torneo"
-              class="action-surface inline-flex size-11 items-center justify-center rounded-panel border border-border bg-surface text-accent hover:border-accent"
-            ><AppIcon name="settings" :size="20" /></NuxtLink>
-            <AppButton
-              variant="danger" icon="trash" icon-only :disabled="disabled" aria-haspopup="dialog"
-              :aria-label="`Eliminar ${edition.name}`" title="Eliminar torneo" @click="openDelete(edition)"
-            />
-          </div>
-        </li>
-      </ul>
+      <div v-if="hasExplicitSelection" class="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border bg-surface px-4 py-3">
+        <p class="text-sm text-muted">Hay una edición marcada como activa.</p>
+        <AppButton variant="secondary" icon="refresh" :disabled="disabled" aria-haspopup="dialog" @click="openSelection(null)">
+          Volver a selección automática
+        </AppButton>
+      </div>
+      <AdminTournamentGrid
+        :tournaments="tournaments" :error="loadError"
+        empty-message="Todavía no hay torneos. Crea uno para empezar." @retry="load"
+      >
+        <template #default="{ edition }">
+          <AdminTournamentCard
+            :edition="edition" :default-tournament-id="defaultTournamentId" :public-current-id="publicCurrentId"
+          >
+            <template #actions>
+              <AppButton
+                variant="secondary" icon-only :disabled="disabled" :aria-pressed="edition.isActive"
+                :aria-label="`Torneo activo: ${edition.name}`" aria-haspopup="dialog"
+                :title="edition.isActive ? 'Volver a selección automática' : 'Marcar como activo'"
+                @click="openSelection(edition)"
+              ><AppIcon name="star" :size="20" :class="{ 'fill-hero-accent text-hero-accent': edition.isActive }" /></AppButton>
+              <NuxtLink
+                :to="`/admin/torneos/${edition.id}`" :aria-label="`Configurar ${edition.name}`" title="Configurar torneo"
+                class="action-surface inline-flex size-11 items-center justify-center rounded-panel border border-border bg-surface text-accent hover:border-accent"
+              ><AppIcon name="settings" :size="20" /></NuxtLink>
+              <AppButton
+                variant="danger" icon="trash" icon-only :disabled="disabled" aria-haspopup="dialog"
+                :aria-label="`Eliminar ${edition.name}`" title="Eliminar torneo" @click="openDelete(edition)"
+              />
+            </template>
+          </AdminTournamentCard>
+        </template>
+      </AdminTournamentGrid>
     </div>
     <AdminDialog v-if="creating" title="Nuevo torneo" :busy="saving" @cancel="cancelCreate">
       <form class="space-y-4" novalidate @submit.prevent="create">
@@ -153,5 +180,20 @@ async function create() {
       :error="saveAction === 'delete' ? saveError : ''"
       @cancel="closeDelete" @confirm="remove" @edit="clearSaveError"
     />
+    <AdminDialog v-else-if="selection !== undefined" :title="selectionTitle" :busy="saving || loading" @cancel="closeSelection">
+      <div class="space-y-4">
+        <p v-if="selection" class="wrap-anywhere">
+          <strong>{{ selection.name }}</strong> será el torneo predeterminado.
+          <template v-if="selection.status === 'draft'">El borrador seguirá siendo privado. La web pública mostrará otra edición publicada si existe.</template>
+          <template v-else>La web pública mostrará esta edición.</template>
+        </p>
+        <p v-else>La edición creada más recientemente será la predeterminada. La web pública solo mostrará ediciones publicadas.</p>
+        <p v-if="saveAction === 'setActive' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="secondary" :disabled="saving || loading" @click="closeSelection">Cancelar</AppButton>
+          <AppButton icon="check" :disabled="disabled" @click="confirmSelection">{{ selectionTitle }}</AppButton>
+        </div>
+      </div>
+    </AdminDialog>
   </NuxtLayout>
 </template>

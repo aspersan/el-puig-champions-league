@@ -4,6 +4,7 @@ import type { DrawAssignmentInput } from '../../../../../server/validation/group
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminDrawPreview from '../../../../components/admin/AdminDrawPreview.vue'
 import AdminGroupCard from '../../../../components/admin/AdminGroupCard.vue'
+import AdminTournamentSwitcher from '../../../../components/admin/AdminTournamentSwitcher.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import AppIcon from '../../../../components/ui/AppIcon.vue'
 import RefreshButton from '../../../../components/ui/RefreshButton.vue'
@@ -25,7 +26,7 @@ type Dialog = { kind: 'name'; group?: GroupDto }
 const teamDragType = 'application/x-el-puig-team'
 const tournamentId = String(useRoute().params.tournamentId)
 const {
-  tournament, tournamentSummary, membership, locks, loading, previewing, missing, sessionExpired,
+  tournament, tournamentSummary, membership, locks, loading, previewing, missing, tournamentUnavailable, sessionExpired,
   saveState, saving, loadError, saveError, clearSaveError, load, preview, save,
 } = useAdminGroups(tournamentId)
 const dialog = shallowRef<Dialog>()
@@ -208,19 +209,24 @@ async function applyDraw() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary">
     <div class="space-y-5">
-      <NuxtLink to="/admin/grupos" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
-        <SectionHeader title="Grupos" :subtitle="tournament?.name" />
-        <div v-if="membership" class="flex flex-wrap gap-2">
+        <div class="min-w-0 space-y-2">
+          <SectionHeader title="Grupos" />
+          <AdminTournamentSwitcher
+            section="grupos" :tournament-id="tournamentId" :name="tournament?.name"
+            :unavailable="tournamentUnavailable" :disabled="busy" @session-expired="sessionExpired = true"
+          />
+        </div>
+        <div v-if="membership && !tournamentUnavailable" class="flex flex-wrap gap-2">
           <RefreshButton :loading="loading" :disabled="busy || missing" @click="load" />
           <AppButton icon="plus" :disabled="disabled" @click="open({ kind: 'name' })">Crear grupo</AppButton>
           <AppButton variant="secondary" :disabled="disabled || !!drawBlocked" @click="openDraw">Vista previa del sorteo</AppButton>
           <NuxtLink :to="`/admin/calendario/${tournamentId}`" class="inline-flex min-h-11 items-center gap-2 px-2 text-sm font-semibold text-accent">Ver calendario <AppIcon name="arrow-right" /></NuxtLink>
         </div>
       </div>
-      <ErrorState v-if="loadError" :message="loadError" :retryable="!membership && !missing" @retry="load" />
-      <LoadingState v-else-if="!membership" message="Cargando grupos…" />
-      <template v-if="membership">
+      <ErrorState v-if="loadError && !tournamentUnavailable" :message="loadError" :retryable="!membership && !missing" @retry="load" />
+      <LoadingState v-else-if="!membership && !tournamentUnavailable" message="Cargando grupos…" />
+      <template v-if="membership && !tournamentUnavailable">
         <p class="text-sm text-muted">Arrastra un equipo a otro grupo para cambiarlo.</p>
         <p v-if="!dialog && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <p v-if="drawBlocked" class="text-sm text-muted">{{ drawBlocked }}</p>

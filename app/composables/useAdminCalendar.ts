@@ -29,6 +29,7 @@ export function useAdminCalendar(tournamentId: string) {
   const timingErrors = ref<TimingErrors>({})
   const savingAction = ref<CalendarChange['action']>()
   const missing = ref(false)
+  const tournamentUnavailable = ref(false)
   const sessionExpired = ref(false)
   const tournamentSummary = computed(() => tournament.value
     ? [tournament.value.name, tournamentDate(tournament.value.date)].filter(Boolean).join(' · ')
@@ -59,6 +60,7 @@ export function useAdminCalendar(tournamentId: string) {
       if (request.signal.aborted) return
       if (edition.ok && groups.ok && fixtures.ok) {
         missing.value = false
+        tournamentUnavailable.value = false
         tournament.value = edition.data
         membership.value = groups.data
         matches.value = fixtures.data.matches
@@ -72,6 +74,7 @@ export function useAdminCalendar(tournamentId: string) {
       const failure = failures[0]
       if (!failure) return
       missing.value = failures.some(result => result.status === 404 || result.status === 400)
+      tournamentUnavailable.value = failures.some(result => result.status === 404 && result.error.error === 'not_found')
       loadError.value = describeCalendarError(failure.error, 'read')
     } finally {
       loading.value = false
@@ -124,7 +127,7 @@ export function useAdminCalendar(tournamentId: string) {
   onUnmounted(() => request.abort())
 
   return {
-    ...panel, tournament, tournamentSummary, membership, matches, loading, missing, sessionExpired,
+    ...panel, tournament, tournamentSummary, membership, matches, loading, missing, tournamentUnavailable, sessionExpired,
     loadError, saveError, timingErrors, savingAction, clearSaveError, load, save,
   }
 }

@@ -2,6 +2,7 @@
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminRosterEditor from '../../../../components/admin/AdminRosterEditor.vue'
 import AdminTeamForm from '../../../../components/admin/AdminTeamForm.vue'
+import AdminTournamentSwitcher from '../../../../components/admin/AdminTournamentSwitcher.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import AppIcon from '../../../../components/ui/AppIcon.vue'
 import EmptyState from '../../../../components/ui/EmptyState.vue'
@@ -23,7 +24,7 @@ useHead({ title: 'Equipos · El Puig Champions League', meta: [{ name: 'robots',
 const tournamentId = String(useRoute().params.tournamentId)
 const {
   teams, tournament, tournamentSummary, loading, loadError, saveState, saving, saveError,
-  fieldErrors, rosterErrors, missing, sessionExpired, load, save, clearSaveErrors,
+  fieldErrors, rosterErrors, missing, tournamentUnavailable, sessionExpired, load, save, clearSaveErrors,
 } = useAdminTeams(tournamentId)
 const query = ref('')
 const filtered = computed(() => filterTeams(teams.value ?? [], query.value))
@@ -75,9 +76,14 @@ async function create() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary">
     <div class="space-y-5">
-      <NuxtLink to="/admin/equipos" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
-        <SectionHeader title="Equipos" :subtitle="tournament?.name" class="min-w-0 wrap-anywhere" />
+        <div class="min-w-0 space-y-2">
+          <SectionHeader title="Equipos" />
+          <AdminTournamentSwitcher
+            section="equipos" :tournament-id="tournamentId" :name="tournament?.name"
+            :unavailable="tournamentUnavailable" :disabled="saving" @session-expired="sessionExpired = true"
+          />
+        </div>
         <div v-if="teams" class="flex flex-wrap gap-2">
           <RefreshButton :loading="loading" :disabled="saving" @click="load" />
           <AppButton variant="secondary" :disabled="loading || saving || missing" @click="navigateTo(`/admin/equipos/${tournamentId}/importar`)">
@@ -86,8 +92,8 @@ async function create() {
           <AppButton icon="plus" :disabled="loading || saving || missing" @click="openCreate">Nuevo equipo</AppButton>
         </div>
       </div>
-      <ErrorState v-if="loadError" :message="loadError" :retryable="!missing" @retry="load" />
-      <LoadingState v-else-if="!teams" message="Cargando equipos…" />
+      <ErrorState v-if="loadError && !tournamentUnavailable" :message="loadError" :retryable="!missing" @retry="load" />
+      <LoadingState v-else-if="!teams && !tournamentUnavailable" message="Cargando equipos…" />
       <EmptyState v-if="teams && !teams.length" message="Todavía no hay equipos en este torneo." />
       <template v-if="teams?.length">
         <div class="max-w-sm space-y-1">

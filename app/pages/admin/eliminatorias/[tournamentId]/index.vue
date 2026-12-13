@@ -2,6 +2,7 @@
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminKnockoutPairings from '../../../../components/admin/AdminKnockoutPairings.vue'
 import AdminTiebreakDialog from '../../../../components/admin/AdminTiebreakDialog.vue'
+import AdminTournamentSwitcher from '../../../../components/admin/AdminTournamentSwitcher.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import AppIcon from '../../../../components/ui/AppIcon.vue'
 import RefreshButton from '../../../../components/ui/RefreshButton.vue'
@@ -26,7 +27,7 @@ useHead({ title: 'Eliminatorias · El Puig Champions League', meta: [{ name: 'ro
 const tournamentId = String(useRoute().params.tournamentId)
 const settingsPath = `/admin/torneos/${tournamentId}`
 const {
-  tournament, matches, standings, readiness, loading, missing, loadError, sessionExpired,
+  tournament, matches, standings, readiness, loading, missing, tournamentUnavailable, loadError, sessionExpired,
   saveState, saving, saveError, saveErrorCode, saveNotice, savingAction, load, save, clearSaveFeedback,
 } = useAdminKnockout(tournamentId)
 const confirmations = {
@@ -197,15 +198,20 @@ async function clearTiebreak() {
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary" :before-logout="beforeLogout">
     <div class="space-y-5">
-      <NuxtLink to="/admin/eliminatorias" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Cambiar torneo</NuxtLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
-        <div class="min-w-0 wrap-anywhere"><SectionHeader title="Eliminatorias" :subtitle="tournament?.name" /></div>
-        <RefreshButton v-if="tournament" :loading="loading" :disabled="saving" @click="load" />
+        <div class="min-w-0 space-y-2">
+          <SectionHeader title="Eliminatorias" />
+          <AdminTournamentSwitcher
+            section="eliminatorias" :tournament-id="tournamentId" :name="tournament?.name"
+            :unavailable="tournamentUnavailable" :disabled="saving" @session-expired="sessionExpired = true"
+          />
+        </div>
+        <RefreshButton v-if="tournament && !tournamentUnavailable" :loading="loading" :disabled="saving" @click="load" />
       </div>
-      <ErrorState v-if="loadError" :message="loadError" :retryable="!tournament && !missing" @retry="load" />
-      <LoadingState v-else-if="!tournament" message="Cargando el cuadro…" />
+      <ErrorState v-if="loadError && !tournamentUnavailable" :message="loadError" :retryable="!tournament && !missing" @retry="load" />
+      <LoadingState v-else-if="!tournament && !tournamentUnavailable" message="Cargando el cuadro…" />
 
-      <template v-if="tournament && standings && readiness">
+      <template v-if="tournament && standings && readiness && !tournamentUnavailable">
         <nav class="flex flex-wrap gap-x-4" aria-label="Gestionar esta edición">
           <NuxtLink :to="settingsPath" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent">Configuración del torneo <AppIcon name="arrow-right" /></NuxtLink>
           <NuxtLink :to="`/admin/calendario/${tournamentId}`" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent">Calendario <AppIcon name="arrow-right" /></NuxtLink>

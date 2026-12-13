@@ -3,9 +3,9 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { TournamentDto } from '../../server/services/tournaments'
 import { tournamentCreateSchema } from '../../server/validation/tournament'
 import {
-  buildTournamentCreate, buildTournamentPatch, describeTournamentError, describeTournamentIssues,
+  adminTournamentPath, buildTournamentCreate, buildTournamentPatch, describeTournamentError, describeTournamentIssues,
   knockoutSettingsLockedMessage, tournamentCloseBlock, tournamentForm, tournamentFormChanged,
-  tournamentResult, tournamentStatusLabels,
+  recoveredTournamentId, tournamentResult, tournamentSelectionBadge, tournamentStatusLabels,
 } from '../../app/utils/admin-tournaments'
 
 const saved: TournamentDto = {
@@ -119,5 +119,30 @@ describe('tournament lifecycle display', () => {
     expect(tournamentResult(legacy, [{ ...final, status: 'live' }])).toBeUndefined()
     expect(tournamentResult(legacy, [{ ...final, homeGoals: 2 }])).toBeUndefined()
     expect(tournamentResult(legacy, [])).toEqual({ champion: legacy.championName, runnerUp: legacy.runnerUpName })
+  })
+})
+
+describe('admin tournament selection', () => {
+  it('distinguishes the explicit active edition, automatic default and other editions', () => {
+    expect(tournamentSelectionBadge({ id: 3, isActive: true }, 3)).toBe('Activo')
+    expect(tournamentSelectionBadge({ id: 3, isActive: false }, 3)).toBe('Predeterminado')
+    expect(tournamentSelectionBadge({ id: 3, isActive: false }, 2)).toBeUndefined()
+    expect(tournamentSelectionBadge({ id: 3, isActive: false }, null)).toBeUndefined()
+  })
+
+  it('only offers a different resolved default after an unavailable edition', () => {
+    expect(recoveredTournamentId(2, '3')).toBe(2)
+    expect(recoveredTournamentId(3, '3')).toBeNull()
+    expect(recoveredTournamentId(null, '3')).toBeNull()
+    expect(adminTournamentPath('eliminatorias', 3)).toBe('/admin/eliminatorias/3')
+  })
+
+  it('maps rejected and unconfirmed activation requests to Spanish', () => {
+    expect(describeTournamentError({ error: 'invalid_request' }, 'setActive')).toBe('Selecciona un torneo válido.')
+    expect(describeTournamentError({ error: 'not_found' }, 'setActive')).toContain('ya no está disponible')
+    expect(describeTournamentError({ error: 'unauthorized' }, 'setActive')).toContain('La sesión ha caducado')
+    for (const error of ['forbidden_origin', 'request_failed']) {
+      expect(describeTournamentError({ error }, 'setActive')).toContain('No se pudo confirmar el cambio')
+    }
   })
 })

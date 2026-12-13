@@ -26,6 +26,7 @@ export function useAdminKnockout(tournamentId: string) {
   const standings = shallowRef<TournamentStandingsDto>()
   const loading = ref(false)
   const missing = ref(false)
+  const tournamentUnavailable = ref(false)
   const loadError = ref('')
   const saveError = ref('')
   const saveErrorCode = ref('')
@@ -61,6 +62,7 @@ export function useAdminKnockout(tournamentId: string) {
       if (request.signal.aborted) return
       if (edition.ok && fixtures.ok && table.ok) {
         missing.value = false
+        tournamentUnavailable.value = false
         tournament.value = edition.data
         matches.value = fixtures.data.matches
         standings.value = table.data
@@ -75,6 +77,7 @@ export function useAdminKnockout(tournamentId: string) {
       const failure = failures[0]
       if (!failure) return
       missing.value = failures.some(result => result.status === 400 || result.status === 404)
+      tournamentUnavailable.value = failures.some(result => result.status === 404 && result.error.error === 'not_found')
       loadError.value = describeKnockoutError(failure.error, 'read')
     } finally {
       loading.value = false
@@ -149,7 +152,7 @@ export function useAdminKnockout(tournamentId: string) {
   onUnmounted(() => request.abort())
 
   return {
-    ...panel, tournament, matches, standings, readiness, loading, missing, loadError, sessionExpired,
+    ...panel, tournament, matches, standings, readiness, loading, missing, tournamentUnavailable, loadError, sessionExpired,
     saveError, saveErrorCode, saveNotice, savingAction, load, save, clearSaveFeedback,
   }
 }
