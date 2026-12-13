@@ -53,7 +53,7 @@ La barra de administración aparece al mover el ratón por la pantalla de TV y s
 
 Layout público. Eyebrow "LA COMPETICIÓN", título "CLASIFICACIÓN", subtítulo generado (p. ej. "Los líderes avanzan a semifinales" a partir de `qualifiersPerGroup`; si hay partido en juego, añadir "· Grupo A actualizado con el partido en curso").
 
-A la derecha del título: cuatro botones de grupo (Grupo A–D) en escritorio como atajos (anclas o filtro), alineados con el borde derecho del contenido; en móvil, selector de grupos (pestañas con scroll horizontal) alineado con el borde izquierdo.
+A la derecha del título: enlaces de grupo (Grupo A–D) que saltan a la tarjeta correspondiente. En móvil se alinean a la izquierda en una fila con desplazamiento horizontal. El enlace elegido queda activo con el azul primario de los botones seleccionados; la tarjeta recibe el foco y su borde se resalta brevemente en cian (`#47D7FF`), aunque ya esté a la vista. El salto deja margen para la cabecera y es suave salvo con movimiento reducido.
 
 Insignia "EN DIRECTO · PROVISIONAL" (verde) cuando hay partido en juego. Leyenda a la derecha: "PJ jugados · PG ganados · PE empatados · PP perdidos · GF / GC goles · F faltas". (El Figma usa "GA"; usar GC, goles en contra.)
 

@@ -48,7 +48,7 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 | `/jugadores` | Lista de jugadores por equipo. |
 | `/grupos` | Grupos con sus equipos. |
 | `/jornadas` | Pestañas Fase de grupos / Semifinales / Final (y Cuartos / Tercer puesto si existen) y por jornada. |
-| `/clasificacion` | Tabla por grupo. |
+| `/clasificacion` | Tabla por grupo con enlaces de salto a cada tarjeta. El enlace activo usa el azul primario y el borde de la tarjeta de destino se resalta brevemente en cian. |
 | `/directo` | Pantalla de TV: partido en directo con marcador y faltas; modo completo o dividido y panel lateral; polling cada 3 s mediante `revision`. |
 | `/historico` | Ediciones anteriores (fase 12, si hay tiempo). |
 
