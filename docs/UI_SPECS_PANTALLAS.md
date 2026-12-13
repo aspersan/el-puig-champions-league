@@ -94,7 +94,7 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 
 ## Admin · Equipos y plantillas
 
-- `/admin/equipos`: selector de torneos de administración, incluidos los borradores. Preselecciona la edición pública actual cuando existe; nunca preselecciona un borrador. "Ver equipos" abre el listado del torneo seleccionado.
+- `/admin/equipos`: abre el listado de la edición predeterminada de administración; «Cambiar» permite consultar otra edición, incluidos los borradores.
 - `/admin/equipos/[tournamentId]`: listado por nombre con búsqueda solo por nombre. Rejilla de una columna en móvil, dos en tableta y tres o cuatro en escritorio. Cada tarjeta enlaza a la ficha mediante «Gestionar» y muestra escudo (`TeamBadge`), nombre y número de jugadores. Un icono de camiseta relleno con el color del equipo se alinea a la izquierda del ciclo y tiene su misma altura; el icono tiene un nombre accesible en español. Si falta uno de estos datos, solo se muestra el otro; si faltan ambos, no se muestra ninguno. No hay controles ni etiquetas de grupo.
 - "Nuevo equipo" abre un diálogo con nombre, color de camiseta, ciclo y correo del capitán. "Plantilla inicial (opcional)" está plegada al abrirlo. Si se introduce una plantilla, se crea junto al equipo en una sola operación. Al crear, se abre su ficha.
 - `/admin/equipos/[tournamentId]/[teamId]`: "Guardar datos" guarda solo los campos modificados; "Guardar plantilla" guarda la plantilla completa. Se puede guardar cada formulario sin perder los cambios sin guardar del otro. Al salir con cambios pendientes se pide confirmación.
@@ -107,12 +107,18 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 
 ## Admin · Torneos
 
-- `/admin/torneos`: cada edición tiene un engranaje para abrir su configuración y una papelera para eliminarla. Ambas acciones son de solo icono, con ayudas emergentes y nombres accesibles que identifican la edición.
+- `/admin/torneos`: una tarjeta por edición con nombre, estado, fecha, recuento de equipos y grupos, y edición y lugar si se han indicado. La rejilla tiene una, dos o tres columnas según el ancho. Las insignias distinguen «Activo», «Predeterminado» (selección automática) y «Actual en la web pública».
+- La estrella marca o desmarca el torneo activo; «Volver a selección automática» también quita la selección explícita. Se confirma el cambio y se vuelve a consultar la lista cuando se guarda. Las acciones de estrella, engranaje y papelera tienen ayudas emergentes y nombres accesibles.
 - La papelera abre el mismo diálogo que «Eliminar torneo» en la configuración: describe qué datos se perderán y pide escribir el nombre. Si falla, muestra el error en el diálogo; al eliminar desde la lista, esta se vuelve a consultar.
+
+## Admin · Entrada y cambio de edición
+
+- Equipos, Grupos, Calendario y Eliminatorias abren `defaultTournamentId` sin un selector intermedio. Si no hay ediciones, se ofrece ir a Torneos. Los enlaces con id conservan la edición indicada.
+- «Torneo: … · Cambiar» abre la rejilla en un diálogo. Elegir otra tarjeta no modifica la estrella y respeta la confirmación de cambios sin guardar. Si el torneo devuelve un 404 definitivo, se consulta de nuevo el predeterminado una vez: una entrada automática puede abrir el nuevo predeterminado con un aviso; un enlace con id muestra el aviso y ofrece abrirlo.
 
 ## Admin · Grupos, sorteo y calendario (bloque 7)
 
-- `/admin/grupos` y `/admin/calendario` comparten el selector: preseleccionan el torneo público actual y los borradores se eligen explícitamente. Las páginas de detalle de ambas secciones enlazan entre sí para el mismo torneo.
+- Las páginas de detalle de `/admin/grupos` y `/admin/calendario` enlazan entre sí para el mismo torneo.
 - **Grupos:** tarjetas con los equipos y "Equipos sin grupo". "Crear grupo" y "Cambiar nombre" usan un diálogo; "Eliminar grupo" pide confirmación y explica que los equipos seguirán inscritos y quedarán sin grupo. Los grupos con partidos asociados no se pueden eliminar. Se destaca todo grupo con menos de dos equipos.
 - **Asignación:** "Arrastra un equipo a otro grupo para cambiarlo." Con ratón, se puede arrastrar a otro grupo o a "Equipos sin grupo", sin confirmación; soltar en la zona de origen no escribe. Un equipo con partidos de grupo lleva un candado con el texto "Tiene partidos de grupo: no se puede mover". El destino válido se resalta y muestra un hueco de borde discontinuo con el nombre y la camiseta en la posición que corresponde al orden de la API (nombre, distinguiendo mayúsculas y tildes, y después id). Tras soltar, el hueco muestra "Guardando…" hasta recargar el reparto; si se rechaza el cambio, se quita el hueco y el equipo sigue en su sitio. Los equipos sin grupo impiden generar el calendario. En móvil se apilan las tarjetas; se aplaza el arrastre táctil.
 - **Sorteo:** "Vista previa del sorteo" y "Volver a sortear" no guardan; "Aplicar sorteo" guarda el reparto mostrado bajo el aviso "Se sustituirán todas las asignaciones actuales." Se destacan los grupos con menos de dos equipos. La vista previa se bloquea si no hay grupos o equipos, o si ya hay partidos de grupo.

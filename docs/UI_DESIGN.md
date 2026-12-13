@@ -69,13 +69,15 @@ Barra lateral: Equipos · Grupos · Calendario · Eliminatorias · Control en di
 
 Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos, color de camiseta, correo del capitán y plantilla), grupos (tarjetas con equipos, crear, editar equipos, eliminar), control en directo.
 
-**Equipos y plantillas (bloque 6):** el selector preselecciona el torneo actual de la web pública, si lo hay; los borradores solo se seleccionan explícitamente. Los escudos son de solo lectura (escudo existente o iniciales); la subida de archivos queda para otro bloque. En el listado, el color se muestra con un icono de camiseta junto al ciclo.
+**Selección de torneo (P2):** Equipos, Grupos, Calendario y Eliminatorias abren directamente el torneo predeterminado de administración, aunque sea un borrador. «Torneo: … · Cambiar» abre un diálogo con tarjetas para consultar otra edición sin cambiar el torneo activo. Los enlaces a una edición concreta siguen funcionando.
+
+**Equipos y plantillas (bloque 6):** Los escudos son de solo lectura (escudo existente o iniciales); la subida de archivos queda para otro bloque. En el listado, el color se muestra con un icono de camiseta junto al ciclo.
 
 La plantilla inicial es opcional, está plegada al abrir el alta y se guarda con el equipo. En la ficha se guarda por separado de los datos del equipo. El capitán es opcional y va primero; "Hacer capitán" conserva al capitán anterior como jugador. El límite es de 12 jugadores contando al capitán. Quitar jugadores no pide confirmación y solo se aplica al guardar la plantilla; eliminar el equipo sí pide confirmación.
 
 **Pantallas que faltan en el Figma y se añaden:**
 
-1. Lista y selector de torneos (crear y, en cada edición, engranaje para configurar y papelera para eliminar). La lista y la configuración comparten el diálogo de confirmación escribiendo el nombre.
+1. Rejilla de tarjetas de torneos, con degradados por estado, insignias, fecha y recuentos. Solo en Torneos se puede marcar o desmarcar una edición con la estrella, volver a selección automática, configurar con el engranaje y eliminar con la papelera. La lista y la configuración comparten el diálogo de confirmación escribiendo el nombre.
 2. Configuración del torneo (puntos, criterios de desempate, clasificados por grupo, inicio de eliminatorias, tercer puesto, duraciones, pausa, hora de inicio).
 3. Sorteo de grupos (manual y aleatorio con vista previa).
 4. Calendario: generar, regenerar, borrar y editar la fecha/hora de un partido de grupo programado. La edición de orden y equipos queda fuera del bloque 7.
