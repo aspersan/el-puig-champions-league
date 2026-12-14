@@ -18,8 +18,9 @@
 | `--color-bg` | `#030B24` | fondo de página |
 | `--color-surface` | `#091B40` | fondo secundario / barra lateral |
 | `--color-card` | `#0C2855` | tarjetas |
-| `--color-primary` | `#1768FF` | botones principales, activo en menú |
+| `--color-primary` | `#1768FF` | botones principales, activo en menú lateral de administración |
 | `--color-accent` | `#47D7FF` | etiquetas, números, detalles |
+| `--color-institute-accent` | `#FB8200` | naranja corporativo del instituto: borde activo del menú público, línea del título de Inicio e indicadores de selección de torneo |
 | `--color-success` | `#61F0B0` | "En directo", guardado |
 | `--color-danger` | rojo apagado (botón "Eliminar") | acciones destructivas |
 
@@ -31,42 +32,65 @@
 
 Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, grupo, hora, estado) · tabla de clasificación · tarjeta de grupo · tarjeta de equipo/plantilla · pestañas de fase y jornada · botón primario/secundario/peligro · campo de formulario · barra lateral de administración · indicador "Guardado" · estado vacío · selector de color de camiseta (lista cerrada de 14).
 
+### Iconos
+
+- Usa `AppIcon` y los nombres tipados de `app/utils/app-icons.ts` para iconos de interfaz. Son trazos SVG de Lucide (ISC, con MIT para los derivados de Feather), incluidos localmente, sin dependencia. Se dibujan con `currentColor` y miden `1em` por defecto; `size` acepta un número en píxeles o una longitud CSS. Son decorativos salvo cuando se les asigna `label`. El escudo generado de `TeamBadge` y la camiseta rellena de `ShirtIcon` son emblemas específicos del equipo.
+- Los botones de solo icono tienen un nombre accesible en español, un `title` con la acción y un área de interacción de al menos 44 × 44 px. Usa `RefreshButton` para «Actualizar»: se deshabilita y gira durante la carga, sin giro con movimiento reducido. «Reintentar» conserva su texto. Las acciones de eliminación llevan papelera y tema de peligro, con borde, fondo y foco en rojo.
+- Los botones habilitados tienen sombra, realce bajo el puntero y estado presionado. En administración, las acciones de texto como guardar, cancelar, crear, importar y publicar conservan su etiqueta y tienen un icono decorativo a la izquierda; los contadores de goles y faltas mantienen solo «+» y «−» y llevan más elevación. El foco es visible y se omiten los desplazamientos y transiciones con movimiento reducido. Los campos nativos de fecha y hora declaran `color-scheme: dark` para los iconos y selectores del navegador.
+- El naranja corporativo se usa para los bordes, la estrella activa y las insignias «Activo» y «En vista» sobre fondo oscuro. Si se usa como relleno detrás de texto, el texto debe ser oscuro. El foco general conserva el anillo cian y el foco de peligro, el rojo.
+
 ## 4. Pantallas públicas
 
 | Ruta | Contenido |
 |---|---|
-| `/` | Portada: nombre, edición, lugar, estadísticas (grupos, equipos, jugadores, campeón), botones "Ver jornadas" y "En directo". |
-| `/equipos`, `/equipos/[id]` | Lista y ficha con plantilla (sin correo del capitán). |
-| `/jugadores` | Lista de jugadores por equipo. |
-| `/grupos` | Grupos con sus equipos. |
+| `/` | Portada de ancho completo: nombre, edición, fecha y lugar, cifras de grupos, equipos, jugadores y campeón cuando exista, botones «Ver jornadas» y «En directo» y tarjeta de marcador si hay un partido en juego. |
+| `/equipos` | Cuadrícula o lista con escudo, nombre de hasta dos líneas, camiseta y datos de grupo, ciclo y jugadores con iconos. La lista ancha añade los nombres de la plantilla. La vista seleccionada usa el azul primario. Las tarjetas llevan a su plantilla en `/jugadores`. |
+| `/jugadores` | Tarjetas con la misma cabecera y el mismo degradado azul marino que Equipos, capitán primero, nombres de pila o pseudónimos y pie con los iconos y valores de grupo, ciclo y recuento. El borde de la tarjeta de destino se resalta brevemente en cian. |
+| `/grupos` | Fase de grupos: cuadrícula con identificador en cian, equipos con escudo y recuentos de equipos y partidos de grupo publicados. |
 | `/jornadas` | Pestañas Fase de grupos / Semifinales / Final (y Cuartos / Tercer puesto si existen) y por jornada. |
-| `/clasificacion` | Tabla por grupo. |
-| `/directo` | Pantalla de TV: partido en directo con marcador y faltas; modo completo o dividido, panel lateral y overlay del próximo partido; polling ~2 s mediante `revision`. |
+| `/clasificacion` | Tabla por grupo con enlaces de salto a cada tarjeta. El enlace activo usa el azul primario y el borde de la tarjeta de destino se resalta brevemente en cian. |
+| `/directo` | Pantalla de TV: partido en directo con marcador y faltas; modo completo o dividido y panel lateral; polling cada 3 s mediante `revision`. |
 | `/historico` | Ediciones anteriores (fase 12, si hay tiempo). |
 
-**Pantalla de TV sin partido en directo:** muestra el próximo partido programado. Si hay otro después, un botón o imagen revela un overlay con ese partido al pasar el ratón (al tocar en táctil) y se oculta al retirarlo (ver `DATABASE.md` §6).
+**Fondo de TV y acceso de administración:** `public/brand/estadio.webp` es una imagen decorativa estática con un degradado azul marino oscuro por encima. El contenido conserva el contraste AA y el formulario de acceso mantiene su fondo opaco. La imagen no cambia las dimensiones de la página.
 
-**Modos de la pantalla de TV:** el estado se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración. `mode` es `full` (marcador a pantalla completa) o `split` (marcador a la izquierda y panel derecho). En `split`, `panel` elige clasificación (`standings`) o próximos partidos (`upcoming`). `showNextMatchPopup` controla si se muestra el overlay del siguiente partido.
+**Pantalla de TV sin partido en directo:** muestra el próximo partido programado con los escudos grandes, «VS», la hora y el grupo o fase a partir de los datos publicados. Si no queda ningún partido programado, se mantiene el mensaje de espera.
 
-**Barra de administración en la TV:** al pasar el ratón por la pestaña de TV aparece una barra de acciones solo si hay sesión de administración; los espectadores no la ven. Permite alternar modo y panel y activar o desactivar el overlay. La pantalla hace polling ~2 s con `?since=<revision>` y conserva los últimos datos si falla una petición.
+**Movimiento en TV:** el próximo partido tiene una entrada breve sin ocultar el contenido. Si se reordena la clasificación del grupo visible, las filas se desplazan hasta su nueva posición y se resaltan en verde las que suben. No hay animación de filas en la primera carga, al cambiar de grupo ni al recibir de nuevo el mismo orden. Con movimiento reducido se omiten los desplazamientos y solo se conserva el breve realce.
 
-**Móvil:** el menú se pliega en hamburguesa; las tarjetas de partido pasan a una columna.
+**Modos de la pantalla de TV:** el estado se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración; el selector de administración se refresca cada 3 s mientras la pestaña está visible. `mode` es `full` (marcador a pantalla completa) o `split` (marcador a la izquierda y panel derecho). En `split`, `panel` elige clasificación (`standings`) o próximos partidos (`upcoming`). `showNextMatchPopup` sigue en el esquema y en la API como resto documentado: la interfaz ya no lo muestra ni lo configura, y lo conserva sin cambios al guardar el resto del estado.
+
+**Barra de administración en la TV:** aparece al mover el ratón o al llevar el foco por teclado y solo si hay sesión de administración. Está agrupada arriba a la derecha, en su propio espacio sin tapar el marcador. Los cuatro botones, solo de icono, tienen nombre accesible y ayuda emergente; el modo y el panel seleccionados usan el azul primario. La pantalla hace polling cada 3 s con `?since=<revision>`, conserva los últimos datos si falla una petición y reintenta según el protocolo de `ARCHITECTURE.md` §3.
+
+**Navegación pública:** los enlaces llevan iconos decorativos delante del texto en escritorio y en el menú plegado. Desde 1280 px se muestran en una fila con un borde inferior del naranja corporativo en la sección activa. Por debajo, la hamburguesa reemplaza esos enlaces y la sección activa lleva un borde izquierdo del mismo color. En ambos casos la sección activa no tiene relleno y «En directo» conserva el verde. Administración y TV tienen layouts independientes; administración usa su barra lateral y TV no tiene menú. En móvil, las tarjetas de partido pasan a una columna.
+
+**Escudos:** `TeamBadge` respeta el escudo indicado en los datos. Si falta, busca `public/escudos/<slug>.webp`: nombre en minúsculas, sin tildes, con cada secuencia fuera de `a-z0-9` convertida en un guion y sin guiones en los extremos. Cuando no hay imagen se muestra un emblema con iniciales, color de camiseta y contraste suficiente. Las imágenes conservan su proporción dentro de un cuadro. Para comprobar los archivos de un torneo publicado en una instancia local: `node --import tsx scripts/check-team-crests.ts --tournament <id>`.
+
+**Portada:** la foto `public/brand/estadio.webp` cubre una cabecera que crece con el ancho en escritorio y se funde con el fondo. Un degradado suave cubre toda la cabecera, con más sombra en la zona del texto y menos en el resto del estadio. El vídeo decorativo `public/brand/portada-lateral.mp4` se distribuye fuera de Git; se recomienda vertical, de 6 a 10 s y hasta 1,5 MB. En escritorio y tableta, su marco se alinea al borde derecho del contenedor. Tiene botones de reproducción y sonido de solo icono; pulsar el vídeo también alterna reproducir y pausar e indica el cambio brevemente. Arranca silenciado, salvo si el documento ya recibió interacción y el navegador permite reproducir con sonido. En móvil no se solicita; con movimiento reducido se usa solo el cartel opcional `public/brand/portada-lateral.jpg`. Si no hay medios laterales se oculta el marco.
 
 ## 5. Pantallas de administración
 
-Barra lateral: Equipos · Grupos · Calendario · Eliminatorias · Control en directo · (Torneos). Pie: nombre del torneo, "Volver al torneo", "Cerrar sesión".
+Barra lateral: Torneos · Equipos · Grupos · Calendario · Eliminatorias · Control en directo. Cada enlace lleva un icono decorativo delante del texto. Pie: nombre del torneo, "Volver al torneo", "Cerrar sesión".
 
-Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos, escudo PNG/JPG/WebP ≤ 2 MB, color de camiseta, correo del capitán, plantilla con capitán primero, añadir/quitar jugador, máx. 12), grupos (tarjetas con equipos, crear, editar equipos, eliminar), control en directo.
+Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos, color de camiseta, correo del capitán y plantilla), grupos (tarjetas con equipos, crear, editar equipos, eliminar), control en directo.
+
+**Selección de torneo (P2):** Equipos, Grupos, Calendario y Eliminatorias abren directamente el torneo predeterminado de administración, aunque sea un borrador. «Torneo: … · Cambiar» abre un diálogo con tarjetas para consultar otra edición sin cambiar el torneo activo. Los enlaces a una edición concreta siguen funcionando.
+
+**Equipos y plantillas (bloque 6):** Los escudos son de solo lectura (escudo existente o iniciales); la subida de archivos queda para otro bloque. En el listado, el color se muestra con un icono de camiseta junto al ciclo.
+
+La plantilla inicial es opcional, está plegada al abrir el alta y se guarda con el equipo. En la ficha se guarda por separado de los datos del equipo. El capitán es opcional y va primero; "Hacer capitán" conserva al capitán anterior como jugador. El límite es de 12 jugadores contando al capitán. Quitar jugadores no pide confirmación y solo se aplica al guardar la plantilla; eliminar el equipo sí pide confirmación.
 
 **Pantallas que faltan en el Figma y se añaden:**
 
-1. Lista y selector de torneos (crear, editar, borrar con confirmación escribiendo el nombre).
+1. Rejilla de tarjetas de torneos, con degradados por estado, insignias, fecha y recuentos. Solo en Torneos se puede marcar o desmarcar una edición con la estrella, volver a selección automática, configurar con el engranaje y eliminar con la papelera. La lista y la configuración comparten el diálogo de confirmación escribiendo el nombre.
 2. Configuración del torneo (puntos, criterios de desempate, clasificados por grupo, inicio de eliminatorias, tercer puesto, duraciones, pausa, hora de inicio).
 3. Sorteo de grupos (manual y aleatorio con vista previa).
-4. Calendario: generar, y editar a mano horas, orden y equipos.
+4. Calendario: generar, regenerar, borrar y editar la fecha/hora de un partido de grupo programado. La edición de orden y equipos queda fuera del bloque 7.
 5. Cruces de eliminatorias (manual y por clasificación; el sorteo aleatorio con vista previa queda pendiente).
 6. Resolución manual de empate (ver §6).
 7. Estados vacíos y mensajes de error de todas las anteriores.
+
+**Alcance del bloque 7 para el 18 de diciembre:** administrar grupos, asignar equipos por arrastre con un hueco en la posición de destino, sortear con vista previa y gestionar el calendario de grupos. La edición se prepara en borrador y se publica desde Calendario con todos los partidos de grupo con hora. Las jornadas son consecutivas en `Europe/Madrid`. Desde Calendario se pueden configurar fecha, hora de inicio, duración de partido y pausa, y corregir una hora individual. Quedan fuera del bloque el reordenamiento, los desplazamientos en bloque, la edición de equipos o etiquetas de un partido, la página pública `/grupos`, las etiquetas de descanso, un calendario privado en un torneo ya visible y el arrastre táctil.
 
 **Pantalla de eliminatorias.** El cuadro se muestra por rondas (cuartos, semifinales, tercer puesto y final) y cada partido reutiliza la tarjeta de partido. La pantalla se adapta a estos estados:
 
@@ -90,8 +114,9 @@ Acciones y avisos:
 - **Empate sin resolver:** el diálogo de decisión manual solo aparece cuando el grupo ha terminado y el empate cruza el corte de clasificación. Antes, o si el empate no cruza el corte, la tabla muestra un aviso discreto sin diálogo. En empates de tres o más equipos la elección se repite entre los que siguen empatados. Cada grupo tiene un botón "Borrar decisiones".
 - **Eliminatorias:** el botón de finalizar se bloquea con empate, también en el partido por el tercer puesto, y explica que los penaltis se anotan como marcador normal.
 - **Control en directo:** botones grandes de +1/−1 para goles y faltas (el decremento no baja de 0), iniciar, finalizar, reabrir y deshacer el inicio. Solo un partido en directo; iniciar exige ambos equipos. Reabrir conserva el marcador y deshacer el inicio lo resetea.
+- Control en directo usa el torneo predeterminado de administración sin selector de edición; la selección global se gestiona en Torneos. Un borrador se consulta en modo de solo lectura y enlaza a su Calendario para publicarlo. Inicio, Directo público, Clasificación, Jornadas, Grupos, Equipos y Jugadores usan el torneo actual que devuelve la API pública.
 - **Borrados:** confirmación explícita; borrar torneo exige escribir su nombre.
-- Errores de API se muestran con el mensaje del servidor, nunca con datos internos.
+- Los errores de API conocidos se traducen a mensajes de interfaz en español según el código devuelto; los demás usan un mensaje genérico. No se muestran datos internos.
 
 ## 7. Correcciones al Figma
 
@@ -104,12 +129,12 @@ Acciones y avisos:
 | "Pista principal del Puig Castellar" | No hay campo de pista en la base de datos. Se muestra solo `location` del torneo. |
 | Fechas incoherentes entre pantallas | Todas las fechas salen de `tournament.date`. |
 | Cifras fijas (4 grupos, 16 equipos, 112 jugadores) | Siempre calculadas desde los datos. |
-| Una jornada por hora (09:00, 09:10…) | Horas estimadas por el calendario, editables (ver `BUSINESS_RULES.md` §8). |
+| Una jornada por hora (09:00, 09:10…) | Horas calculadas por el calendario, editables (ver `BUSINESS_RULES.md` §8). |
 
 ## 8. Decisiones del propietario (2026-12-05)
 
 - `notes` del torneo: **solo administración**. Si hace falta un aviso público, se añadirá un campo aparte (p. ej. `public_notice`).
-- Las horas de los partidos son **orientativas**: se calculan desde la hora de inicio, la duración y la pausa, son editables y no se recalculan solas. La web pública las etiqueta como "hora estimada".
+- Las horas de los partidos son **orientativas**: se calculan desde la hora de inicio, la duración y la pausa, son editables y no se recalculan solas. La web pública muestra solo la hora, sin etiqueta adicional; `/jornadas` añade bajo el subtítulo la nota "Los horarios son orientativos y pueden variar."
 - Estado de la pantalla de TV (2026-12-07): se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración. No se usa `localStorage` ni parámetros de URL por pestaña.
 
 ## 9. Pendiente

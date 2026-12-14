@@ -1,6 +1,7 @@
+import { readdirSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { count, eq } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, createRouter, toNodeListener } from 'h3'
 import loginHandler from '../server/api/admin/login.post'
 import adminDeleteTeamHandler from '../server/api/admin/tournaments/[id]/teams/[teamId].delete'
@@ -9,9 +10,14 @@ import adminPatchTeamHandler from '../server/api/admin/tournaments/[id]/teams/[t
 import adminPutRosterHandler from '../server/api/admin/tournaments/[id]/teams/[teamId]/roster.put'
 import adminListTeamsHandler from '../server/api/admin/tournaments/[id]/teams/index.get'
 import adminCreateTeamHandler from '../server/api/admin/tournaments/[id]/teams/index.post'
+import adminApplyTeamImportHandler from '../server/api/admin/tournaments/[id]/teams/import/index.post'
+import adminPreviewTeamImportHandler from '../server/api/admin/tournaments/[id]/teams/import/preview.post'
 import publicGetTeamHandler from '../server/api/tournaments/[id]/teams/[teamId].get'
 import publicListTeamsHandler from '../server/api/tournaments/[id]/teams/index.get'
+import publicListGroupsHandler from '../server/api/tournaments/[id]/groups/index.get'
+import publicListTournamentsHandler from '../server/api/tournaments/index.get'
 import {
+  groups,
   matches,
   players,
   teams,
@@ -30,6 +36,7 @@ import {
   teamCreateSchema,
 } from '../server/validation/team'
 import { tournamentCreateSchema } from '../server/validation/tournament'
+import { MAX_TEAM_IMPORT_CSV_BYTES } from '../shared/team-import'
 import {
   createTestDatabase,
   destroyTestDatabase,
@@ -297,10 +304,14 @@ beforeAll(async () => {
   const router = createRouter()
 
   router.post('/api/admin/login', loginHandler)
+  router.get('/api/tournaments', publicListTournamentsHandler)
+  router.get('/api/tournaments/:id/groups', publicListGroupsHandler)
   router.get('/api/tournaments/:id/teams', publicListTeamsHandler)
   router.get('/api/tournaments/:id/teams/:teamId', publicGetTeamHandler)
   router.get('/api/admin/tournaments/:id/teams', adminListTeamsHandler)
   router.post('/api/admin/tournaments/:id/teams', adminCreateTeamHandler)
+  router.post('/api/admin/tournaments/:id/teams/import', adminApplyTeamImportHandler)
+  router.post('/api/admin/tournaments/:id/teams/import/preview', adminPreviewTeamImportHandler)
   router.get('/api/admin/tournaments/:id/teams/:teamId', adminGetTeamHandler)
   router.patch('/api/admin/tournaments/:id/teams/:teamId', adminPatchTeamHandler)
   router.delete('/api/admin/tournaments/:id/teams/:teamId', adminDeleteTeamHandler)
@@ -344,6 +355,245 @@ afterAll(async () => {
 
 beforeEach(() => {
   testDatabase.db.delete(tournaments).run()
+})
+
+describe('admin CSV import', () => {
+  const headers = [
+    'Nombre del equipo', 'Curso', 'Color de la camiseta', 'Capitán (jugador 1)',
+    ...Array.from({ length: 11 }, (_, i) => `Jugador ${i + 2}`), 'Correo del Capitán',
+  ].join(',')
+
+  function row(name: string, captain = 'Ada María', player = 'Luis', email = 'capitan@example.invalid') {
+    return [name, '4 ESO', 'Azul', captain, player, ...Array<string>(10).fill(''), email].join(',')
+  }
+
+  function csv(...records: string[]) {
+    return [headers, ...records].join('\n')
+  }
+
+  function path(id: number | string, mode: 'preview' | 'apply') {
+    return `/api/admin/tournaments/${id}/teams/import${mode === 'preview' ? '/preview' : ''}`
+  }
+
+  function submit(id: number | string, mode: 'preview' | 'apply', text: string, firstWordOnly = false) {
+    return adminRequest(path(id, mode), { method: 'POST', body: JSON.stringify({ csv: text, firstWordOnly }) })
+  }
+
+  function expectNoTeams() {
+    expect(testDatabase.db.select().from(teams).all()).toEqual([])
+    expect(testDatabase.db.select().from(players).all()).toEqual([])
+  }
+
+  it('previews without writes and applies the same CSV to a draft tournament', async () => {
+    const tournament = seedTournament({ status: 'draft' })
+    const text = csv(row('Equipo Prueba'))
+    const filesBefore = readdirSync(testDatabase.tempDirectory)
+    const preview = await submit(tournament.id, 'preview', text, true)
+    expect(preview.status).toBe(200)
+    expectNoStore(preview)
+    expect(await preview.json()).toEqual({
+      counts: { teams: 1, players: 2, errors: 0, warnings: 0, changes: 1 },
+      teams: [{ row: 2, teamName: 'Equipo Prueba', playerCount: 2, hasCaptain: true }],
+      errors: [],
+      warnings: [],
+      changes: [{ row: 2, teamName: 'Equipo Prueba', column: 'Capitán (jugador 1)', before: 'Ada María', after: 'Ada' }],
+    })
+    expectNoTeams()
+    expect(readdirSync(testDatabase.tempDirectory)).toEqual(filesBefore)
+
+    const apply = await submit(tournament.id, 'apply', text, true)
+    expect(apply.status).toBe(201)
+    expectNoStore(apply)
+    expect(await apply.json()).toEqual({ importedTeamCount: 1, importedPlayerCount: 2 })
+    expect(testDatabase.db.select().from(teams).all()).toMatchObject([
+      { tournamentId: tournament.id, name: 'Equipo Prueba', shirtColor: '#2563EB', captainEmail: 'capitan@example.invalid', groupId: null },
+    ])
+    expect(testDatabase.db.select().from(players).orderBy(players.sortOrder).all()).toMatchObject([
+      { name: 'Ada', isCaptain: 1 }, { name: 'Luis', isCaptain: 0 },
+    ])
+    expect(readdirSync(testDatabase.tempDirectory)).toEqual(filesBefore)
+  })
+
+  it('redacts addresses in preview names and changed cells and blocks invalid rows', async () => {
+    const tournament = seedTournament()
+    const text = csv(
+      row('Equipo Prueba 1'),
+      row('Equipo nombre@example.invalid', 'jugador@example.invalid Alias Largo', 'Nombre', 'correo-invalido-sentinel'),
+    )
+    const response = await submit(tournament.id, 'preview', text, true)
+    expect(response.status).toBe(200)
+    const body = await response.text()
+    for (const sentinel of ['nombre@example.invalid', 'jugador@example.invalid', 'correo-invalido-sentinel', 'capitan@example.invalid']) {
+      expect(body).not.toContain(sentinel)
+    }
+    expect(JSON.parse(body)).toMatchObject({
+      counts: { teams: 2, errors: 1, warnings: 1 },
+      errors: [{ code: 'invalid_captain_email', row: 3, teamName: 'Equipo [correo oculto]', column: 'Correo del Capitán' }],
+      warnings: [{ code: 'review_player_name', row: 3, column: 'Capitán (jugador 1)' }],
+      changes: [
+        { row: 2, after: 'Ada' },
+        { row: 3, before: '[correo oculto] Alias Largo', after: '[correo oculto]' },
+      ],
+    })
+    const rejected = await submit(tournament.id, 'apply', text, true)
+    expect(rejected.status).toBe(422)
+    expect(await rejected.json()).toEqual({
+      error: 'import_validation_failed',
+      message: 'El CSV contiene errores o no tiene equipos para importar. Revisa la vista previa.',
+    })
+    expectNoTeams()
+  })
+
+  it('finds duplicates in the file and database and rechecks names at apply time', async () => {
+    const tournament = seedTournament()
+    const text = csv(row('Equipo Prueba 1'), row('Equipo Prueba 2'))
+    const initialPreview = await submit(tournament.id, 'preview', text)
+    expect(await initialPreview.json()).toMatchObject({ counts: { errors: 0 } })
+    seedTeam(tournament.id, { name: 'EQUIPO PRUEBA 2' })
+    const duplicateCsv = csv(row('Equipo Prueba 1'), row(' equipo prueba 1 '), row('Equipo Prueba 2'))
+    const preview = await submit(tournament.id, 'preview', duplicateCsv)
+    expect(await preview.json()).toMatchObject({
+      errors: [
+        { row: 3, code: 'duplicate_team_in_csv', column: 'Nombre del equipo' },
+        { row: 4, code: 'duplicate_team_in_tournament', column: 'Nombre del equipo' },
+      ],
+    })
+    const rejected = await submit(tournament.id, 'apply', duplicateCsv)
+    expect(rejected.status).toBe(422)
+    await rejected.json()
+    const conflict = await submit(tournament.id, 'apply', text)
+    expect(conflict.status).toBe(409)
+    expect(await conflict.json()).toMatchObject({ error: 'duplicate_name' })
+    expect(testDatabase.db.select().from(teams).all()).toMatchObject([{ name: 'EQUIPO PRUEBA 2' }])
+    expect(testDatabase.db.select().from(players).all()).toEqual([])
+  })
+
+  it('rolls back earlier writes on a late roster insert failure without exposing the exception', async () => {
+    const tournament = seedTournament()
+    const marker = 'sql-private-sentinel@example.invalid'
+    testDatabase.db.$client.exec(`
+      CREATE TEMP TRIGGER reject_late_import BEFORE INSERT ON players
+      WHEN NEW.name = 'Jugador Fallo'
+        AND EXISTS (SELECT 1 FROM players WHERE name = 'Jugador Primero')
+      BEGIN SELECT RAISE(ABORT, '${marker}'); END
+    `)
+    const logs = captureImportLogs()
+    try {
+      const response = await submit(tournament.id, 'apply', csv(
+        row('Equipo Prueba 1', 'Jugador Primero'),
+        row('Equipo Prueba 2', 'Jugador Fallo', 'Nombre', marker),
+      ))
+      expect(response.status).toBe(500)
+      expectNoStore(response)
+      expect(await response.json()).toEqual({ error: 'import_failed', message: 'No se pudo completar la importación.' })
+      expectNoTeams()
+      expect(logs.calls()).toEqual([])
+    } finally {
+      logs.restore()
+      testDatabase.db.$client.exec('DROP TRIGGER reject_late_import')
+    }
+  })
+
+  it.each(['preview', 'apply'] as const)('protects the %s route and returns no-store for guard and routing errors', async (mode) => {
+    const body = JSON.stringify({ csv: csv(row('Equipo Prueba')), firstWordOnly: false })
+    const missing = await submit(MISSING_ID, mode, headers)
+    expect(missing.status).toBe(404)
+    expectNoStore(missing)
+    expect(await missing.json()).toMatchObject({ error: 'not_found' })
+
+    const invalid = await submit('abc', mode, headers)
+    expect(invalid.status).toBe(400)
+    expectNoStore(invalid)
+    expect(await invalid.json()).toMatchObject({ error: 'invalid_id' })
+
+    const url = path(seedTournament().id, mode)
+    const unauthorized = await request(url, { method: 'POST', body })
+    expect(unauthorized.status).toBe(401)
+    expectNoStore(unauthorized)
+    expect(await unauthorized.json()).toEqual({ error: 'unauthorized' })
+
+    const forbidden = await adminRequest(url, { method: 'POST', body, origin: 'https://other.example.invalid' })
+    expect(forbidden.status).toBe(403)
+    expectNoStore(forbidden)
+    expect(await forbidden.json()).toEqual({ error: 'forbidden_origin' })
+    expectNoTeams()
+  })
+
+  function captureImportLogs() {
+    const spies = (['error', 'warn', 'info', 'log', 'debug'] as const)
+      .map(method => vi.spyOn(console, method).mockImplementation(() => {}))
+    return {
+      calls: () => spies.flatMap(spy => spy.mock.calls),
+      restore: () => spies.forEach(spy => spy.mockRestore()),
+    }
+  }
+
+  it('returns fixed errors for malformed JSON and unknown keys without logging request content', async () => {
+    const id = seedTournament().id
+    const logs = captureImportLogs()
+    try {
+      const sentinel = 'body-private-sentinel@example.invalid'
+      for (const body of [
+        `{"csv":"${sentinel}"`,
+        JSON.stringify({ csv: sentinel, firstWordOnly: false, [sentinel]: 'unknown-key-value' }),
+        JSON.stringify({ csv: sentinel, firstWordOnly: 'false' }),
+        JSON.stringify({ csv: sentinel }),
+      ]) {
+        const response = await adminRequest(path(id, 'apply'), { method: 'POST', body })
+        expect(response.status).toBe(400)
+        expectNoStore(response)
+        expect(await response.json()).toEqual({
+          error: 'invalid_request', message: 'No se pudo leer la solicitud de importación.',
+        })
+      }
+      expectNoTeams()
+      expect(logs.calls()).toEqual([])
+    } finally {
+      logs.restore()
+    }
+  })
+
+  it('rejects oversized UTF-8 CSV and oversized JSON with 413', async () => {
+    const id = seedTournament().id
+    const oversizedCsv = 'é'.repeat(MAX_TEAM_IMPORT_CSV_BYTES / 2 + 1)
+    for (const text of [oversizedCsv, '\0'.repeat(360_000)]) {
+      const response = await submit(id, 'preview', text)
+      expect(response.status).toBe(413)
+      expectNoStore(response)
+      expect(await response.json()).toEqual({ error: 'import_too_large', message: 'El CSV supera el límite de tamaño.' })
+    }
+    expectNoTeams()
+  })
+
+  it('enforces the 100-record limit and rejects an empty batch', async () => {
+    const id = seedTournament().id
+    const records = Array.from({ length: 100 }, (_, i) => row(`Equipo Prueba ${i + 1}`))
+    const allowed = await submit(id, 'preview', csv(...records))
+    expect(await allowed.json()).toMatchObject({ counts: { teams: 100, players: 200, errors: 0 } })
+    const excess = csv(...records, row('Equipo Prueba 101'))
+    const preview = await submit(id, 'preview', excess)
+    expect(await preview.json()).toMatchObject({ errors: [{ row: 102, code: 'too_many_teams' }] })
+    for (const text of [excess, headers]) {
+      const response = await submit(id, 'apply', text)
+      expect(response.status).toBe(422)
+      expect(await response.json()).toMatchObject({ error: 'import_validation_failed' })
+    }
+    expectNoTeams()
+  })
+
+  it('accepts a UTF-8 BOM and rejects replacement characters with the encoding message', async () => {
+    const id = seedTournament().id
+    const valid = await submit(id, 'preview', `\uFEFF${csv(row('Equipo Prueba'))}`)
+    expect(await valid.json()).toMatchObject({ counts: { teams: 1, errors: 0 } })
+    const text = csv(row('Equipo \uFFFD'))
+    const preview = await submit(id, 'preview', text)
+    const message = 'Vuelve a exportar el archivo como CSV UTF-8.'
+    expect(await preview.json()).toMatchObject({ errors: [{ code: 'invalid_encoding', message }] })
+    const apply = await submit(id, 'apply', text)
+    expect(apply.status).toBe(422)
+    expect(await apply.json()).toEqual({ error: 'invalid_encoding', message })
+    expectNoTeams()
+  })
 })
 
 describe('admin team guard', () => {
@@ -1151,6 +1401,47 @@ describe('team validation', () => {
 })
 
 describe('public teams API', () => {
+  it('only exposes published directory data and excludes private fields at every step', async () => {
+    const notes = 'Nota privada de prueba'
+    const email = 'capitan-privado@example.test'
+    const draftName = 'Borrador privado de prueba'
+    const published = seedTournament({ status: 'in_progress', notes })
+    const draft = seedTournament({ name: draftName, status: 'draft', notes })
+    const team = seedTeam(published.id, { captainEmail: email }, { captain: 'Prisma', players: ['Eco del Alba'] })
+    const draftTeam = seedTeam(draft.id, { name: draftName, captainEmail: email }, { captain: draftName, players: [] })
+    const group = testDatabase.db.insert(groups)
+      .values({ tournamentId: published.id, name: 'Grupo A', sortOrder: 1 })
+      .returning().get()
+    testDatabase.db.update(teams).set({ groupId: group.id }).where(eq(teams.id, team.id)).run()
+
+    const responses = await Promise.all([
+      '/api/tournaments',
+      `/api/tournaments/${published.id}/groups`,
+      `/api/tournaments/${published.id}/teams`,
+      `/api/tournaments/${published.id}/teams/${team.id}`,
+    ].map(path => request(path, { origin: null })))
+    const bodies = await Promise.all(responses.map(async (response) => {
+      expect(response.status).toBe(200)
+      const body = await response.text()
+      for (const privateValue of ['"notes"', notes, '"captainEmail"', email, '"tiebreakOverride"', draftName]) {
+        expect(body).not.toContain(privateValue)
+      }
+      return JSON.parse(body)
+    }))
+    expect(bodies[0]).toMatchObject({ current: published.id, tournaments: [expect.objectContaining({ id: published.id })] })
+    expect(bodies[1]).toMatchObject({ groups: [{ teams: [{ id: team.id }] }] })
+    expect(bodies[2]).toMatchObject({ teams: [{ id: team.id }] })
+    expect(bodies[3]).toMatchObject({
+      players: [{ name: 'Prisma', isCaptain: true }, { name: 'Eco del Alba', isCaptain: false }],
+    })
+
+    for (const endpoint of ['groups', 'teams', `teams/${draftTeam.id}`]) {
+      const response = await request(`/api/tournaments/${draft.id}/${endpoint}`, { origin: null })
+      expect(response.status).toBe(404)
+      expect(await response.json()).toEqual({ error: 'not_found' })
+    }
+  })
+
   it('lists public summaries without private fields or other tournaments', async () => {
     const visible = seedTournament({
       name: 'Visible',

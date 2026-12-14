@@ -1,1 +1,124 @@
 @import "tailwindcss";
+@import "@fontsource/barlow-condensed/latin-700.css";
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-600.css";
+
+@theme {
+  --color-bg: #030b24;
+  --color-surface: #091b40;
+  --color-card: #0c2855;
+  --color-primary: #1768ff;
+  --color-accent: #47d7ff;
+  --color-institute-accent: #fb8200;
+  --color-success: #61f0b0;
+  --color-danger: #f0a0a9;
+  --color-fg: #f3f7ff;
+  --color-on-primary: #fff;
+  --color-muted: color-mix(in srgb, #f3f7ff 72%, #0c2855);
+  --color-border: color-mix(in srgb, #f3f7ff 24%, #0c2855);
+  --color-qualified: color-mix(in srgb, var(--color-primary) 25%, var(--color-bg));
+
+  --font-sans: "Inter", sans-serif;
+  --font-display: "Barlow Condensed", "Inter", sans-serif;
+  --radius-panel: 0.5rem;
+  --spacing-gutter: 1rem;
+  --spacing-gutter-wide: 3.875rem;
+  --spacing-shell: 90rem;
+  --spacing-tv-shell: 112rem;
+  --shadow-action: 0 1px 2px rgb(0 0 0 / 25%), 0 2px 4px rgb(0 0 0 / 20%);
+  --shadow-action-raised: 0 2px 0 rgb(0 0 0 / 35%), 0 5px 9px rgb(0 0 0 / 40%);
+}
+
+@utility action-surface {
+  box-shadow: var(--shadow-action);
+
+  &:hover { filter: brightness(1.09); }
+  &:active { box-shadow: none; filter: brightness(.96); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate 150ms ease, filter 150ms ease, box-shadow 150ms ease,
+      background-color 150ms ease, border-color 150ms ease;
+    &:hover { translate: 0 -1px; }
+    &:active { translate: 0 1px; }
+  }
+}
+
+@utility action-danger {
+  &:enabled:is(:hover, :focus-visible) {
+    border-color: var(--color-danger);
+    background-color: color-mix(in srgb, var(--color-danger) 24%, var(--color-bg));
+  }
+  &:enabled:focus-visible { outline-color: var(--color-danger); }
+}
+
+@utility live-pulse {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: home-live-pulse 1.4s ease-out 3;
+  }
+}
+
+@utility public-team-surface {
+  background-color: var(--color-surface);
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--color-card) 32%, var(--color-surface)), var(--color-surface));
+}
+
+@utility stadium-backdrop {
+  background-color: var(--color-bg);
+  background-image:
+    linear-gradient(180deg, --alpha(var(--color-bg) / 78%), --alpha(var(--color-bg) / 88%) 62%, var(--color-bg)),
+    url('/brand/estadio.webp');
+  background-position: center;
+  background-size: cover;
+}
+
+@keyframes home-live-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 70%, transparent); }
+  to { box-shadow: 0 0 0 .45rem transparent; }
+}
+
+@utility tv-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-primary) var(--color-card);
+
+  &::-webkit-scrollbar {
+    width: 0.5rem;
+    height: 0.5rem;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: var(--color-card);
+    border-radius: 9999px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--color-primary);
+    border-radius: 9999px;
+  }
+}
+
+@layer base {
+  :where(button:enabled, summary) {
+    @apply action-surface;
+  }
+
+  button.action-raised:enabled:not(:active) {
+    box-shadow: var(--shadow-action-raised);
+  }
+
+  :where(input[type="date"], input[type="time"], input[type="datetime-local"]) {
+    color-scheme: dark;
+    max-inline-size: 100%;
+  }
+
+  @media (min-width: 1024px) {
+    :root:has(.tv-layout) {
+      font-size: clamp(14px, calc(100vw / 120), 40px);
+    }
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+}

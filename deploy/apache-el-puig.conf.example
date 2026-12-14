@@ -1,0 +1,30 @@
+# Ejemplo para el origen HTTP detrás del frontal HTTPS del centro.
+# Adaptar tras inspeccionar Apache; no sobrescribir 000-default.conf.
+<VirtualHost *:80>
+    ServerName champions.elpuig.xeill.net
+    ProxyRequests Off
+    ProxyPreserveHost On
+    ProxyAddHeaders On
+
+    # Restricción opcional: confirmar el origen de la conexión antes de habilitarla.
+    # <Location "/">
+    #     Require ip <IP-PROXY-DELANTERO>
+    # </Location>
+
+    # El frontal conserva Host y envía X-Forwarded-For; Nitro no confía en esa IP por ahora.
+    RequestHeader set X-Forwarded-Proto "https"
+
+    # El CSV de hasta 256 KiB viaja en JSON; Nitro admite hasta 2 MiB de JSON.
+    # Mantener Content-Length. No activar proxy-sendcl, proxy-sendchunked,
+    # force-proxy-request-1.0 ni filtros de entrada sobre los cuerpos.
+    LimitRequestBody 2097152
+    ProxyPass "/" "http://127.0.0.1:3000/" connectiontimeout=5 timeout=60
+    ProxyPassReverse "/" "http://127.0.0.1:3000/"
+
+    # Adaptar los destinos. No registrar cuerpos, consultas ni cookies.
+    ErrorLog ${APACHE_LOG_DIR}/el-puig-error.log
+    LogLevel warn
+    # xfp refleja la cabecera después de RequestHeader, no la recibida del frontal.
+    LogFormat "%t \"%m %U %H\" %>s %B host=\"%{Host}i\" xff=\"%{X-Forwarded-For}i\" xfp=\"%{X-Forwarded-Proto}i\" len=%{Content-Length}i" el_puig
+    CustomLog ${APACHE_LOG_DIR}/el-puig-access.log el_puig
+</VirtualHost>

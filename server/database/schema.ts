@@ -89,6 +89,18 @@ export const tournaments = sqliteTable(
   ],
 )
 
+export const tournamentSettings = sqliteTable(
+  'tournament_settings',
+  {
+    id: integer('id').primaryKey(),
+    activeTournamentId: integer('active_tournament_id')
+      .references(() => tournaments.id, { onDelete: 'set null' }),
+  },
+  (table) => [
+    check('tournament_settings_singleton_check', sql`${table.id} = 1`),
+  ],
+)
+
 export const groups = sqliteTable(
   'groups',
   {

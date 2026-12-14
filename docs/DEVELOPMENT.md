@@ -31,7 +31,7 @@ Genera el hash y el secreto y pégalos en `.env` (nunca se commitea):
 
 1. `npm run auth:secret` imprime una línea `SESSION_SECRET=<64 caracteres hex>`.
 2. `npm run auth:hash` pide la contraseña dos veces sin mostrar los caracteres e imprime una línea `ADMIN_PASSWORD_HASH=scrypt:...`. Exige un mínimo de 12 caracteres; usa una frase larga.
-3. Copia ambas líneas en `.env`. En local deja `TRUST_PROXY=false`; en producción, detrás de nginx, usa `TRUST_PROXY=true` y asegúrate de que nginx reenvía el encabezado `Host`.
+3. Copia ambas líneas en `.env`. En local deja `TRUST_PROXY=false`; en producción, detrás de Apache, usa `TRUST_PROXY=true` y asegúrate de que Apache reenvía el encabezado `Host`.
 4. Arranca `npm run dev` y abre `http://localhost:3000/admin/login` para entrar en el panel. Si ya hay una sesión activa, `/admin/login` redirige a `/admin`.
 
 El login permite 20 fallos por IP cada 5 minutos. En una red con NAT compartida, varios usuarios comparten ese límite; el contador está en memoria, así que reiniciar el servicio lo vacía.
@@ -53,6 +53,32 @@ Flujo de migraciones:
 
 Los archivos SQL y la carpeta `meta/` (journal y snapshot) se commitean. Nunca se edita una migración ya commiteada: los cambios se hacen en una migración nueva.
 
+**Despliegue en la VM:** sigue la [guía de despliegue](DEPLOYMENT.md) para systemd, Apache, copias y migraciones. Verifica que `DATABASE_PATH` señala al archivo persistente de la VM y aplica solo migraciones versionadas después de hacer una copia coherente. No ejecutes `db:generate` en la VM. La migración de P2 deja la selección en modo automático: antes del evento, marca explícitamente la edición real como activa y comprueba que es la edición publicada que devuelve `GET /api/tournaments` en `current`.
+
+### Importar equipos y plantillas desde Google Forms
+
+Guarda el CSV fuera del repositorio y expórtalo con comas, en UTF-8 (con o sin BOM). La vía habitual es **Administración → Equipos → torneo → Importar CSV**. Selecciona el archivo (máximo 256 KiB y 100 equipos), revisa los errores y avisos y, si usas «Solo el primer nombre», comprueba los cambios mostrados. Corrige los errores en el CSV y vuelve a seleccionarlo. Con una vista previa válida, confirma el torneo y los recuentos, y vuelve al listado para comprobar el resultado.
+
+El servidor no guarda el archivo ni crea una copia de la base por cada importación web. Antes de usar datos reales, ensaya con datos ficticios en una base desechable y **detrás de Apache**: comprueba la vista previa, la importación y el rechazo de duplicados, que se conserva `Content-Length` hacia Nitro y que no quedan cuerpos ni vistas previas en ficheros temporales, registros o sistemas de monitorización. Comprueba también que la copia diaria configurada para SQLite se puede restaurar y haz una copia operativa antes de la primera importación real.
+
+#### Alternativa sin la aplicación: comando local
+
+Usa el id de un torneo existente y verifica que `DATABASE_PATH` apunta a la base correcta (por defecto, `./data/puig.db`; el comando también lee `.env`). Ejecuta primero la simulación:
+
+```powershell
+npm run db:import:teams -- --file "C:\fuera-del-repo\equipos.csv" --tournament 1
+```
+
+Revisa el resumen y corrige todos los errores. Añade `--first-word-only` a la simulación si quieres revisar qué nombres se reducirían a su primera palabra tras quitar los paréntesis. Un jugador duplicado es un error y bloquea todo el lote.
+
+Detén la aplicación antes de importar. Repite el mismo comando, con las mismas opciones, y añade `--apply`:
+
+```powershell
+npm run db:import:teams -- --file "C:\fuera-del-repo\equipos.csv" --tournament 1 --apply
+```
+
+El comando muestra la ruta de la base y el torneo, guarda una copia de seguridad junto a la base (`<base>.bak-<fecha>`) y registra el lote en una sola transacción. Los mensajes se muestran solo en la consola; no incluyen la dirección de correo del capitán.
+
 ## 5. Git
 
 - `main` siempre debe compilar y pasar los tests.
@@ -65,3 +91,11 @@ Los archivos SQL y la carpeta `meta/` (journal y snapshot) se commitean. Nunca s
 - **Unitarias (obligatorias):** clasificación, desempates, calendario, sorteo y validaciones.
 - **Integración:** operaciones críticas de base de datos y API (restricciones, cascadas, sumas atómicas, un solo partido en directo).
 - Antes del torneo: ensayo completo con datos simulados de 16 equipos.
+
+### Ensayo de Grupos y Calendario (bloque 7)
+
+1. Con el servidor parado, utiliza una copia desechable de `data/demo.sqlite`. Si todavía no hay una base de demostración, créala con `npm run db:seed:demo`. Configura `DATABASE_PATH` con la ruta de la copia y `TOURNAMENT_TIMEZONE=Europe/Madrid` antes de iniciar `npm run dev`. La interfaz de Calendario y `/jornadas` muestran las horas de Madrid.
+2. La edición estándar de la semilla ya tiene partidos. Para ensayar desde cero, crea **en la copia** otra edición con `POST /api/admin/tournaments` y el cuerpo `{"name":"Ensayo de calendario","status":"draft"}` mediante una sesión de administración. Desde `/admin/equipos`, elige ese borrador y da de alta siete equipos ficticios. Desde `/admin/grupos`, crea dos grupos y reparte los equipos 3/4 (o aplica el sorteo). Así se parte sin partidos y se conserva la edición estándar para comprobar los bloqueos.
+3. En Calendario, guarda `2026-12-18`, `09:00`, 8 minutos de partido y 2 de pausa. Genera: deben aparecer tres jornadas y nueve partidos con diez minutos entre inicios. Regenera con confirmación; edita solo el primer partido a las `08:55` y comprueba que las demás horas se conservan. Puedes borrar el calendario y volver a generarlo; la asignación de equipos se conserva.
+4. Comprueba que `/api/tournaments/{id}/matches` responde `404` mientras la edición está en borrador. Publícala con todos los partidos con hora y abre `/jornadas`. Para que `/jornadas` muestre esta edición, debe ser la edición pública actual: la web elige la edición en curso de fecha más reciente y, a igual fecha, la de mayor id. Inicia un partido de grupo y comprueba que no se puede regenerar ni borrar; finalízalo y comprueba que el bloqueo continúa.
+5. Repite en tamaños de 1366 × 768 y 390 × 844. Detén el servidor y retira las variables de la sesión de PowerShell (`Remove-Item Env:DATABASE_PATH, Env:TOURNAMENT_TIMEZONE`) antes de volver a la base habitual.

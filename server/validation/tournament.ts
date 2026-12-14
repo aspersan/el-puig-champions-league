@@ -153,6 +153,10 @@ export const tournamentDeleteSchema = z.strictObject({
   confirmName: z.string(),
 })
 
+export const tournamentActiveSchema = z.strictObject({
+  tournamentId: z.int('Selecciona un torneo válido.').positive('Selecciona un torneo válido.').nullable(),
+})
+
 export type TournamentCreateInput = z.infer<typeof tournamentCreateSchema>
 export type TournamentUpdateInput = z.infer<typeof tournamentUpdateSchema>
 export type TournamentDeleteInput = z.infer<typeof tournamentDeleteSchema>

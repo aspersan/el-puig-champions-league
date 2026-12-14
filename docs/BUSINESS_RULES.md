@@ -6,7 +6,9 @@
 
 - `draft`: solo visible en administración.
 - `in_progress` y `finished`: visibles en la web pública.
-- **Torneo actual** de la web pública: el `in_progress` (si hay varios, el de fecha más reciente); si no hay ninguno, el `finished` más reciente. Las demás ediciones se consultan desde el histórico.
+- **Torneo predeterminado de administración:** la edición marcada como activa, incluso en borrador. Sin selección explícita, se usa la última creada (`created_at` descendente y, a igualdad, `id` descendente), o ninguna si la lista está vacía.
+- **Torneo actual de la web pública:** el predeterminado de administración si está `in_progress` o `finished`. Si es un borrador, se usa la edición `in_progress` de fecha de torneo más reciente; si no hay ninguna, la `finished` más reciente. En ambos grupos se ordenan las fechas nulas al final y se desempata por `id` descendente. Si no hay ediciones visibles, no hay torneo actual.
+- Marcar una edición como activa no la publica. Crear otra edición no reemplaza la selección explícita. Si se borra la activa o se vuelve al modo automático, se vuelve a calcular la edición predeterminada.
 - Un torneo `finished` no se juega más, pero **sigue siendo editable** para corregir datos.
 
 ## 2. Puntuación (configurable)

@@ -1,17 +1,24 @@
 import { createServer, type Server } from 'node:http'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp, createRouter, toNodeListener } from 'h3'
 import loginHandler from '../server/api/admin/login.post'
+import adminSetActiveTournamentHandler from '../server/api/admin/tournaments/active.put'
 import adminDeleteTournamentHandler from '../server/api/admin/tournaments/[id].delete'
 import adminGetTournamentHandler from '../server/api/admin/tournaments/[id].get'
 import adminPatchTournamentHandler from '../server/api/admin/tournaments/[id].patch'
 import adminListTournamentsHandler from '../server/api/admin/tournaments/index.get'
 import adminCreateTournamentHandler from '../server/api/admin/tournaments/index.post'
 import publicGetTournamentHandler from '../server/api/tournaments/[id].get'
+import publicListGroupsHandler from '../server/api/tournaments/[id]/groups/index.get'
+import publicLiveHandler from '../server/api/tournaments/[id]/live.get'
+import publicListMatchesHandler from '../server/api/tournaments/[id]/matches/index.get'
+import publicStandingsHandler from '../server/api/tournaments/[id]/standings.get'
+import publicGetTeamHandler from '../server/api/tournaments/[id]/teams/[teamId].get'
+import publicListTeamsHandler from '../server/api/tournaments/[id]/teams/index.get'
 import publicListTournamentsHandler from '../server/api/tournaments/index.get'
-import { matches, tournaments } from '../server/database/schema'
-import { createTournament } from '../server/services/tournaments'
+import { groups, matches, teams, tournaments, tournamentSettings } from '../server/database/schema'
+import { createTournament, type AdminTournamentListDto } from '../server/services/tournaments'
 import { adminGuard } from '../server/utils/admin-guard'
 import { hashPassword } from '../server/utils/password'
 import { resetLoginRateLimiterForTests } from '../server/utils/rate-limit'
@@ -60,10 +67,6 @@ interface TournamentBody {
 
 interface TournamentListBody {
   current: number | null
-  tournaments: TournamentBody[]
-}
-
-interface AdminTournamentListBody {
   tournaments: TournamentBody[]
 }
 
@@ -117,6 +120,24 @@ function adminRequest(
   options: Omit<RequestOptions, 'cookie'> = {},
 ): Promise<Response> {
   return request(path, { ...options, cookie: adminCookie })
+}
+
+function activateTournament(tournamentId: number | null): Promise<Response> {
+  return adminRequest('/api/admin/tournaments/active', {
+    method: 'PUT',
+    body: JSON.stringify({ tournamentId }),
+  })
+}
+
+async function expectTournamentSelection(defaultTournamentId: number | null, publicCurrentId: number | null) {
+  const [admin, publicList] = await Promise.all([
+    adminRequest('/api/admin/tournaments'),
+    request('/api/tournaments', { origin: null }),
+  ])
+  expect(admin.status).toBe(200)
+  expect(publicList.status).toBe(200)
+  expect(await admin.json()).toMatchObject({ defaultTournamentId, publicCurrentId })
+  expect(await publicList.json()).toMatchObject({ current: publicCurrentId })
 }
 
 function login(password: string): Promise<Response> {
@@ -235,8 +256,15 @@ beforeAll(async () => {
   router.post('/api/admin/login', loginHandler)
   router.get('/api/tournaments', publicListTournamentsHandler)
   router.get('/api/tournaments/:id', publicGetTournamentHandler)
+  router.get('/api/tournaments/:id/groups', publicListGroupsHandler)
+  router.get('/api/tournaments/:id/live', publicLiveHandler)
+  router.get('/api/tournaments/:id/matches', publicListMatchesHandler)
+  router.get('/api/tournaments/:id/standings', publicStandingsHandler)
+  router.get('/api/tournaments/:id/teams', publicListTeamsHandler)
+  router.get('/api/tournaments/:id/teams/:teamId', publicGetTeamHandler)
   router.get('/api/admin/tournaments', adminListTournamentsHandler)
   router.post('/api/admin/tournaments', adminCreateTournamentHandler)
+  router.put('/api/admin/tournaments/active', adminSetActiveTournamentHandler)
   router.get('/api/admin/tournaments/:id', adminGetTournamentHandler)
   router.patch('/api/admin/tournaments/:id', adminPatchTournamentHandler)
   router.delete('/api/admin/tournaments/:id', adminDeleteTournamentHandler)
@@ -275,6 +303,7 @@ afterAll(async () => {
 })
 
 beforeEach(() => {
+  testDatabase.db.delete(tournamentSettings).run()
   testDatabase.db.delete(tournaments).run()
 })
 
@@ -324,7 +353,7 @@ describe('admin tournament guard', () => {
 
     const listResponse = await adminRequest('/api/admin/tournaments')
     expect(listResponse.status).toBe(200)
-    const list = (await listResponse.json()) as AdminTournamentListBody
+    const list = (await listResponse.json()) as AdminTournamentListDto
     expect(list.tournaments.some((tournament) => tournament.id === created.id)).toBe(true)
 
     const getResponse = await adminRequest(`/api/admin/tournaments/${created.id}`)
@@ -353,23 +382,254 @@ describe('admin tournament guard', () => {
   })
 })
 
+describe('active tournament API', () => {
+  it('uses the existing guard, with no-store and origin checked before the session', async () => {
+    const body = JSON.stringify({ tournamentId: null })
+    for (const origin of [null, 'https://other.example']) {
+      const response = await adminRequest('/api/admin/tournaments/active', { method: 'PUT', body, origin })
+      expect(response.status).toBe(403)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(await response.json()).toEqual({ error: 'forbidden_origin' })
+    }
+
+    const response = await request('/api/admin/tournaments/active', { method: 'PUT', body })
+    expect(response.status).toBe(401)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ error: 'unauthorized' })
+  })
+
+  it.each([
+    undefined, '{', '{}', 'null', '[]', '{"tournamentId":"1"}', '{"tournamentId":0}',
+    '{"tournamentId":-1}', '{"tournamentId":1.5}', '{"tournamentId":9007199254740992}',
+    '{"tournamentId":null,"isActive":true}',
+  ])('rejects invalid activation body %s without creating a setting', async (body) => {
+    const response = await adminRequest('/api/admin/tournaments/active', { method: 'PUT', body })
+    expect(response.status).toBe(400)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    const result: unknown = await response.json()
+    expect(result).toMatchObject({ error: 'invalid_request' })
+    expect(expectIssues(result)).not.toHaveLength(0)
+    expect(testDatabase.db.select().from(tournamentSettings).all()).toEqual([])
+  })
+
+  it('prefers an explicitly marked published edition and preserves it when a new one is created', async () => {
+    const finished = seedTournament({ status: 'finished' })
+    const running = seedTournament({ status: 'in_progress' })
+    const result = await activateTournament(finished.id)
+
+    expect(result.status).toBe(200)
+    expect(result.headers.get('cache-control')).toBe('no-store')
+    expect(await result.json()).toEqual({ activeTournamentId: finished.id })
+    await expectTournamentSelection(finished.id, finished.id)
+
+    const created = await adminRequest('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Otro borrador' }),
+    })
+    expect(created.status).toBe(201)
+    await expectTournamentSelection(finished.id, finished.id)
+
+    expect((await activateTournament(running.id)).status).toBe(200)
+    await expectTournamentSelection(running.id, running.id)
+  })
+
+  it('keeps a selected draft private across all public routes, then uses it once published', async () => {
+    const draft = seedTournament({ status: 'draft', notes: 'Notas de prueba' })
+    const finished = seedTournament({ status: 'finished', date: '2027-01-01' })
+    const running = seedTournament({ status: 'in_progress', date: '2026-01-01' })
+    const { id: teamId } = testDatabase.db.insert(teams)
+      .values({ tournamentId: draft.id, name: 'Equipo ficticio' }).returning({ id: teams.id }).get()
+    expect((await activateTournament(draft.id)).status).toBe(200)
+    await expectTournamentSelection(draft.id, running.id)
+
+    const listResponse = await request('/api/tournaments', { origin: null })
+    const list = (await listResponse.json()) as TournamentListBody
+    expect(Object.keys(list).sort()).toEqual(['current', 'tournaments'])
+    expect(list.tournaments.map(({ id }) => id)).toEqual([finished.id, running.id])
+    for (const tournament of list.tournaments) {
+      for (const field of ['notes', 'isActive', 'teamCount', 'groupCount']) {
+        expect(tournament).not.toHaveProperty(field)
+      }
+    }
+
+    for (const suffix of ['', '/groups', '/live?since=0', '/matches', '/standings', '/teams', `/teams/${teamId}`]) {
+      const response = await request(`/api/tournaments/${draft.id}${suffix}`, { origin: null })
+      expect(response.status, suffix).toBe(404)
+      expect(response.headers.get('cache-control'), suffix).toBe('no-store')
+      expect(await response.json(), suffix).toEqual({ error: 'not_found' })
+    }
+
+    testDatabase.db.delete(tournaments).where(eq(tournaments.id, running.id)).run()
+    await expectTournamentSelection(draft.id, finished.id)
+    testDatabase.db.delete(tournaments).where(eq(tournaments.id, finished.id)).run()
+    await expectTournamentSelection(draft.id, null)
+
+    const published = await adminRequest(`/api/admin/tournaments/${draft.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'in_progress' }),
+    })
+    expect(published.status).toBe(200)
+    await expectTournamentSelection(draft.id, draft.id)
+  })
+
+  it('uses creation time and then id in automatic mode without changing list order', async () => {
+    await expectTournamentSelection(null, null)
+    const running = seedTournament({ status: 'in_progress', date: '2026-05-01' })
+    const firstFinished = seedTournament({ status: 'finished', date: '2026-04-01' })
+    const lastFinished = seedTournament({ status: 'finished', date: null })
+    const draft = seedTournament({ status: 'draft', date: '2026-03-01' })
+    testDatabase.db.update(tournaments).set({ createdAt: OLD_TIMESTAMP }).run()
+    testDatabase.db.update(tournaments).set({ createdAt: '2026-06-01T10:00:00.000Z' })
+      .where(inArray(tournaments.id, [firstFinished.id, lastFinished.id])).run()
+
+    await expectTournamentSelection(lastFinished.id, lastFinished.id)
+    const adminResponse = await adminRequest('/api/admin/tournaments')
+    const admin = (await adminResponse.json()) as AdminTournamentListDto
+    expect(admin.tournaments.map(({ id }) => id)).toEqual([running.id, firstFinished.id, draft.id, lastFinished.id])
+    expect(admin.tournaments.some(({ isActive }) => isActive)).toBe(false)
+
+    testDatabase.db.update(tournaments).set({ createdAt: '2026-06-02T10:00:00.000Z' })
+      .where(eq(tournaments.id, draft.id)).run()
+    await expectTournamentSelection(draft.id, running.id)
+  })
+
+  it('counts groups and teams per edition, including empty groups and unassigned teams', async () => {
+    const empty = seedTournament({ date: '2026-02-01' })
+    const populated = seedTournament({ date: '2026-01-01' })
+    const db = testDatabase.db
+    const { id: groupId } = db.insert(groups)
+      .values({ tournamentId: populated.id, name: 'Grupo A', sortOrder: 1 })
+      .returning({ id: groups.id }).get()
+    db.insert(groups).values({ tournamentId: populated.id, name: 'Grupo B', sortOrder: 2 }).run()
+    db.insert(teams).values([
+      { tournamentId: populated.id, name: 'Equipo A', groupId },
+      { tournamentId: populated.id, name: 'Equipo B' },
+      { tournamentId: populated.id, name: 'Equipo C' },
+    ]).run()
+    expect((await activateTournament(populated.id)).status).toBe(200)
+
+    const response = await adminRequest('/api/admin/tournaments')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toMatchObject({
+      defaultTournamentId: populated.id,
+      publicCurrentId: null,
+      tournaments: [
+        { id: empty.id, isActive: false, groupCount: 0, teamCount: 0 },
+        { id: populated.id, isActive: true, groupCount: 2, teamCount: 3 },
+      ],
+    })
+    const detail = await adminRequest(`/api/admin/tournaments/${populated.id}`)
+    const detailBody: unknown = await detail.json()
+    for (const field of ['isActive', 'teamCount', 'groupCount']) {
+      expect(detailBody).not.toHaveProperty(field)
+    }
+  })
+
+  it('is idempotent, resets to automatic on null, and leaves tournament revisions unchanged', async () => {
+    const marked = seedTournament({ status: 'in_progress' })
+    const latest = seedTournament({ status: 'finished' })
+    const db = testDatabase.db
+    db.update(tournaments).set({ revision: 12, updatedAt: OLD_TIMESTAMP }).run()
+    const before = db.select().from(tournaments).all()
+    const changes = db.$client.prepare('SELECT total_changes()').pluck()
+
+    const initialChanges = changes.get()
+    expect((await activateTournament(null)).status).toBe(200)
+    expect(changes.get()).toBe(initialChanges)
+    expect((await activateTournament(marked.id)).status).toBe(200)
+    const afterActivation = changes.get()
+    expect((await activateTournament(marked.id)).status).toBe(200)
+    expect(changes.get()).toBe(afterActivation)
+
+    const missing = await activateTournament(MISSING_ID)
+    expect(missing.status).toBe(404)
+    expect(await missing.json()).toEqual({ error: 'not_found' })
+    expect(changes.get()).toBe(afterActivation)
+    await expectTournamentSelection(marked.id, marked.id)
+
+    const reset = await activateTournament(null)
+    expect(reset.status).toBe(200)
+    expect(await reset.json()).toEqual({ activeTournamentId: null })
+    await expectTournamentSelection(latest.id, latest.id)
+    expect(db.select().from(tournaments).all()).toEqual(before)
+    const afterReset = changes.get()
+    expect((await activateTournament(null)).status).toBe(200)
+    expect(changes.get()).toBe(afterReset)
+  })
+
+  it('clears the stored pointer when deleting the active tournament', async () => {
+    const marked = seedTournament({ status: 'in_progress' })
+    const latest = seedTournament({ status: 'finished' })
+    expect((await activateTournament(marked.id)).status).toBe(200)
+
+    const deletion = await adminRequest(`/api/admin/tournaments/${marked.id}`, {
+      method: 'DELETE', body: JSON.stringify({ confirmName: marked.name }),
+    })
+    expect(deletion.status).toBe(200)
+    expect(testDatabase.db.select().from(tournamentSettings).all()).toEqual([
+      { id: 1, activeTournamentId: null },
+    ])
+    await expectTournamentSelection(latest.id, latest.id)
+  })
+
+  it('uses the published fallback for an active draft and switches both defaults when it is deleted', async () => {
+    const running = seedTournament({ status: 'in_progress', date: '2026-02-01' })
+    const latestPublished = seedTournament({ status: 'finished', date: '2025-01-01' })
+    const draft = seedTournament({ status: 'draft' })
+    expect((await activateTournament(draft.id)).status).toBe(200)
+    await expectTournamentSelection(draft.id, running.id)
+
+    const deletion = await adminRequest(`/api/admin/tournaments/${draft.id}`, {
+      method: 'DELETE', body: JSON.stringify({ confirmName: draft.name }),
+    })
+    expect(deletion.status).toBe(200)
+    await expectTournamentSelection(latestPublished.id, latestPublished.id)
+  })
+
+  it('serializes overlapping activations and never leaves a deleted target active', async () => {
+    const first = seedTournament()
+    const second = seedTournament({ status: 'finished' })
+    const results = await Promise.all([activateTournament(first.id), activateTournament(second.id)])
+    expect(results.map(({ status }) => status)).toEqual([200, 200])
+    const activeRows = testDatabase.db.select().from(tournamentSettings).all()
+    expect(activeRows).toHaveLength(1)
+    expect([first.id, second.id]).toContain(activeRows[0]?.activeTournamentId)
+
+    expect((await activateTournament(second.id)).status).toBe(200)
+    const [activation, deletion] = await Promise.all([
+      activateTournament(first.id),
+      adminRequest(`/api/admin/tournaments/${first.id}`, {
+        method: 'DELETE', body: JSON.stringify({ confirmName: first.name }),
+      }),
+    ])
+    expect(deletion.status).toBe(200)
+    const stored = testDatabase.db.select().from(tournamentSettings).get()?.activeTournamentId
+    if (activation.status === 200) expect(stored).toBeNull()
+    else {
+      expect(activation.status).toBe(404)
+      expect(stored).toBe(second.id)
+    }
+    await expectTournamentSelection(second.id, second.id)
+  })
+})
+
 describe('public tournaments API', () => {
-  it('lists visible tournaments and picks the current in-progress one', async () => {
+  it('uses the in-progress fallback when the last-created tournament is a draft', async () => {
+    const inProgress = seedTournament({
+      name: 'En curso',
+      date: '2026-02-01',
+      status: 'in_progress',
+    })
+    const finished = seedTournament({
+      name: 'Terminado',
+      date: '2026-03-01',
+      status: 'finished',
+    })
     const draft = seedTournament({
       name: 'Borrador',
       date: '2026-05-01',
       status: 'draft',
       notes: 'Notas privadas',
-    })
-    const finished = seedTournament({
-      name: 'Terminado',
-      date: '2026-01-01',
-      status: 'finished',
-    })
-    const inProgress = seedTournament({
-      name: 'En curso',
-      date: '2026-02-01',
-      status: 'in_progress',
     })
 
     const response = await request('/api/tournaments', { origin: null })
@@ -521,7 +781,7 @@ describe('admin tournaments CRUD flow', () => {
 
     const listResponse = await adminRequest('/api/admin/tournaments')
     expect(listResponse.status).toBe(200)
-    const list = (await listResponse.json()) as AdminTournamentListBody
+    const list = (await listResponse.json()) as AdminTournamentListDto
     expect(list.tournaments.map((tournament) => tournament.id)).toContain(created.id)
 
     const wrongNameResponse = await adminRequest(
@@ -615,7 +875,7 @@ describe('admin tournaments CRUD flow', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
 
-    const body = (await response.json()) as AdminTournamentListBody
+    const body = (await response.json()) as AdminTournamentListDto
     const listedDraft = body.tournaments.find(
       (tournament) => tournament.id === draft.id,
     )

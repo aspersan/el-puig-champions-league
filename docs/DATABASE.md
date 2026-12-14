@@ -120,9 +120,18 @@ Restricciones:
 - FK compuestas `(tournament_id, home_team_id)`, `(tournament_id, away_team_id)` → `teams (tournament_id, id)`, y `(tournament_id, group_id)` → `groups (tournament_id, id)`.
 - Índice único parcial `UNIQUE (tournament_id) WHERE status = 'live'`: un solo partido en directo por torneo.
 
+### 3.6 `tournament_settings`
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `id` | INTEGER PK NOT NULL | `CHECK (id = 1)`: como máximo una fila |
+| `active_tournament_id` | INTEGER NULL | FK → `tournaments.id` **ON DELETE SET NULL** |
+
+La ausencia de fila y una referencia nula equivalen a selección automática. La selección explícita se cambia en una transacción `IMMEDIATE`, sin modificar las filas de `tournaments`, sus revisiones ni sus fechas de modificación. La edición predeterminada y el torneo actual público se resuelven al leer (ver `BUSINESS_RULES.md` §1).
+
 ## 4. Comportamiento de borrado
 
-- Borrar un **torneo** borra en cascada grupos, equipos, jugadores y partidos. La interfaz exige escribir el nombre del torneo para confirmar.
+- Borrar un **torneo** borra en cascada grupos, equipos, jugadores y partidos. Si era el activo, SQLite pone la referencia a `NULL` y se vuelve a la selección automática. La interfaz exige escribir el nombre del torneo para confirmar.
 - Borrar un **equipo** con partidos asociados se rechaza hasta eliminar o reasignar esos partidos. Esas claves foráneas usan `NO ACTION` (no `RESTRICT`) para que el borrado en cascada de un torneo completo no falle por el orden de borrado.
 - Borrar un **grupo**: la aplicación desasigna primero sus equipos (`group_id = NULL`) dentro de una transacción. Se rechaza si hay partidos de ese grupo.
 - Borrar un **jugador** no afecta a nada más.
@@ -216,19 +225,20 @@ El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `sta
 - Se aplican con un script de migración en el despliegue, **después de copiar la base de datos** (copia de seguridad previa).
 - Ninguna migración destructiva sin aprobación del propietario.
 - `0001_dear_owl.sql` es aditiva y no destructiva: `ALTER TABLE tournaments ADD tv_display_state ... NOT NULL DEFAULT ...`. No reconstruye la tabla y las filas existentes reciben el valor por defecto.
+- La migración de P2 solo crea `tournament_settings`. Se aplica también sobre una base con ediciones existentes: no modifica ni rellena filas y deja la selección en modo automático.
 
 ## 9. Importación desde Google Sheets (CSV)
 
-Por defecto los datos se introducen a mano; la importación es una mejora para cargar el CSV exportado de la hoja del Google Forms.
+Los equipos se pueden introducir a mano o importar desde **Administración → Equipos → Importar CSV**. El comando local sigue disponible como alternativa sin la aplicación; ambos flujos comparten las reglas de validación. Véase [DEVELOPMENT.md](DEVELOPMENT.md#importar-equipos-y-plantillas-desde-google-forms).
 
 Columnas del formulario: nombre del equipo, email del capitán, color de camiseta, ciclo, imagen, **nombre del capitán** y 11 campos para el resto de jugadores (máximo 12 por equipo contando al capitán).
 
-Reglas propuestas:
+Reglas de importación:
 
-- El capitán se importa como primer jugador (`is_captain = 1`); los campos de jugador vacíos se ignoran.
-- Si un jugador coincide con el nombre del capitán (sin distinguir mayúsculas ni espacios), se descarta como duplicado.
-- Máximo 12 jugadores por equipo.
-- El color de camiseta se elige en el formulario de una **lista cerrada**; la importación traduce el nombre exacto al hexadecimal de `teams.shirt_color`:
+- Si la celda del capitán tiene nombre, se importa como primer jugador (`is_captain = 1`). Los campos de jugador vacíos se ignoran.
+- Los nombres de jugador duplicados dentro de un equipo, incluido el capitán, bloquean todo el lote. La comparación ignora las mayúsculas y normaliza los espacios.
+- El máximo es de 12 jugadores por equipo, incluido el capitán.
+- La importación traduce los colores de la **lista cerrada** al hexadecimal de `teams.shirt_color`, sin distinguir mayúsculas, tildes ni espacios. Un valor desconocido o ambiguo genera un aviso y se guarda como `NULL`:
 
 | Nombre | Hex | Nombre | Hex |
 |---|---|---|---|
@@ -239,8 +249,10 @@ Reglas propuestas:
 | Verde | `#16A34A` | Blanco | `#FFFFFF` |
 | Turquesa | `#14B8A6` | Gris | `#6B7280` |
 | Celeste | `#38BDF8` | Negro | `#111827` |
-- Los escudos se suben aparte (vienen de Drive) y se asocian por nombre de archivo.
-- La importación muestra una vista previa y no escribe nada hasta confirmar.
+
+- La columna `Escudo` se ignora en esta importación.
+- La importación web admite CSV con comas en UTF-8 (BOM opcional), hasta 256 KiB y 100 equipos. La vista previa no escribe; al confirmar se comprueban de nuevo los nombres del torneo y se guarda todo el lote en una transacción. Los equipos se crean sin grupo y no se modifican equipos, plantillas ni partidos existentes.
+- Solo se persisten los equipos y jugadores aceptados. La importación web no guarda el fichero ni crea copias adicionales; utiliza la copia diaria de SQLite. El comando local simula por defecto y, con `--apply`, crea una copia de seguridad antes de guardar el lote.
 
 ## 10. Pendiente de confirmar
 

@@ -63,7 +63,7 @@ Las decisiones se escriben aquí antes de implementarse.
 
 ## ADR-011 — Polling HTTP
 - **Estado:** Aceptada (2026-12-01)
-- **Decisión:** polling cada ~2 s en la pantalla de directo y el panel de administración; cada 10-15 s en el resto de pantallas públicas. Se apoya en `tournaments.revision` para devolver respuestas ligeras.
+- **Decisión:** polling cada 3 s en la pantalla pública de directo sin fallos, con pausa en pestañas ocultas y reintentos según `ARCHITECTURE.md` §3; cada ~2 s en el panel de administración; cada 10-15 s en el resto de pantallas públicas. Se apoya en `tournaments.revision` para devolver respuestas ligeras.
 - **Alternativas:** SSE o WebSockets, solo si el polling resulta insuficiente.
 
 ## ADR-012 — Reglas de competición por defecto
@@ -75,6 +75,7 @@ Las decisiones se escriben aquí antes de implementarse.
 - **Contexto:** el administrador TIC ofrece una VM con Node.js y nginx o Apache, en `champions.elpuig.xeill.net`.
 - **Decisión propuesta:** Node con systemd detrás de un proxy inverso, HTTPS, base de datos y subidas en directorios persistentes con copias de seguridad.
 - **Pendiente:** sudo, versión de Node, HTTPS, copias de seguridad y espacio en disco (cuestionario al administrador). Plan B: ejecución local en el portátil con copia de la base de datos.
+- **Puesta en marcha:** la guía concreta la topología observada (Apache en la VM y HTTPS en el frontal del centro) y las comprobaciones todavía pendientes. Véanse [DEPLOYMENT.md](DEPLOYMENT.md) y ADR-024.
 
 ## ADR-014 — Acceso de administración con contraseña única
 - **Estado:** Aceptada (2026-12-01)
@@ -117,3 +118,23 @@ Las decisiones se escriben aquí antes de implementarse.
 - **Decisión:** la topología se define por `stage` y el `id` ascendente de los partidos de cada fase; `match_order` es solo orden de presentación y puede reordenarse. El avance es una acción explícita del administrador (`POST .../knockout/advance`), idempotente y sin cascada automática. Los cruces implementados son `classification` y `manual`; el sorteo aleatorio con vista previa queda aplazado. El cuadro exige exactamente 4 clasificados para semifinales y 8 para cuartos.
 - **Alternativas:** una columna `bracket_slot` (requiere migración y no aporta nada frente a `stage` + `id`); avance automático al finalizar (se vuelve ambiguo al reabrir o corregir un partido y puede dejar dependientes incoherentes).
 - **Consecuencias:** reordenar partidos no cambia los cruces; tras reabrir o corregir un partido anterior hay que volver a avanzar, y el avance solo repara destinos `scheduled` (un destino `live` o `finished` debe reabrirse o deshacerse primero). La configuración de eliminatorias (`knockout_start`, `third_place_match`, `qualifiers_per_group`) queda bloqueada mientras exista un cuadro. El sorteo aleatorio de ADR-018 sigue pendiente y su criterio de corrección se concreta: solo se reasignan cruces con la primera ronda y los partidos dependientes en `scheduled`; esta ADR fija lo implementado (topología, avance y bloqueo de configuración).
+
+## ADR-022 — Importación CSV en memoria
+- **Estado:** Aceptada (2026-12-12)
+- **Decisión:** la importación web lee el CSV en memoria para la vista previa y la aplicación. Nunca guarda el fichero ni crea ficheros temporales, no registra el cuerpo ni datos personales y no devuelve correos. Solo persiste los equipos y jugadores aceptados, en una transacción.
+- **Copias de seguridad:** no hay copia automática por importación web; se usa la copia diaria de SQLite, configurada en el despliegue. El comando local conserva su propia copia de seguridad.
+- **Despliegue:** antes de usar datos reales, se verificará con datos ficticios que el proxy inverso Apache y el sistema de registros no guardan cuerpos de petición ni vistas previas en disco ni los capturan en registros o sistemas de monitorización.
+
+## ADR-023 — Torneo activo y selección automática
+- **Estado:** Aceptada en P2.
+- **Contexto:** administración y la web pública necesitan un torneo predeterminado común cuando la edición es visible. Administración también necesita poder preparar un borrador como edición activa.
+- **Decisión:** una fila única en `tournament_settings` guarda la selección explícita. Si no existe o su referencia es nula, administración usa la última edición creada (`created_at` descendente, después `id` descendente). La web pública usa esa misma edición cuando está `in_progress` o `finished`. Si es un borrador, conserva la regla anterior entre las ediciones visibles: la más reciente `in_progress`, o, si no hay ninguna, la más reciente `finished`, por fecha del torneo con las fechas nulas al final y, a igualdad, por `id` descendente.
+- **Alternativa descartada:** una marca en cada torneo con un índice único parcial exigiría desmarcar una fila y marcar otra. Una sola referencia representa directamente la selección global y se limpia al borrar la edición.
+- **Consecuencias:** solo administración puede cambiar o borrar la selección explícita. Hacerlo no publica un borrador ni altera los partidos o sus revisiones. Crear otra edición no reemplaza una selección explícita. Si se borra la activa, se vuelve al modo automático. La API pública mantiene su contrato y nunca muestra borradores. La migración solo crea la tabla; no se marca ninguna edición durante el despliegue.
+
+## ADR-024 — Rutas persistentes y copias de la VM
+
+- **Estado:** Propuesta operativa, pendiente de verificar en la VM.
+- **Contexto:** los despliegues por Git y las compilaciones de Nitro no deben mezclar datos, configuración ni copias con el clon.
+- **Decisión propuesta:** usar `/opt/el-puig` para código y compilación, `/var/lib/el-puig` para SQLite, `/etc/el-puig/app.env` para la configuración y `/var/backups/el-puig` para las copias. Hacer copias coherentes con `.backup` cada día y antes de cada migración de una base existente, con retención de 14 días. Conservar el par de commit y copia anterior para revertir.
+- **Consecuencias:** systemd puede montar el código como solo lectura y dejar escribible el directorio de SQLite para WAL y SHM. La recuperación no depende de reconstruir una base desde ficheros sueltos. Véase [DEPLOYMENT.md](DEPLOYMENT.md).

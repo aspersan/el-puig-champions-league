@@ -22,10 +22,9 @@ Nuxt 4 (Vue 3, TypeScript) · Node.js 26 · SQLite (better-sqlite3) · Drizzle O
 | [`docs/DATABASE.md`](docs/DATABASE.md) | Modelo de datos y migraciones |
 | [`docs/BUSINESS_RULES.md`](docs/BUSINESS_RULES.md) | Reglas del torneo, clasificación y calendario |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Entorno local, comandos y convenciones |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Instalación, puesta en marcha, copias y recuperación en la VM |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Registro de decisiones (ADR) |
 | [`AGENTS.md`](AGENTS.md) | Instrucciones para agentes de código |
-
-Documentos previstos más adelante: `docs/UI_DESIGN.md` (tras revisar el Figma) y `docs/DEPLOYMENT.md`.
 
 ## Inicio rápido
 

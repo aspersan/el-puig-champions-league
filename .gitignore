@@ -21,9 +21,14 @@ data/
 *.db-shm
 *.sqlite
 *.sqlite3
+*.bak-*
+
+# Team import files (data/import/ is also covered by data/)
+*.csv
 
 # Uploaded files
 uploads/
+public/brand/portada-lateral.*
 
 # Logs
 *.log

@@ -26,14 +26,28 @@ Este archivo lo lee el agente de implementación (OpenCode) antes de cada tarea.
 - El correo del capitán **nunca** aparece en respuestas de la API pública.
 - Ninguna contraseña, secreto, base de datos ni archivo subido va a Git. Usa variables de entorno y mantén `.env.example` al día.
 
+## Convenciones de UI
+
+- Define los tokens de diseño solo en `@theme` de `app/assets/css/main.css`.
+- Escribe todos los textos de interfaz en español.
+- Los componentes base reciben datos por props y emiten eventos; no consultan la API.
+- Usa Tailwind y componentes propios, sin librerías de componentes.
+
 ## Pruebas
 
 - La lógica de clasificación, desempates y calendario lleva tests unitarios exhaustivos (Vitest).
 - Ejecuta los tests antes de dar una tarea por terminada, y no los desactives para que pasen.
 
+## Datos de demostración
+
+- Ejecuta `npm run db:seed:demo` para recrear `data/demo.sqlite` con datos ficticios. Si el servidor de desarrollo usa esa base, detenlo antes. El comando usa una ruta fija y no modifica la base de datos habitual.
+- Sin argumentos se prepara un partido de grupo en directo. También puedes recrear la base con `npm run db:seed:demo -- --stage=semifinales` (semifinales programadas), `npm run db:seed:demo -- --stage=final` (final programada) o `npm run db:seed:demo -- --stage=campeon` (final jugada).
+- Para abrir la demostración en PowerShell: `$env:DATABASE_PATH="data/demo.sqlite"; npm run dev`. Para el acceso de administración se usan las credenciales de `.env`.
+- `DATABASE_PATH` permanece definida durante toda la sesión de PowerShell. Para volver a la base habitual o generar de nuevo la demostración, detén el servidor y ejecuta `Remove-Item Env:DATABASE_PATH`. Después puedes iniciar `npm run dev` con la configuración habitual.
+
 ## Git
 
-- Commits pequeños y descriptivos, en inglés, estilo `feat: ...`, `fix: ...`, `docs: ...`, `test: ...`.
+- Commits pequeños y descriptivos en español, con formato Conventional Commits (`feat: ...`, `fix: ...`, `docs: ...`, `test: ...`).
 - Trabaja en la rama indicada por la tarea. No hagas `push --force` ni reescribas la historia.
 
 ## Al terminar una tarea

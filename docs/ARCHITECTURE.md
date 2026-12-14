@@ -41,7 +41,7 @@ docs/
 
 | Ruta | Contenido | Códigos |
 |---|---|---|
-| `GET /api/tournaments` | `{ current, tournaments }`; solo torneos `in_progress` y `finished` | `200` |
+| `GET /api/tournaments` | `{ current, tournaments }`; solo torneos `in_progress` y `finished`. `current` es un id de la lista o `null`; ver `BUSINESS_RULES.md` §1 | `200` |
 | `GET /api/tournaments/:id` | `PublicTournamentDto`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/teams` | `{ teams }` con `TeamSummaryDto`; un borrador o un torneo inexistente responde igual | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/teams/:teamId` | `PublicTeamDto` con la plantilla; sin correo del capitán ni `tiebreakOverride` | `200`, `400 invalid_id`, `404 not_found` |
@@ -54,13 +54,16 @@ docs/
 
 | Método y ruta | Comportamiento | Códigos |
 |---|---|---|
-| `GET /api/admin/tournaments` | Lista todos los torneos, incluidos borradores y `notes` | `200` |
+| `GET /api/admin/tournaments` | `{ tournaments, defaultTournamentId, publicCurrentId }`; incluye borradores y `notes`. Cada edición añade `isActive` (solo la selección explícita), `teamCount` y `groupCount` | `200` |
+| `PUT /api/admin/tournaments/active` | Cuerpo estricto `{ tournamentId }` con un entero positivo seguro o `null` para volver al modo automático. Responde `{ activeTournamentId }` con la selección explícita guardada | `200`, `400 invalid_request`, `404 not_found` |
 | `POST /api/admin/tournaments` | Valida con `tournamentCreateSchema` | `201`, `400 invalid_request` |
 | `GET /api/admin/tournaments/:id` | Detalle de administración | `200`, `400 invalid_id`, `404 not_found` |
 | `PATCH /api/admin/tournaments/:id` | Valida con `tournamentUpdateSchema`; permite editar torneos `finished`; rechaza cambios efectivos de la configuración de eliminatorias si hay cuadro | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 knockout_matches_exist` |
 | `DELETE /api/admin/tournaments/:id` | Cuerpo `{ confirmName }`; si el nombre no coincide no se borra nada | `200 { ok: true }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 name_mismatch` |
 | `GET /api/admin/tournaments/:id/teams` | Lista de equipos (`TeamSummaryDto`, sin correo del capitán ni `tiebreakOverride`) | `200`, `400 invalid_id`, `404 not_found` |
 | `POST /api/admin/tournaments/:id/teams` | Valida con `teamCreateWithRosterSchema`; `roster` opcional y atómico | `201`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
+| `POST /api/admin/tournaments/:id/teams/import/preview` | Vista previa CSV sin escrituras; recuentos, equipos, errores, avisos y cambios. No devuelve correos | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `413 import_too_large`, `503 import_busy`, `500 import_failed` |
+| `POST /api/admin/tournaments/:id/teams/import` | Valida de nuevo y guarda todo el lote en una transacción; devuelve `{ importedTeamCount, importedPlayerCount }` | `201`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name`, `413 import_too_large`, `422 import_validation_failed` o `invalid_encoding`, `503 import_busy`, `500 import_failed` |
 | `GET /api/admin/tournaments/:id/teams/:teamId` | Detalle (`TeamDto`, con `captainEmail` y `tiebreakOverride`) | `200`, `400 invalid_id`, `404 not_found` |
 | `PATCH /api/admin/tournaments/:id/teams/:teamId` | Valida con `teamUpdateSchema`; actualización parcial | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
 | `PUT /api/admin/tournaments/:id/teams/:teamId/roster` | Valida con `rosterSchema`; reemplazo completo de la plantilla | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
@@ -93,7 +96,7 @@ docs/
 | `GET /api/admin/tournaments/:id/display` | Estado actual de la pantalla de TV | `200 { display, revision }`, `400 invalid_id`, `404 not_found` |
 | `PUT /api/admin/tournaments/:id/display` | Cuerpo `{ mode, panel, showNextMatchPopup }`; reemplazo completo; un `PUT` idéntico no sube la revisión | `200 { display, revision }`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 
-Los equipos, las plantillas, los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate, el estado de la pantalla de TV y las eliminatorias (generación, cruces por clasificación o manuales, avance y borrado) también están implementados en el servidor. Quedan para sus fases la subida de escudos, la importación CSV, el sorteo aleatorio de eliminatorias y las pantallas. Los endpoints de autenticación se describen en §4.
+Los equipos, las plantillas, los grupos, el sorteo, el listado de partidos, la generación y borrado del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate, el estado de la pantalla de TV y las eliminatorias (generación, cruces por clasificación o manuales, avance y borrado) también están implementados en el servidor. Quedan pendientes la subida de escudos y el sorteo aleatorio de eliminatorias. Los endpoints de autenticación se describen en §4.
 
 **Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
 
@@ -102,6 +105,14 @@ Los equipos, las plantillas, los grupos, el sorteo, el listado de partidos, la g
 ```
 
 Validación de entradas con un esquema Zod por endpoint. El servidor nunca confía en la validación del cliente.
+
+### Selección del torneo
+
+- Los listados público y de administración comparten la regla de `BUSINESS_RULES.md` §1 y leen selección y ediciones en la misma transacción de lectura. Se conserva el orden del listado por fecha del torneo (`NULL` al final) e `id` descendente. `defaultTournamentId` y `publicCurrentId` pueden ser `null`; el segundo coincide con `current` para el mismo estado de la base. Los campos de administración no se añaden al detalle ni a los DTOs públicos.
+- Los recuentos se agrupan por torneo, sin consultas por tarjeta. Incluyen equipos sin grupo y grupos vacíos, y devuelven cero cuando no hay filas.
+- El `PUT` reemplaza la selección explícita en una transacción `IMMEDIATE`. Comprueba la existencia del destino antes de escribir; si no existe devuelve `404 not_found` y conserva la selección. Repetir el mismo valor no escribe. Ante peticiones simultáneas, prevalece la última escritura confirmada. La guardia aplica `403 forbidden_origin` y `401 unauthorized` según §4. El cambio no publica una edición ni sube su revisión.
+- `/admin/directo` resuelve `defaultTournamentId` del listado autenticado al entrar y consulta de nuevo el predeterminado una sola vez si el torneo devuelve un 404 definitivo. La pantalla permite consultar borradores en modo de solo lectura. Las páginas públicas que muestran el torneo actual siguen usando `current` de `GET /api/tournaments`. No se añade polling de la selección.
+- Se conservan los códigos de error JSON habituales. Mensajes de interfaz previstos: «Selecciona un torneo válido.» (`invalid_request`), «El torneo ya no está disponible.» (`not_found`), «La sesión ha caducado. Vuelve a iniciar sesión.» (`unauthorized`) y «No se pudo confirmar el cambio. Actualiza la lista antes de volver a intentarlo.» (`forbidden_origin` o fallo sin confirmar).
 
 ### Límites de validación de torneos
 
@@ -136,6 +147,13 @@ Se añaden `server/validation/shirt-colors.ts`, `server/validation/team.ts` y `s
 - `PUT /api/admin/tournaments/:id/teams/:teamId/roster` sustituye la plantilla completa. El capitán se guarda primero (`sortOrder = 0`) y el resto desde `1`; el máximo es 12 jugadores contando al capitán. `{ "captain": null, "players": [] }` vacía la plantilla.
 - Errores: `not_found` → `404 not_found`; `duplicate_name` → `409 duplicate_name`; `has_matches` → `409 team_has_matches`; validación → `400 invalid_request`. El orden es ids, cuerpo y existencia del recurso: un id inválido responde `invalid_id` aunque el cuerpo también sea inválido, y un cuerpo inválido responde `invalid_request` aunque el equipo o el torneo no existan.
 - `DELETE /api/admin/tournaments/:id/teams/:teamId` responde `200 { ok: true }` y borra en cascada la plantilla; no permite borrar un equipo con partidos.
+
+### Importación CSV de equipos
+
+- Ambos `POST` reciben JSON estricto `{ csv: string, firstWordOnly: boolean }`, requieren sesión y `Origin` válido y responden con `Cache-Control: no-store`. Admiten torneos en borrador. El CSV usa comas y UTF-8 (BOM opcional), con un máximo de 256 KiB y 100 equipos. No se aceptan caracteres de sustitución (`U+FFFD`).
+- El servidor exige `Content-Length` en la petición JSON para comprobar el límite de 2 MiB antes de leer el cuerpo. Apache debe reenviar la petición con una longitud conocida hacia Nitro. Antes del primer uso con datos reales hay que ensayar detrás de Apache con datos ficticios y comprobar que no se guardan cuerpos ni vistas previas en disco ni se registran en logs o sistemas de monitorización.
+- La vista previa devuelve `{ counts, teams, errors, warnings, changes }`. Los problemas de validación del CSV se incluyen en el `200`; los errores HTTP devuelven un código, y el endpoint añade un mensaje fijo en español. Los errores de la guardia conservan `{ error }`. Las ubicaciones de la vista previa usan fila física, equipo y columna cuando proceden; no se devuelven correos ni se interpolan datos de la petición en errores HTTP.
+- Cada aplicación vuelve a validar el archivo y los nombres existentes dentro de una transacción SQLite `IMMEDIATE`; no guarda una sesión de vista previa. Nunca sobrescribe equipos ni plantillas existentes. No hay ficheros temporales, subida persistente ni copia automática por importación web (ADR-022).
 
 ### Límites de validación de grupos y sorteo
 
@@ -305,7 +323,7 @@ Todas las respuestas correctas incluyen `match` (`MatchDto`) y la `revision` del
 - `GET /api/tournaments/:id/live` devuelve el estado completo: `revision`, `liveMatch` (`MatchDto` o `null`), `upcomingMatches` (hasta dos partidos `scheduled` en orden de `match_order` e `id`) y `display`.
 - Si `since` coincide con la revisión actual, responde `{ changed: false }` sin recalcular el estado. Ausente, menor o mayor que la revisión devuelve el estado completo.
 - Un borrador se oculta con el mismo `404 not_found` que un torneo inexistente; el polling no recibe `{ changed: false }` en ese caso.
-- El cliente debe conservar los últimos datos ante cualquier fallo (400, 404, 5xx o red), mostrar un indicador discreto de "sin conexión" y reintentar con espera creciente hasta un máximo. Una pantalla de TV nunca queda en blanco.
+- El cliente debe conservar los últimos datos ante cualquier fallo (400, 404, 5xx o red), mostrar un indicador discreto de "sin conexión" y reintentar tras 6, 12, 24 y luego 30 s entre fallos consecutivos. Toda respuesta correcta restablece los 3 s. El polling se pausa mientras la pestaña está oculta. Una pantalla de TV nunca queda en blanco.
 - La comprobación de `since` ocurre después de validar el id y la query y de ocultar los borradores.
 
 ### Clasificación
@@ -363,7 +381,7 @@ Nunca la suben:
 - Comprobación del encabezado `Origin` en peticiones que modifican datos (protección CSRF), y API solo con JSON.
 - Límite de 20 intentos de login fallidos por IP cada 5 minutos, en memoria (un solo proceso). Un login correcto reinicia el contador.
 - `TRUST_PROXY=true` solo cuando la aplicación esté detrás de un proxy inverso de confianza; permite usar `X-Forwarded-For` para identificar la IP del cliente. Por defecto es `false`.
-- El proxy inverso (nginx) debe reenviar el encabezado `Host` original para que la comprobación de `Origin` funcione.
+- El proxy inverso Apache debe reenviar el encabezado `Host` original para que la comprobación de `Origin` funcione.
 - Middleware de servidor que protege `/api/admin/**` y middleware de ruta para las páginas de administración. El middleware de ruta es solo comodidad de interfaz; la protección real está en la API. La guardia normaliza el pathname (decodificación iterativa, barras, segmentos `.` y `..` y mayúsculas) y falla cerrada ante codificaciones sospechosas. Ocultar el menú **no** cuenta como protección.
 
 ### Endpoints de autenticación
@@ -387,7 +405,7 @@ La guardia de `/api` aplica este orden:
 
 ## 5. Actualización en directo
 
-- Polling HTTP. Pantalla de directo y panel de administración: cada ~2 s. Resto de pantallas públicas: cada 10-15 s.
+- Polling HTTP. Pantalla pública de directo: cada 3 s sin fallos. Panel de administración: cada ~2 s. Resto de pantallas públicas: cada 10-15 s.
 - `GET /live` devuelve `revision` (de `tournaments.revision`). El cliente envía `?since=<revision>`; si no hay cambios, el servidor responde con un cuerpo mínimo `{ changed: false }`. El protocolo completo está en §3.
 - Cada escritura de partido (control en directo y edición manual), cada decisión manual de empate y cada cambio real del estado de la pantalla de TV incrementan `tournaments.revision` en la misma transacción. Los no-ops (decremento en 0, borrar decisiones con `count: 0`, `PUT` de display idéntico) no suben la revisión. La regla completa está en §3.
 - La interfaz **conserva los últimos datos** si falla una petición, muestra un indicador discreto de "sin conexión" y reintenta (con espera creciente hasta un máximo). Una pantalla de TV nunca debe quedar en blanco por un fallo puntual.
