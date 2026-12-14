@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export PATH="/opt/node26/bin:/usr/bin:/bin"
+
+app=/opt/el-puig
+database=/var/lib/el-puig/puig.sqlite
+env_file=/etc/el-puig/app.env
+service=el-puig.service
+branch=fase-11-ui-base
+
+fail() {
+  printf 'Error: %s\n' "$*" >&2
+  exit 1
+}
+
+[[ $(id -un) == champions ]] || fail 'Ejecuta este script como champions, sin sudo.'
+cd "$app"
+exec 9>>/var/lib/el-puig/deploy.lock
+flock -n 9 || fail 'Ya hay un despliegue o una reversión en curso.'
+[[ $(git branch --show-current) == "$branch" ]] || fail "Se requiere la rama $branch."
+[[ -z $(git status --porcelain) ]] || fail 'Hay cambios locales; revisa git status antes de actualizar.'
+[[ $(node -p 'process.versions.node.split(".")[0]') == 26 ]] || fail 'Se requiere Node 26.x en /opt/node26.'
+[[ $(grep -E '^[[:space:]]*DATABASE_PATH[[:space:]]*=' "$env_file") == "DATABASE_PATH=$database" ]] ||
+  fail "Revisa que $env_file tenga una única línea DATABASE_PATH=$database."
+[[ -s public/brand/portada-lateral.mp4 ]] || fail 'Falta el vídeo de portada; cópialo antes del despliegue.'
+sudo -v
+
+previous_commit=$(git rev-parse HEAD)
+backup=''
+previous_output=''
+finished=false
+report_failure() {
+  if [[ "$finished" == false ]]; then
+    printf 'Despliegue interrumpido. Commit anterior: %s. Copia previa: %s.\n' \
+      "$previous_commit" "${backup:-no creada}" >&2
+    if [[ -n "$previous_output" ]]; then
+      printf 'Compilación anterior conservada en %s/.output.\n' "$previous_output" >&2
+    fi
+    printf 'Comprueba el estado de el-puig y sigue la guía de reversión. No se restauran datos automáticamente.\n' >&2
+  fi
+}
+trap report_failure EXIT
+
+printf 'Deteniendo %s para evitar escrituras durante el despliegue…\n' "$service"
+sudo systemctl stop "$service"
+backup=$(bash "$app/deploy/backup-db.sh" before-migrate)
+printf 'Punto de reversión: %s + %s\n' "$previous_commit" "$backup"
+
+printf 'Actualizando desde Git sin crear un commit de fusión…\n'
+git pull --ff-only
+[[ $(git rev-parse HEAD) == "$(git rev-parse '@{upstream}')" ]] ||
+  fail 'El commit local no coincide con la rama remota.'
+printf 'Instalando dependencias bloqueadas y compilando para Linux…\n'
+npm ci --include=dev
+if [[ -d .output ]]; then
+  mkdir -p .cache
+  previous_output=$(mktemp -d "$app/.cache/el-puig-anterior.XXXXXXXX")
+  mv -- .output "$previous_output/"
+  printf 'Compilación anterior conservada en %s/.output.\n' "$previous_output"
+fi
+NODE_OPTIONS=--max-old-space-size=2048 NITRO_PRESET=node-server npm run build
+[[ -s .output/server/index.mjs ]] || fail 'No se encontró el punto de entrada de Nitro.'
+[[ -s .output/public/brand/portada-lateral.mp4 ]] || fail 'El vídeo no llegó a la compilación.'
+
+printf 'Aplicando migraciones versionadas…\n'
+DATABASE_PATH="$database" npm run db:migrate
+sudo systemctl restart "$service"
+
+printf 'Comprobando Nitro y SQLite en el puerto local…\n'
+curl --noproxy '*' -fsS --retry 5 --retry-connrefused --retry-max-time 30 --max-time 5 \
+  http://127.0.0.1:3000/api/health >/dev/null
+curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:3000/api/tournaments >/dev/null
+finished=true
+printf 'Despliegue correcto: %s. Comprueba ahora el sitio mediante HTTPS.\n' "$(git rev-parse HEAD)"

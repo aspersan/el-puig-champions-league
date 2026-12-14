@@ -1,0 +1,25 @@
+[Unit]
+Description=El Puig Champions League
+After=network.target
+
+[Service]
+Type=simple
+User=champions
+Group=champions
+WorkingDirectory=/opt/el-puig
+EnvironmentFile=/etc/el-puig/app.env
+ExecStart=/opt/node26/bin/node /opt/el-puig/.output/server/index.mjs
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+UMask=0077
+
+# La base, el WAL y el archivo SHM necesitan un directorio escribible.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/el-puig
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
