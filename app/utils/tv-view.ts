@@ -1,5 +1,6 @@
 import type { MatchDto } from '../../server/services/calendar'
 import type { LiveStateDto } from '../../server/services/match-live'
+import type { StandingsRowDto } from '../../server/services/tournament-standings'
 import type { PublicTournamentDto } from '../../server/services/tournaments'
 
 export function selectTvView(state: Pick<LiveStateDto, 'display' | 'liveMatch'>) {
@@ -32,6 +33,27 @@ export function selectTvGroup(
   if (groups.some(group => group.id === manuallySelected)) return manuallySelected
   if (groups.some(group => group.id === liveGroup)) return liveGroup
   return groups[0]?.id ?? null
+}
+
+type TvGroupOrder = {
+  id: number
+  rows: readonly Pick<StandingsRowDto, 'team' | 'position'>[]
+}
+
+export function tvStandingsChange(previous: TvGroupOrder | undefined, current: TvGroupOrder | undefined) {
+  if (!previous || !current || previous.id !== current.id) return
+
+  const reordered = previous.rows.length !== current.rows.length
+    || current.rows.some((row, index) => row.team.id !== previous.rows[index]?.team.id)
+  if (!reordered && current.rows.every((row, index) => row.position === previous.rows[index]?.position)) return
+
+  const previousPositions = new Map(previous.rows.map(row => [row.team.id, row.position]))
+  const promoted = new Set<number>()
+  for (const { team, position } of current.rows) {
+    const previousPosition = previousPositions.get(team.id)
+    if (previousPosition !== undefined && position < previousPosition) promoted.add(team.id)
+  }
+  return { reordered, promoted }
 }
 
 export function tvQualificationNote(

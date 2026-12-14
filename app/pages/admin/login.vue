@@ -65,14 +65,14 @@ async function submit() {
 </script>
 
 <template>
-  <div class="grid min-h-dvh grid-rows-[auto_1fr] bg-bg bg-[radial-gradient(ellipse_at_50%_0%,var(--color-card),transparent_65%)] font-sans text-fg">
+  <div class="stadium-backdrop grid min-h-dvh grid-cols-1 grid-rows-[auto_1fr] font-sans text-fg">
     <header class="px-gutter py-6 lg:px-gutter-wide">
       <NuxtLink to="/" class="inline-block">
         <AppLogo />
       </NuxtLink>
     </header>
 
-    <main class="grid place-items-center px-gutter pt-6 pb-16">
+    <main class="grid grid-cols-1 place-items-center px-gutter pt-6 pb-16">
       <section class="w-full max-w-lg space-y-6 rounded-panel border border-border bg-surface p-6 shadow-2xl sm:p-10">
         <SectionHeader
           eyebrow="ÁREA PRIVADA"

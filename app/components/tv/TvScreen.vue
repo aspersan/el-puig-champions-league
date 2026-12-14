@@ -9,6 +9,7 @@ import EmptyState from '../ui/EmptyState.vue'
 import LoadingState from '../ui/LoadingState.vue'
 import MatchCard from '../ui/MatchCard.vue'
 import TvDisplayControls from './TvDisplayControls.vue'
+import TvNextMatch from './TvNextMatch.vue'
 import TvScoreboard from './TvScoreboard.vue'
 import TvStandings from './TvStandings.vue'
 
@@ -50,7 +51,7 @@ function groupLabel(groupId: number | null): string | undefined {
       <div
         :class="split
           ? 'grid min-h-0 flex-1 gap-y-6 min-[900px]:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] min-[900px]:grid-rows-[minmax(0,1fr)_auto] min-[900px]:gap-y-0 min-[900px]:overflow-hidden'
-          : 'flex min-h-0 flex-1 flex-col'"
+          : 'flex min-h-0 flex-1 flex-col min-[900px]:overflow-y-auto'"
       >
         <TvScoreboard
           v-if="live.liveMatch"
@@ -90,12 +91,14 @@ function groupLabel(groupId: number | null): string | undefined {
           </section>
         </div>
 
-        <section v-if="!live.liveMatch" class="mx-auto w-full max-w-4xl flex-1 space-y-5 py-3 md:py-5">
-          <template v-if="live.upcomingMatches[0]">
-            <h2 class="text-center font-display text-5xl leading-none font-bold uppercase sm:text-6xl">Próximo partido</h2>
-            <MatchCard :match="live.upcomingMatches[0]" :group-name="groupLabel(live.upcomingMatches[0].groupId)" large />
-          </template>
-          <EmptyState v-else message="A la espera del siguiente partido" />
+        <TvNextMatch
+          v-if="!live.liveMatch && live.upcomingMatches[0]"
+          :key="live.upcomingMatches[0].id"
+          :match="live.upcomingMatches[0]"
+          :group="groupLabel(live.upcomingMatches[0].groupId)"
+        />
+        <section v-else-if="!live.liveMatch" class="mx-auto w-full max-w-4xl flex-1 space-y-5 py-3 md:py-5">
+          <EmptyState message="A la espera del siguiente partido" />
         </section>
       </div>
     </template>

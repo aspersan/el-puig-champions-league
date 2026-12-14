@@ -2,7 +2,7 @@
 import type { MatchDto } from '../../../server/services/calendar'
 import type { GroupStandingsDto } from '../../../server/services/tournament-standings'
 import { formatGroupLabel } from '../../utils/public-tournament'
-import { selectTvGroup } from '../../utils/tv-view'
+import { selectTvGroup, tvStandingsChange } from '../../utils/tv-view'
 import EmptyState from '../ui/EmptyState.vue'
 import GroupTabs from '../ui/GroupTabs.vue'
 import LoadingState from '../ui/LoadingState.vue'
@@ -21,6 +21,22 @@ const tabs = computed(() => props.groups?.map(group => ({ id: group.id, label: f
 const selected = computed(() => selectTvGroup(tabs.value, props.manualGroup, props.liveMatch.groupId))
 const group = computed(() => props.groups?.find(item => item.id === selected.value))
 const isLiveGroup = computed(() => group.value !== undefined && group.value.id === props.liveMatch.groupId)
+const promoted = shallowRef<ReadonlySet<number>>()
+const reordered = ref(false)
+let highlightTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(group, (current, previous) => {
+  const change = tvStandingsChange(previous, current)
+  reordered.value = change?.reordered ?? false
+  if (!change && current?.id === previous?.id) return
+
+  clearTimeout(highlightTimer)
+  promoted.value = change?.promoted
+  if (promoted.value?.size) {
+    highlightTimer = setTimeout(() => { promoted.value = undefined }, 1400)
+  }
+})
+onBeforeUnmount(() => clearTimeout(highlightTimer))
 
 function isLiveTeam(id: number) {
   return id === props.liveMatch.homeTeam?.id || id === props.liveMatch.awayTeam?.id
@@ -70,12 +86,20 @@ const columns = [
               </th>
             </tr>
           </thead>
-          <tbody class="lg:text-xl">
+          <TransitionGroup
+            :key="group.id"
+            tag="tbody"
+            :move-class="reordered ? 'standings-move' : 'standings-static'"
+            class="lg:text-xl"
+          >
             <tr
               v-for="row in group.rows"
               :key="row.team.id"
               class="[&>*]:border-t [&>*]:border-t-border lg:h-16"
-              :class="isLiveTeam(row.team.id) ? 'bg-qualified' : 'bg-card'"
+              :class="[
+                isLiveTeam(row.team.id) ? 'bg-qualified' : 'bg-card',
+                { 'standings-promoted': promoted?.has(row.team.id) },
+              ]"
             >
               <td class="border-l-[0.25rem] text-center" :class="isLiveTeam(row.team.id) ? 'border-l-accent' : 'border-l-transparent'">{{ row.position }}</td>
               <th scope="row" class="px-1 py-2 text-left lg:px-3">
@@ -93,7 +117,7 @@ const columns = [
                 {{ row[column.field] }}
               </td>
             </tr>
-          </tbody>
+          </TransitionGroup>
         </table>
       </div>
       <div class="space-y-1 text-xs text-muted sm:text-sm lg:text-base">
@@ -103,3 +127,15 @@ const columns = [
     </template>
   </section>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .standings-move {
+    transition: transform 280ms ease-out;
+  }
+}
+
+.standings-promoted {
+  background-color: color-mix(in srgb, var(--color-success) 17%, var(--color-card));
+}
+</style>

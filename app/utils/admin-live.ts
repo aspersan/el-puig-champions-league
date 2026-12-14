@@ -1,4 +1,4 @@
-import type { MatchDto, MatchStage, MatchStatus } from '../../server/services/calendar'
+import type { MatchDto, MatchStatus } from '../../server/services/calendar'
 import type { ApiErrorBody } from '../../server/utils/http-errors'
 import type { TvDisplayState } from '../../server/validation/tv-display'
 
@@ -56,14 +56,6 @@ export const matchStatusLabels: Record<MatchStatus, string> = {
   scheduled: 'Programado',
   live: 'En directo',
   finished: 'Finalizado',
-}
-
-export const matchStageLabels: Record<MatchStage, string> = {
-  group: 'Fase de grupos',
-  quarterfinal: 'Cuartos de final',
-  semifinal: 'Semifinal',
-  third_place: 'Tercer puesto',
-  final: 'Final',
 }
 
 export function defaultMatchId(matches: readonly Pick<MatchDto, 'id' | 'status' | 'matchOrder'>[]): number | undefined {

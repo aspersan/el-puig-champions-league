@@ -1,4 +1,12 @@
-import type { MatchTeamDto } from '../../server/services/calendar'
+import type { MatchStage, MatchTeamDto } from '../../server/services/calendar'
+
+export const matchStageLabels: Record<MatchStage, string> = {
+  group: 'Fase de grupos',
+  quarterfinal: 'Cuartos de final',
+  semifinal: 'Semifinal',
+  third_place: 'Tercer puesto',
+  final: 'Final',
+}
 
 export function matchSideName(team: Pick<MatchTeamDto, 'name'> | null, label: string | null): string {
   return team?.name ?? label ?? 'Por determinar'

@@ -14,7 +14,7 @@ const awayName = computed(() => matchSideName(props.match.awayTeam, props.match.
   <section
     aria-label="Marcador en directo"
     class="mx-auto w-full space-y-4 md:space-y-5"
-    :class="{ 'max-w-5xl': full, 'lg:space-y-6': full }"
+    :class="{ 'max-w-5xl shrink-0 lg:space-y-6 lg:[@media(max-height:52rem)]:space-y-3': full }"
   >
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div class="space-y-1">
@@ -36,12 +36,12 @@ const awayName = computed(() => matchSideName(props.match.awayTeam, props.match.
           :shirt-color="match.homeTeam.shirtColor"
           size="large"
           class="sm:size-24 sm:text-4xl lg:size-26"
-          :class="{ 'xl:size-36': full }"
+          :class="{ 'xl:size-36 lg:[@media(max-height:52rem)]:size-24': full }"
           decorative
         />
         <span
           class="font-display text-2xl leading-tight font-bold wrap-anywhere uppercase sm:text-[2rem]"
-          :class="{ 'text-muted': !match.homeTeam, 'lg:text-[2.75rem]': full }"
+          :class="{ 'text-muted': !match.homeTeam, 'lg:text-[2.75rem] lg:[@media(max-height:52rem)]:text-[2.25rem]': full }"
         >
           {{ homeName }}
         </span>
@@ -56,12 +56,12 @@ const awayName = computed(() => matchSideName(props.match.awayTeam, props.match.
           :shirt-color="match.awayTeam.shirtColor"
           size="large"
           class="sm:size-24 sm:text-4xl lg:size-26"
-          :class="{ 'xl:size-36': full }"
+          :class="{ 'xl:size-36 lg:[@media(max-height:52rem)]:size-24': full }"
           decorative
         />
         <span
           class="font-display text-2xl leading-tight font-bold wrap-anywhere uppercase sm:text-[2rem]"
-          :class="{ 'text-muted': !match.awayTeam, 'lg:text-[2.75rem]': full }"
+          :class="{ 'text-muted': !match.awayTeam, 'lg:text-[2.75rem] lg:[@media(max-height:52rem)]:text-[2.25rem]': full }"
         >
           {{ awayName }}
         </span>
@@ -70,7 +70,7 @@ const awayName = computed(() => matchSideName(props.match.awayTeam, props.match.
       <p
         class="col-start-1 row-start-2 font-display text-[4rem] leading-none font-bold tabular-nums sm:text-[6rem]"
         :class="{
-          'lg:text-[13rem]': full,
+          'lg:text-[13rem] lg:[@media(max-height:52rem)]:text-[10rem]': full,
           'lg:text-[9.375rem]': !full,
         }"
       >
@@ -80,14 +80,14 @@ const awayName = computed(() => matchSideName(props.match.awayTeam, props.match.
         aria-hidden="true"
         class="col-start-2 row-start-2 font-display text-[4rem] leading-none font-bold text-accent sm:text-[6rem]"
         :class="{
-          'lg:text-[13rem]': full,
+          'lg:text-[13rem] lg:[@media(max-height:52rem)]:text-[10rem]': full,
           'lg:text-[9.375rem]': !full,
         }"
       >:</p>
       <p
         class="col-start-3 row-start-2 font-display text-[4rem] leading-none font-bold tabular-nums sm:text-[6rem]"
         :class="{
-          'lg:text-[13rem]': full,
+          'lg:text-[13rem] lg:[@media(max-height:52rem)]:text-[10rem]': full,
           'lg:text-[9.375rem]': !full,
         }"
       >

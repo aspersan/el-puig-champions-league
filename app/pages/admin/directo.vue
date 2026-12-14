@@ -12,9 +12,9 @@ import LoadingState from '../../components/ui/LoadingState.vue'
 import RefreshButton from '../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../components/ui/SectionHeader.vue'
 import { useAdminLiveControl } from '../../composables/useAdminLiveControl'
-import { defaultMatchId, matchStageLabels, matchStatusLabels, type MatchAction } from '../../utils/admin-live'
+import { defaultMatchId, matchStatusLabels, type MatchAction } from '../../utils/admin-live'
 import { tournamentStatusLabels } from '../../utils/admin-tournaments'
-import { estimatedMatchTime, matchSideName } from '../../utils/match-display'
+import { estimatedMatchTime, matchSideName, matchStageLabels } from '../../utils/match-display'
 import { formatGroupLabel, tournamentDate } from '../../utils/public-tournament'
 
 definePageMeta({ layout: false })

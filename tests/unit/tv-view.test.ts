@@ -7,6 +7,7 @@ import {
   selectTvUpcomingMatches,
   selectTvView,
   tvQualificationNote,
+  tvStandingsChange,
 } from '../../app/utils/tv-view'
 
 const match: MatchDto = {
@@ -34,6 +35,42 @@ describe('TV view selection', () => {
   it('selects the configured panel in split mode', () => {
     expect(selectTvView(live)).toBe('standings')
     expect(selectTvView({ liveMatch: match, display: { ...live.display, panel: 'upcoming' } })).toBe('upcoming')
+  })
+})
+
+describe('TV standings reorder', () => {
+  function group(id: number, ...teams: number[]) {
+    return {
+      id,
+      rows: teams.map((teamId, index) => ({
+        position: index + 1,
+        team: { id: teamId, name: '', badgePath: null, shirtColor: null },
+      })),
+    }
+  }
+
+  it('ignores the first load, a group switch, and a fresh response in the same order', () => {
+    const first = group(1, 10, 20, 30)
+    expect(tvStandingsChange(undefined, first)).toBeUndefined()
+    expect(tvStandingsChange(first, group(2, 30, 20, 10))).toBeUndefined()
+    expect(tvStandingsChange(first, group(1, 10, 20, 30))).toBeUndefined()
+  })
+
+  it('highlights every team that overtook another, but not any that fell or stayed put', () => {
+    expect(tvStandingsChange(group(1, 10, 20, 30, 40, 50), group(1, 30, 40, 10, 20, 50)))
+      .toEqual({ reordered: true, promoted: new Set([30, 40]) })
+  })
+
+  it('does not highlight a newly added team', () => {
+    expect(tvStandingsChange(group(1, 10, 20, 30), group(1, 40, 10, 20)))
+      .toEqual({ reordered: true, promoted: new Set() })
+  })
+
+  it('uses the displayed position even when the row order stays the same', () => {
+    const current = group(1, 10, 20)
+    current.rows[1]!.position = 1
+    expect(tvStandingsChange(group(1, 10, 20), current))
+      .toEqual({ reordered: false, promoted: new Set([20]) })
   })
 })
 
