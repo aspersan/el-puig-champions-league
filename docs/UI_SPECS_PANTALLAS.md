@@ -19,7 +19,7 @@ Fuente: Figma "Champions" (lectura del 2026-12-09) + correcciones de docs/UI_DES
 
 Layout `tv`, sin menú. Línea azul fina arriba (4 px, color primario). Cabecera: logo a la izquierda, fecha del torneo a la derecha ("18 DICIEMBRE 2026", gris azulado, mayúsculas), línea fina inferior. Pie: "INSTITUT PUIG CASTELLAR" a la izquierda y "FÚTBOL SALA · SANTA COLOMA DE GRAMENET" a la derecha, pequeño y gris.
 
-Fondo: imagen de estadio muy oscurecida (opcional; si no hay asset, degradado de #030B24 a #091B40).
+Fondo: foto estática `public/brand/estadio.webp` con un degradado azul marino oscuro para que el marcador, las etiquetas y la clasificación conserven el contraste a distancia. Es decorativa y no usa vídeo, filtros ni desplazamiento fijo.
 
 El modo viene del estado de la TV (`display`: mode full|split, panel standings|upcoming). Se obtiene con `GET /api/tournaments/:id/live`. El campo `showNextMatchPopup` sigue en la respuesta por compatibilidad, pero la interfaz ya no lo usa.
 
@@ -37,17 +37,19 @@ Dos columnas separadas por una línea vertical fina.
 - Panel "clasificación": título "CLASIFICACIÓN" (Barlow, grande). Insignia "EN VIVO / PROVISIONAL" solo si hay partido en juego y se usa `provisional=true`. Pestañas de grupo (Grupo A, B, C, D) con la activa en azul primario; por defecto el grupo del partido en juego, y si no hay partido, rotar cada ~10 s o dejar el último elegido. Subtítulo "GRUPO A" + "PARTIDO ACTUAL" en cian si el grupo es el del directo. Tabla: `# · Equipo · PTS · PJ · GF · GC · DG` (en TV basta con estas; el escudo pequeño precede al nombre). Filas de equipos del partido en juego resaltadas (barra cian a la izquierda y fondo azul). Pie de panel: texto de clasificación calculado de los datos ("Acceso a semifinales: primero de grupo" solo si así lo dice la configuración `qualifiersPerGroup`) y "El resultado en juego ya está incluido." si es provisional.
 - Panel "próximos": lista de todos los partidos pendientes, del siguiente al último (hora, grupo, equipos). La pantalla ocupa exactamente una ventana (la página no se desplaza) y el marcador permanece visible; solo se desplaza la lista, con rueda, gesto táctil o barra de desplazamiento, y no hay desplazamiento automático. La barra es fina, temática y siempre visible.
 
+Al actualizarse la clasificación del mismo grupo, la tabla muestra los nuevos datos de inmediato y desplaza las filas que cambian de lugar. Los equipos que suben se resaltan brevemente en verde. Cargar la tabla, cambiar de grupo o recibir los mismos puestos no dispara el efecto. Con movimiento reducido, las filas cambian directamente de sitio y solo queda el realce.
+
 ### Modo completo
 
-Solo la parte izquierda, centrada a todo el ancho, con marcador aún mayor.
+Solo la parte izquierda, centrada a todo el ancho, con marcador aún mayor. En pantallas de escritorio de poca altura se compactan las separaciones y los tamaños para que se sigan viendo goles y faltas aunque aparezcan los controles de administración.
 
 ### Sin partido en juego
 
-Pantalla de espera: "PRÓXIMO PARTIDO" con los dos equipos, la hora y el grupo; si no hay ninguno programado, mensaje "A la espera del siguiente partido".
+Pantalla de espera: «PRÓXIMO PARTIDO», dos escudos grandes separados por «VS», nombres de los equipos, hora prevista cuando esté disponible y nombre del grupo o fase. Si aún no se conoce un equipo, se usa su etiqueta de cruce sin escudo. La tarjeta entra con un único desplazamiento breve, omitido con movimiento reducido. Si no hay ninguno programado, se conserva «A la espera del siguiente partido».
 
 ### Pantalla de TV y barra de administración
 
-La barra de administración aparece al mover el ratón por la pantalla de TV y solo si hay sesión; permite cambiar modo y panel (llama a `PUT display`). El antiguo popup de siguiente partido (`showNextMatchPopup`) ya no se muestra ni se configura desde la interfaz; el campo permanece en la API como resto documentado y se conserva al guardar. Los próximos partidos se ven en el panel "Próximos" del modo dividido.
+La barra de administración aparece al mover el ratón o al enfocar sus controles por teclado y solo si hay sesión. Ocupa una fila arriba a la derecha, fuera del marcador. Usa cuatro botones de solo icono con nombres accesibles y ayuda emergente: «Pantalla completa», «Pantalla dividida», «Clasificación» y «Próximos partidos». Las opciones activas van en azul y se marcan como pulsadas. Cambiar modo o panel llama a `PUT display`. El antiguo popup (`showNextMatchPopup`) ya no se muestra ni se configura desde la interfaz; el campo permanece en la API y se conserva al guardar. Los próximos partidos se ven en el panel «Próximos» del modo dividido.
 
 ## /clasificacion — prioridad 2
 
@@ -87,11 +89,11 @@ Cuando aún no hay eliminatorias generadas: EmptyState "Las eliminatorias se pub
 
 ## Admin · Control en directo — prioridad 4
 
-Layout `admin`: barra lateral izquierda (≈ 237 px): logo, etiqueta "ADMINISTRACIÓN" y enlaces solo a pantallas disponibles, numerados por posición desde «01» y sin saltos. Aparecen "01 Equipos", "02 Grupos", "03 Calendario" y "04 Control en directo"; la sección activa se resalta en azul primario. Al pie: resumen del torneo cuando está disponible, botón "Volver al torneo ↗" (abre la web pública) y "Cerrar sesión". Cabecera superior: "PANEL DE ORGANIZACIÓN" (cian) y a la derecha indicador de guardado ("● Guardado" en verde; "Guardando…"/"Error al guardar" según estado).
+Layout `admin`: barra lateral izquierda (≈ 237 px): logo, etiqueta «ADMINISTRACIÓN» y enlaces con icono decorativo y texto: Torneos, Equipos, Grupos, Calendario, Eliminatorias y Control en directo. La sección activa se resalta en azul primario. Al pie: resumen del torneo cuando está disponible, botón "Volver al torneo ↗" (abre la web pública) y "Cerrar sesión". Cabecera superior: "PANEL DE ORGANIZACIÓN" (cian) y a la derecha indicador de guardado ("● Guardado" en verde; "Guardando…"/"Error al guardar" según estado).
 
 Contenido:
 1. Título «CONTROL EN DIRECTO» y cabecera compacta «Torneo: …» con estado y enlace a Torneos. Abre `defaultTournamentId` sin selector de torneo. Para una edición publicada, se mantienen «Actualizar», el subtítulo de guardado y «Ver pantalla pública» (abre `/directo` en otra pestaña).
-2. Barra "PARTIDO ACTUAL": "Jornada 2 / Grupo A · Pineda FC — Control-Z FC" y a la derecha "Cambiar partido ▾" que abre el modal "SELECCIONAR PARTIDO" (lista de partidos de la jornada y grupo: equipos, hora, estado y "Seleccionar →"; botón "Cancelar").
+2. Barra «PARTIDO ACTUAL»: muestra jornada, grupo y equipos. «Cambiar partido» abre «Seleccionar partido» con los equipos, la hora, el estado y la acción «Seleccionar» en cada fila. La fila en directo tiene acento verde, las finalizadas usan tonos atenuados y las programadas conservan el fondo normal. Al abrir el diálogo, la lista se desplaza de inmediato al partido en directo o al próximo programado y enfoca su botón; si no hay ninguno, el foco inicial queda en el título. «Cancelar» y Escape cierran el diálogo y devuelven el foco.
 3. Dos tarjetas (local/visitante): escudo, nombre, etiqueta "LOCAL"/"VISITANTE" (cian). Marcador grande al centro con botones "−" (secundario) y "+" (primario, grande). Debajo, fila "FALTAS" con botones "−" y "+" más pequeños.
 4. Barra de estado del partido: "EN DIRECTO" (verde) (**sin "12:34 · Primera parte"**, no hay cronómetro) y botones "Iniciar partido", "Finalizar" (primario), "Corregir / reiniciar" (peligro, rojo apagado, con confirmación). Habilitar solo las acciones válidas según el estado: iniciar solo si programado y no hay otro en juego; finalizar solo si en juego; reabrir si finalizado; "reiniciar" = deshacer inicio (`unstart`).
 5. **Se elimina** "REGISTRO DE GOLES" (no hay goleadores).
@@ -125,6 +127,7 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 
 ## Admin · Entrada y cambio de edición
 
+- `/admin/login`: la foto decorativa del estadio queda bajo el mismo degradado oscuro que en TV, detrás de la tarjeta opaca de acceso. El formulario, el foco por teclado y los mensajes de acceso se mantienen.
 - Equipos, Grupos, Calendario y Eliminatorias abren `defaultTournamentId` sin un selector intermedio. Si no hay ediciones, se ofrece ir a Torneos. Los enlaces con id conservan la edición indicada.
 - «Torneo: … · Cambiar» abre la rejilla en un diálogo. Elegir otra tarjeta no modifica la estrella y respeta la confirmación de cambios sin guardar. Si el torneo devuelve un 404 definitivo, se consulta de nuevo el predeterminado una vez: una entrada automática puede abrir el nuevo predeterminado con un aviso; un enlace con id muestra el aviso y ofrece abrirlo.
 
@@ -144,7 +147,7 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 
 ## Inicio
 
-- La navegación pública expandida marca la sección con un borde inferior del naranja corporativo. La hamburguesa solo aparece cuando los enlaces se pliegan; el menú plegado marca la sección con un borde izquierdo del mismo color. No hay fondo relleno en el enlace activo.
+- En las dos versiones de la navegación pública, cada enlace conserva el texto y lleva un icono decorativo delante. La navegación expandida marca la sección con un borde inferior del naranja corporativo. El menú plegado marca la sección con un borde izquierdo del mismo color. No hay fondo relleno en el enlace activo y «En directo» mantiene su color verde.
 - Cabecera de ancho completo con foto del estadio, degradado en toda la superficie más oscuro en la zona del texto y fundido inferior hacia el fondo de la página. La altura crece con el ancho en escritorio y admite títulos de más de dos líneas. Incluye la insignia «FP · FORMACIÓN PROFESIONAL» y el título en Barlow con acento naranja. Los textos editoriales viven en `app/content/inicio.ts`; se priorizan el nombre, la edición, la fecha y el lugar publicados. Si no se ha indicado una etiqueta de edición, no se muestra.
 - El marco de vídeo se alinea con el borde derecho del contenedor de navegación y cifras. Sus controles de reproducción y sonido son de solo icono y accesibles por teclado. Pulsar sobre el vídeo alterna reproducir y pausar con un indicador breve. La reproducción inicial tiene sonido solo si hubo interacción previa y el navegador la permite; en caso contrario se intenta en silencio. En móvil se omite y, con movimiento reducido, solo se muestra el cartel si está disponible.
 - «Ver jornadas →» y «En directo» se apilan a todo el ancho en móvil. Si hay un partido en directo, la tarjeta bajo los botones muestra el marcador, los escudos y el grupo/jornada o la fase, y enlaza al directo. Si falla la conexión conserva el último marcador y deja de animar la indicación de directo.

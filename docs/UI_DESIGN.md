@@ -36,7 +36,7 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 
 - Usa `AppIcon` y los nombres tipados de `app/utils/app-icons.ts` para iconos de interfaz. Son trazos SVG de Lucide (ISC, con MIT para los derivados de Feather), incluidos localmente, sin dependencia. Se dibujan con `currentColor` y miden `1em` por defecto; `size` acepta un número en píxeles o una longitud CSS. Son decorativos salvo cuando se les asigna `label`. El escudo generado de `TeamBadge` y la camiseta rellena de `ShirtIcon` son emblemas específicos del equipo.
 - Los botones de solo icono tienen un nombre accesible en español, un `title` con la acción y un área de interacción de al menos 44 × 44 px. Usa `RefreshButton` para «Actualizar»: se deshabilita y gira durante la carga, sin giro con movimiento reducido. «Reintentar» conserva su texto. Las acciones de eliminación llevan papelera y tema de peligro, con borde, fondo y foco en rojo.
-- Los botones habilitados tienen sombra, realce bajo el puntero y estado presionado; los controles de goles y faltas llevan más elevación. El foco es visible y se omiten los desplazamientos y transiciones con movimiento reducido. Los campos nativos de fecha y hora declaran `color-scheme: dark` para los iconos y selectores del navegador.
+- Los botones habilitados tienen sombra, realce bajo el puntero y estado presionado. En administración, las acciones de texto como guardar, cancelar, crear, importar y publicar conservan su etiqueta y tienen un icono decorativo a la izquierda; los contadores de goles y faltas mantienen solo «+» y «−» y llevan más elevación. El foco es visible y se omiten los desplazamientos y transiciones con movimiento reducido. Los campos nativos de fecha y hora declaran `color-scheme: dark` para los iconos y selectores del navegador.
 - El naranja corporativo se usa para los bordes, la estrella activa y las insignias «Activo» y «En vista» sobre fondo oscuro. Si se usa como relleno detrás de texto, el texto debe ser oscuro. El foco general conserva el anillo cian y el foco de peligro, el rojo.
 
 ## 4. Pantallas públicas
@@ -52,13 +52,17 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 | `/directo` | Pantalla de TV: partido en directo con marcador y faltas; modo completo o dividido y panel lateral; polling cada 3 s mediante `revision`. |
 | `/historico` | Ediciones anteriores (fase 12, si hay tiempo). |
 
-**Pantalla de TV sin partido en directo:** muestra el próximo partido programado.
+**Fondo de TV y acceso de administración:** `public/brand/estadio.webp` es una imagen decorativa estática con un degradado azul marino oscuro por encima. El contenido conserva el contraste AA y el formulario de acceso mantiene su fondo opaco. La imagen no cambia las dimensiones de la página.
+
+**Pantalla de TV sin partido en directo:** muestra el próximo partido programado con los escudos grandes, «VS», la hora y el grupo o fase a partir de los datos publicados. Si no queda ningún partido programado, se mantiene el mensaje de espera.
+
+**Movimiento en TV:** el próximo partido tiene una entrada breve sin ocultar el contenido. Si se reordena la clasificación del grupo visible, las filas se desplazan hasta su nueva posición y se resaltan en verde las que suben. No hay animación de filas en la primera carga, al cambiar de grupo ni al recibir de nuevo el mismo orden. Con movimiento reducido se omiten los desplazamientos y solo se conserva el breve realce.
 
 **Modos de la pantalla de TV:** el estado se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración; el selector de administración se refresca cada 3 s mientras la pestaña está visible. `mode` es `full` (marcador a pantalla completa) o `split` (marcador a la izquierda y panel derecho). En `split`, `panel` elige clasificación (`standings`) o próximos partidos (`upcoming`). `showNextMatchPopup` sigue en el esquema y en la API como resto documentado: la interfaz ya no lo muestra ni lo configura, y lo conserva sin cambios al guardar el resto del estado.
 
-**Barra de administración en la TV:** al pasar el ratón por la pestaña de TV aparece una barra de acciones solo si hay sesión de administración; los espectadores no la ven. Permite alternar modo y panel. La pantalla hace polling cada 3 s con `?since=<revision>`, conserva los últimos datos si falla una petición y reintenta según el protocolo de `ARCHITECTURE.md` §3.
+**Barra de administración en la TV:** aparece al mover el ratón o al llevar el foco por teclado y solo si hay sesión de administración. Está agrupada arriba a la derecha, en su propio espacio sin tapar el marcador. Los cuatro botones, solo de icono, tienen nombre accesible y ayuda emergente; el modo y el panel seleccionados usan el azul primario. La pantalla hace polling cada 3 s con `?since=<revision>`, conserva los últimos datos si falla una petición y reintenta según el protocolo de `ARCHITECTURE.md` §3.
 
-**Navegación pública:** desde 1280 px se muestran los enlaces con un borde inferior del naranja corporativo en la sección activa. Por debajo, la hamburguesa reemplaza esos enlaces y la sección activa lleva un borde izquierdo del mismo color. En ambos casos la sección activa no tiene relleno. Administración y TV tienen layouts independientes; administración usa su barra lateral y TV no tiene menú. En móvil, las tarjetas de partido pasan a una columna.
+**Navegación pública:** los enlaces llevan iconos decorativos delante del texto en escritorio y en el menú plegado. Desde 1280 px se muestran en una fila con un borde inferior del naranja corporativo en la sección activa. Por debajo, la hamburguesa reemplaza esos enlaces y la sección activa lleva un borde izquierdo del mismo color. En ambos casos la sección activa no tiene relleno y «En directo» conserva el verde. Administración y TV tienen layouts independientes; administración usa su barra lateral y TV no tiene menú. En móvil, las tarjetas de partido pasan a una columna.
 
 **Escudos:** `TeamBadge` respeta el escudo indicado en los datos. Si falta, busca `public/escudos/<slug>.webp`: nombre en minúsculas, sin tildes, con cada secuencia fuera de `a-z0-9` convertida en un guion y sin guiones en los extremos. Cuando no hay imagen se muestra un emblema con iniciales, color de camiseta y contraste suficiente. Las imágenes conservan su proporción dentro de un cuadro. Para comprobar los archivos de un torneo publicado en una instancia local: `node --import tsx scripts/check-team-crests.ts --tournament <id>`.
 
@@ -66,7 +70,7 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 
 ## 5. Pantallas de administración
 
-Barra lateral: Equipos · Grupos · Calendario · Eliminatorias · Control en directo · (Torneos). Pie: nombre del torneo, "Volver al torneo", "Cerrar sesión".
+Barra lateral: Torneos · Equipos · Grupos · Calendario · Eliminatorias · Control en directo. Cada enlace lleva un icono decorativo delante del texto. Pie: nombre del torneo, "Volver al torneo", "Cerrar sesión".
 
 Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos, color de camiseta, correo del capitán y plantilla), grupos (tarjetas con equipos, crear, editar equipos, eliminar), control en directo.
 
