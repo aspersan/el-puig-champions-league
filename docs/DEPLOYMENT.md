@@ -4,14 +4,13 @@ Guía para una VM Ubuntu con una instancia de Nuxt/Nitro detrás de Apache2. Un 
 
 ## 1. Inspección inicial
 
-| Estado | Qué hay que confirmar |
+| Estado | Hallazgo o comprobación |
 |---|---|
-| Confirmado por el operador | Ubuntu 26.04.1 LTS, 1 vCPU, 3,7 GiB de RAM y unos 148 GB libres. Git 2.53, Python 3.14.4, curl y OpenSSL disponibles. Faltan Node, npm, sqlite3, gcc y make. |
-| Confirmado por el operador | Apache 2.4.66 con `000-default.conf` como único sitio habilitado, escucha solo en el puerto 80 y todavía no tiene cargados `proxy`, `proxy_http`, `headers`, `ssl` ni `rewrite`. El dominio público ya responde `200` por HTTPS. |
-| Pendiente de verificar en la VM | Usuario/grupo `champions`, `sudo`, systemd y acceso SSH desde las redes previstas; arquitectura, sistema de archivos local, swap, binario Linux de Node y carga de better-sqlite3. |
-| Pendiente de verificar en la VM | Salida HTTPS a Ubuntu, Node.js, GitHub y npm; puerto interno 3000 libre; rutas y permisos, base previa, compilación y migraciones, vídeo y escudos, cron, política de actualizaciones, restauración y arranque tras reiniciar. |
-| Pendiente de verificar en la VM | Acceso desde móvil y portátil sin depender de la VPN del operador, y conservación de `Content-Length` y ausencia de cuerpos en registros o temporales en el ensayo por la cadena completa. |
-| Pendiente de verificar con el administrador | Identidad, direcciones y configuración del frontal: TLS y renovación, redirección HTTP, aislamiento del origen, cabeceras, límites, esperas, almacenamiento temporal y monitorización. Destino protegido si se hacen copias externas. |
+| Verificado en el primer despliegue | Contenedor Ubuntu 26.04.1 LTS, 1 vCPU, 3,7 GiB de RAM y unos 148 GB libres; no admite swap. Node 26.x se instaló con NodeSource (`/usr/bin/node`); better-sqlite3 cargó y la compilación tardó unos 35 s con el límite de memoria documentado. |
+| Verificado en el primer despliegue | Apache 2.4.66 en el puerto 80 con un vhost por nombre. El frontal termina HTTPS, conecta desde `<IP-PROXY-DELANTERO>`, conserva `Host` y envía la IP del cliente en `X-Forwarded-For`. Con datos ficticios funcionaron el login, la vista previa y la importación; Apache registró `Content-Length` y no se encontraron los nombres ficticios en sus logs. |
+| Verificado en el primer despliegue | Copia manual correcta y cron de `champions` instalado para las 03:30, con salida en `/var/backups/el-puig/backup.log`. |
+| Pendiente de verificar en la VM | Primera ejecución programada del cron, ensayo de restauración y arranque tras reiniciar. Comprobación desde móvil y portátil sin depender de la VPN del operador, incluidos vídeo y escudos. Comprobación de posibles temporales de petición que un grep posterior no detecta. |
+| Pendiente de verificar con el administrador | Renovación TLS, redirección HTTP, aislamiento del origen, saneamiento de `X-Forwarded-For`, límites y esperas del frontal, almacenamiento temporal, registros y monitorización del frontal, política de actualizaciones y destino privado si se hacen copias externas. |
 
 Desde el portátil:
 
@@ -91,7 +90,7 @@ Anota qué ficheros están habilitados; no deshabilites ninguno por defecto.
 sudo apache2ctl -S
 ```
 
-Identifica el `VirtualHost` de origen en el puerto 80; se ha observado `000-default.conf`. Si cambió o aparecen otros sitios, consulta al administrador antes de tocar Apache.
+Identifica el `VirtualHost` de origen en el puerto 80. Al principio solo estaba habilitado `000-default.conf`; tras el despliegue hay un vhost por nombre para el torneo. No crees uno duplicado.
 
 ```bash
 sudo less '/etc/apache2/sites-available/<SITIO-EXISTENTE>.conf'
@@ -101,7 +100,7 @@ Lee el fichero que corresponda a la salida anterior, incluidos sus `Include`. Pu
 
 ## 2. Herramientas y Node.js 26
 
-La [descarga oficial de Node.js](https://nodejs.org/en/download) y el [índice de la serie 26](https://nodejs.org/dist/latest-v26.x/) mostraban **v26.15.0 LTS** en la consulta del 14 de diciembre de 2026. Estos pasos usan el binario oficial de Linux y la [verificación de sumas firmadas de Node.js](https://github.com/nodejs/node#verifying-binaries). Confirma antes de instalar si hay un parche 26.x posterior y usa la misma versión en todas las rutas. No uses `apt install nodejs` suponiendo que instalará la serie 26.
+En el primer despliegue se usó el repositorio APT de **NodeSource**, con Node 26.x en `/usr/bin/node`. Es el método que esperan las plantillas. El binario oficial de Node.js es una alternativa; elige solo uno.
 
 ```bash
 sudo apt update
@@ -120,6 +119,44 @@ sqlite3 --version
 ```
 
 Debe mostrar la versión de SQLite, sin abrir ninguna base.
+
+### NodeSource por APT (método usado)
+
+Para una instalación nueva, guarda y revisa el script del repositorio de NodeSource antes de ejecutarlo como `root`. Si ya está configurado, comprueba el origen de `nodejs` con `apt-cache policy nodejs` sin volver a instalar el repositorio.
+
+```bash
+DESCARGA=$(mktemp -d)
+```
+
+Debe crear un directorio temporal fuera del clon.
+
+```bash
+curl -fsSLo "$DESCARGA/setup_26.x" https://deb.nodesource.com/setup_26.x
+```
+
+Debe guardar el script de la serie 26. Revísalo, por ejemplo con `less "$DESCARGA/setup_26.x"`, antes de continuar.
+
+```bash
+sudo bash "$DESCARGA/setup_26.x"
+```
+
+Debe configurar el repositorio APT de NodeSource para la serie 26.
+
+```bash
+apt-cache policy nodejs
+```
+
+Comprueba que la versión candidata es 26.x y que procede de NodeSource.
+
+```bash
+sudo apt install nodejs
+```
+
+Debe instalar Node y npm. Comprueba con `command -v node` que se usa `/usr/bin/node` y con `node --version` que es 26.x.
+
+### Binario oficial de Linux (alternativa)
+
+La [descarga oficial de Node.js](https://nodejs.org/en/download) y el [índice de la serie 26](https://nodejs.org/dist/latest-v26.x/) mostraban **v26.15.0 LTS** el 14 de diciembre de 2026. Confirma si hay un parche posterior y usa la misma versión en todas las rutas. Verifica las [sumas firmadas de Node.js](https://github.com/nodejs/node#verifying-binaries) antes de extraer el binario.
 
 ```bash
 DESCARGA=$(mktemp -d)
@@ -197,7 +234,7 @@ En una instalación nueva debe crear el enlace. Si ya existe, verifica su destin
 export PATH="/opt/node26/bin:$PATH"
 ```
 
-Hazlo al empezar cada sesión de mantenimiento. El servicio usa una ruta absoluta.
+Hazlo al empezar cada sesión de mantenimiento si elegiste el binario oficial. En ese caso, ajusta `ExecStart` de la unidad a `/opt/node26/bin/node`, `node_bin` de `deploy/deploy.sh` a `/opt/node26/bin` y la ruta del chequeo de autenticación de §3. La instalación por APT conserva `/usr/bin`.
 
 ```bash
 node --version
@@ -284,8 +321,8 @@ Rellena `ADMIN_PASSWORD_HASH` y `SESSION_SECRET`, conservando las comillas simpl
 
 - `TOURNAMENT_TIMEZONE=Europe/Madrid` interpreta la fecha y hora del calendario; no obliga a cambiar la zona horaria del sistema.
 - `NODE_ENV=production` activa, entre otras cosas, la cookie de sesión `Secure`.
-- `NITRO_HOST=127.0.0.1` y `NITRO_PORT=3000` son los nombres que usa el preset Node de esta versión del proyecto. [Nitro](https://nitro.build/deploy/runtimes/node) y [Nuxt](https://nuxt.com/docs/4.x/getting-started/deployment#nodejs-server) documentan también `HOST` y `PORT`; usa los nombres `NITRO_*` de la plantilla. No configures TLS en Nitro: lo gestiona Apache.
-- Mantén `TRUST_PROXY=false` mientras no se valide con el administrador la cadena de IP de cliente. Esa variable solo cambia la identificación de IP para el límite de intentos; con `false`, el límite se comparte entre las peticiones procedentes de Apache. No expongas `3000` al exterior.
+- `NITRO_HOST=127.0.0.1` y `NITRO_PORT=3000` son los nombres que usa el preset Node de esta versión del proyecto. [Nitro](https://nitro.build/deploy/runtimes/node) y [Nuxt](https://nuxt.com/docs/4.x/getting-started/deployment#nodejs-server) documentan también `HOST` y `PORT`; usa los nombres `NITRO_*` de la plantilla. No configures TLS en Nitro: termina en el frontal del centro.
+- Mantén `TRUST_PROXY=false`. Esa variable solo afecta a la IP usada para el límite de intentos de login; con `false`, las peticiones de Apache comparten el mismo límite. Ver una IP de cliente en el log no prueba que sea imposible falsearla. Antes de habilitarla, valida con el administrador que solo el frontal de confianza alcanza el vhost, que el frontal reemplaza los valores de `X-Forwarded-For` aportados por el cliente y que el primer valor que recibe Nitro es la IP comprobada. Compruébalo con una cabecera de prueba enviada por el cliente en un ensayo controlado. No expongas `3000` al exterior.
 - `EnvironmentFile` de systemd **no es un script de shell** y no expande `$` como Bash. El hash de este proyecto ni siquiera contiene `$`, aunque la contraseña escrita en el prompt sí puede tenerlo. No añadas barras para escapar `$`, no uses `source`, `export` ni interpolación para construir este fichero y no vuelques el entorno con `systemctl show`. Edita los valores literales entre comillas simples y no crees un `.env` con secretos dentro del clon.
 
 ```bash
@@ -295,7 +332,7 @@ stat -c '%U:%G %a %n' /etc/el-puig/app.env
 Debe mostrar `root:champions 640`, sin imprimir el contenido.
 
 ```bash
-sudo systemd-run --wait --pipe --collect --uid=champions --gid=champions --working-directory=/opt/el-puig --property=EnvironmentFile=/etc/el-puig/app.env /opt/node26/bin/node --input-type=module -e 'import { isSupportedPasswordHash } from "./server/utils/password.ts"; if (!isSupportedPasswordHash(process.env.ADMIN_PASSWORD_HASH ?? "") || !/^[0-9a-f]{64}$/.test(process.env.SESSION_SECRET ?? "")) process.exit(1); console.log("Configuración de autenticación válida")'
+sudo systemd-run --wait --pipe --collect --uid=champions --gid=champions --working-directory=/opt/el-puig --property=EnvironmentFile=/etc/el-puig/app.env /usr/bin/node --input-type=module -e 'import { isSupportedPasswordHash } from "./server/utils/password.ts"; if (!isSupportedPasswordHash(process.env.ADMIN_PASSWORD_HASH ?? "") || !/^[0-9a-f]{64}$/.test(process.env.SESSION_SECRET ?? "")) process.exit(1); console.log("Configuración de autenticación válida")'
 ```
 
 Debe mostrar `Configuración de autenticación válida`, sin mostrar el hash ni el secreto. Confirma la contraseña con un login HTTPS en §5; el chequeo de formato no verifica la contraseña elegida.
@@ -304,7 +341,11 @@ Debe mostrar `Configuración de autenticación válida`, sin mostrar el hash ni 
 
 ### Memoria antes de compilar
 
-Con 1 vCPU y 3,7 GiB, prepara 2 GiB de swap como margen si todavía no hay swap suficiente. Confirma la política con el administrador. No sobrescribas un swap existente. Los pasos con `dd` son para un sistema de archivos local compatible (por ejemplo, ext4); si es Btrfs u otro sistema con reglas especiales, acuerda cómo crearlo antes de ejecutar estos pasos.
+La protección principal es compilar una sola vez, sin compilaciones concurrentes, con `NODE_OPTIONS=--max-old-space-size=2560`. En el contenedor (1 vCPU, 3,7 GiB de RAM) el build terminó en unos 35 s. `swapon` devolvió `Operation not permitted`: **no hay swap disponible en esa plataforma**. No crees un fichero de swap ni edites `fstab` en ese contenedor.
+
+### Swap opcional, solo si la plataforma lo permite
+
+En otra VM que sí permita swap, puedes preparar 2 GiB como margen si no hay suficiente. Confirma la política con el administrador. No sobrescribas un swap existente. Los pasos con `dd` son para un sistema de archivos local compatible (por ejemplo, ext4); si es Btrfs u otro sistema con reglas especiales, acuerda cómo crearlo antes de ejecutar estos pasos.
 
 ```bash
 swapon --show
@@ -346,7 +387,7 @@ Debe reconocer el nuevo espacio de intercambio.
 sudo swapon /swapfile-el-puig
 ```
 
-Debe activarlo sin error.
+Debe activarlo sin error. Si devuelve `Operation not permitted`, detente y no añadas la entrada a `fstab`.
 
 ```bash
 sudoedit /etc/fstab
@@ -370,13 +411,15 @@ swapon --show
 
 Debe listar el fichero con unos 2 GiB. Comprueba de nuevo tras el reinicio de prueba.
 
+### Vigilar el consumo
+
 En una segunda sesión SSH, mientras compila la primera:
 
 ```bash
 vmstat 2
 ```
 
-Vigila memoria disponible con `free -h` y actividad sostenida de intercambio (`si`/`so` en `vmstat`). Pulsa `Ctrl+C` para salir. El límite de 2048 MiB del comando de compilación afecta al *heap* antiguo de cada proceso Node, no al consumo total. No compiles en paralelo ni durante el torneo. Si el build falla por memoria, revisa `sudo journalctl -k -b`, para las compilaciones concurrentes y recompila una sola vez en una ventana de mantenimiento. Si sigue fallando, conserva o recupera la salida anterior (§6); no migres ni sustituyas la versión en servicio con una compilación parcial.
+Vigila la memoria disponible con `free -h` y, donde haya swap, la actividad sostenida de intercambio (`si`/`so` en `vmstat`). Pulsa `Ctrl+C` para salir. El límite de 2560 MiB afecta al *heap* antiguo de cada proceso Node, no al consumo total. No compiles durante el torneo. Si falla por memoria, revisa `sudo journalctl -k -b` si el contenedor lo permite, o consulta al administrador por el límite de memoria. Conserva o recupera la salida anterior (§6); no migres ni uses una compilación parcial.
 
 ### Instalación y primera compilación
 
@@ -385,6 +428,8 @@ npm ci --include=dev
 ```
 
 Debe instalar lo bloqueado en `package-lock.json`. Se incluyen dependencias de desarrollo para compilar y migrar en la VM. No uses `sudo npm` ni copies `node_modules` de Windows.
+
+En el primer despliegue npm avisó `install-scripts not yet covered by allowScripts` para `better-sqlite3` y `esbuild`. En ese caso fue inocuo: cargó el módulo nativo y se completó el build. No cambies la política de scripts solo para silenciar el aviso; comprueba el módulo y el resultado de la compilación.
 
 ```bash
 node --input-type=module -e 'import Database from "better-sqlite3"; const db = new Database(":memory:"); console.log(db.prepare("SELECT 1 AS ok").get()); db.close()'
@@ -405,7 +450,7 @@ git check-ignore public/brand/portada-lateral.mp4
 Debe devolver la ruta del vídeo como ignorada.
 
 ```bash
-NODE_OPTIONS=--max-old-space-size=2048 NITRO_PRESET=node-server npm run build
+NODE_OPTIONS=--max-old-space-size=2560 NITRO_PRESET=node-server npm run build
 ```
 
 Debe completarse con `.output/server/index.mjs`.
@@ -484,20 +529,22 @@ Comprueba que no hay fallos de arranque, permisos, migraciones o módulos nativo
 
 ## 5. Apache, frontal HTTPS y prueba del CSV
 
-### Confirmar el frontal antes de abrir el sitio
+### Topología del frontal
 
-**Pendiente de verificar con el administrador** (el `200` público no identifica el frontal ni demuestra que ya apunte a esta aplicación):
+El frontal del centro termina TLS y reenvía las peticiones HTTP al vhost `champions.elpuig.xeill.net` de Apache en el puerto 80. En el primer despliegue se comprobó que la conexión vino de una única dirección (`<IP-PROXY-DELANTERO>`), que se conservó `Host` y que el frontal envió la IP del cliente en `X-Forwarded-For`.
 
-- ¿Qué frontal atiende el dominio y desde qué dirección o redes conecta a Apache? ¿Puede restringir el acceso al puerto 80 de origen y redirigir todo HTTP público a HTTPS, sin reenviar HTTP público al origen?
-- ¿Conserva el `Host` público? ¿Sobrescribe `X-Forwarded-Proto` y `X-Forwarded-Host` de forma fiable? Si se requiere IP individual para el límite de intentos, ¿cómo garantiza que `X-Forwarded-For` no procede del cliente sin validar?
-- ¿Admite hasta 2 MiB de JSON, conserva `Content-Length` hacia Apache y hacia Nitro y evita filtros, cambios a transferencia por fragmentos o almacenamiento temporal de cuerpos? ¿Qué esperas de conexión y respuesta aplica?
-- ¿Se registran cuerpos de petición/respuesta en logs, trazas, WAF o monitorización? ¿Puede acompañar la prueba y confirmar la ausencia de cuerpos o vistas previas? La aplicación usa polling HTTP; no necesita WebSockets ni streaming.
+**Pendiente de verificar con el administrador**:
+
+- ¿Cómo se gestionan la renovación TLS, la redirección del HTTP público y el aislamiento del puerto 80 del origen?
+- ¿El frontal sustituye `X-Forwarded-For` si el cliente ya lo envía? La comprobación de una petición normal no basta para activar `TRUST_PROXY`.
+- ¿Qué límites de tamaño y tiempos aplica el frontal? El CSV de ensayo llegó con longitud conocida, pero falta confirmar el límite configurado y si se almacenan cuerpos transitoriamente.
+- ¿Se registran cuerpos de petición o respuesta en logs, trazas, WAF o monitorización del frontal? La aplicación usa polling HTTP; no necesita WebSockets ni streaming.
 
 La guardia de la aplicación usa **`Host`**, no `X-Forwarded-Host`, para compararlo con `Origin` (incluido el login). En h3, `getRequestProtocol` reconoce `X-Forwarded-Proto: https`; `getRequestHost` solo usa `X-Forwarded-Host` si se solicita explícitamente. Nitro escucha por HTTP detrás de Apache. La cookie `puig_admin_session` es `Secure` porque `NODE_ENV=production`, independientemente de esas cabeceras; es el navegador el que exige el **HTTPS público** para enviarla. Prueba `/admin/login` **solo** en `https://<DOMINIO>`, nunca por `http://<IP-DE-LA-VM>`. No uses una redirección HTTP→HTTPS en el origen: el frontal ya habla HTTP con el origen y podría provocar un bucle.
 
 ### Configurar únicamente el vhost necesario
 
-Vuelve a revisar `sites-enabled`, `apache2ctl -M` y `apache2ctl -S` (§1) antes de editar. Si el único sitio es el `000-default.conf` inspeccionado, añade un vhost con nombre que coincida con el dominio; deja intacto el sitio por defecto. Si el administrador ya ha adaptado otro vhost para el torneo, usa ese fichero y no crees uno duplicado. La [plantilla](../deploy/apache-el-puig.conf.example) deja pasar solo las conexiones del frontal aprobado por el administrador.
+Vuelve a revisar `sites-enabled`, `apache2ctl -M` y `apache2ctl -S` (§1) antes de editar. Si el único sitio es el `000-default.conf` inspeccionado, añade un vhost con nombre que coincida con el dominio; deja intacto el sitio por defecto. Si el administrador ya ha adaptado otro vhost para el torneo, usa ese fichero y no crees uno duplicado. La [plantilla](../deploy/apache-el-puig.conf.example) incluye comentada una restricción `Require ip` opcional para el frontal.
 
 ```bash
 sudo a2enmod proxy proxy_http headers
@@ -509,13 +556,13 @@ Debe indicar que se habilitan los módulos necesarios; aún no se ha recargado A
 less deploy/apache-el-puig.conf.example
 ```
 
-Lee el ejemplo desde `/opt/el-puig`. `ProxyPreserveHost On` conserva el `Host`; `ProxyAddHeaders On` regenera `X-Forwarded-Host` tras retirar el recibido. El sitio de origen marca `X-Forwarded-Proto` como `https` únicamente para la ruta de entrada del frontal confirmado. Mantén `TRUST_PROXY=false` salvo que el administrador haya configurado y probado el saneamiento de IP de extremo a extremo.
+Lee el ejemplo desde `/opt/el-puig`. `ProxyPreserveHost On` conserva `Host` y `RequestHeader set X-Forwarded-Proto "https"` fija el esquema público al reenviar a Nitro. Apache no borra el `X-Forwarded-For` del frontal; con `TRUST_PROXY=false` la aplicación no lo usa para limitar el login. El tiempo de espera del proxy es de 60 s. El `LogFormat` registra `host=`, `xff=`, `xfp=` y `len=` sin guardar el cuerpo, cookies ni consultas. `xfp` muestra el valor **después de `mod_headers`**; no demuestra qué valor mandó el frontal.
 
 ```bash
 sudoedit /etc/apache2/sites-available/el-puig.conf
 ```
 
-Adapta el ejemplo. Sustituye dominio y red del **frontal**, incluyendo las redes adicionales que confirme el administrador; no inventes un rango ni abras el vhost a todos los clientes. Si has identificado un fichero existente para este dominio, edita ese en su lugar.
+Adapta el ejemplo. Antes de habilitar el `Require ip` opcional, confirma con el administrador cómo se restringe el acceso al origen y sustituye `<IP-PROXY-DELANTERO>` solo en la VM. Si has identificado un fichero existente para este dominio, edita ese en su lugar.
 
 ```bash
 sudo a2ensite el-puig.conf
@@ -560,6 +607,8 @@ curl -fsS 'https://<DOMINIO>/api/tournaments'
 Debe devolver el listado de la aplicación. Abre `https://<DOMINIO>/admin/login`, inicia sesión e inspecciona el atributo `Secure` de la cookie en las herramientas del navegador sin copiar su valor. Si obtienes `403 forbidden_origin`, comprueba el `Host` original en todo el recorrido; un `500 server_misconfigured` indica un problema de hash o secreto.
 
 ### Ensayar el CSV a través del frontal y Apache
+
+**Comprobado en el primer despliegue con datos ficticios:** el login por HTTPS público, la vista previa y la importación funcionaron. Las peticiones de importación mostraron `len=` con `Content-Length` en Apache. Una búsqueda de los nombres ficticios sin distinguir mayúsculas en `/var/log/apache2` no encontró coincidencias. Eso no demuestra que el frontal no registre cuerpos ni que ningún proxy haya creado temporales.
 
 El puerto 80 de origen no sustituye este ensayo: prueba **navegador → frontal HTTPS → Apache → Nitro**. Usa solo `ensayo.sqlite` o una instancia de ensayo aislada y un torneo ficticio en borrador. Nunca ensayes sobre la base real. Un CSV de 256 KiB viaja en un JSON mayor: `LimitRequestBody 2097152` limita el JSON a 2 MiB y Nitro verifica además los 256 KiB del CSV decodificado. Ni el frontal ni Apache deben forzar `proxy-sendcl`, `proxy-sendchunked`, `force-proxy-request-1.0` o equivalentes, ni filtrar, reescribir, volcar o guardar cuerpos. Con una longitud conocida desde el cliente, debe llegar `Content-Length` a Nitro; no lo inventes como cabecera fija.
 
@@ -621,10 +670,18 @@ El puerto 80 de origen no sustituye este ensayo: prueba **navegador → frontal 
 
 4. En **Administración → Equipos → torneo ficticio → Importar CSV**, elige el fichero. En la pestaña **Red** del navegador comprueba solicitud y estado, sin guardar archivos HAR: vista previa `200` con un equipo y un jugador; importar `201`; al volver, el equipo debe aparecer una sola vez. Repite la vista previa y comprueba el error de duplicado. Un `400 invalid_request` con fichero válido puede indicar que se ha perdido `Content-Length`; el `200` de vista previa y el `201` de confirmación prueban que Nitro recibió longitud conocida. Un `413` en este fichero indica que algún límite de la cadena no coincide con lo previsto.
 
-5. Detén la traza con `Ctrl+C`. Revisa aperturas, creaciones y borrados de temporales durante las peticiones; las escrituras normales de SQLite solo se esperan al confirmar. Busca el marcador en los logs y temporales de Apache identificados durante la inspección:
+5. Comprueba en Apache las dos peticiones de importación. Adapta la ruta si el vhost usa otro fichero:
 
    ```bash
-   sudo grep -laF -- "$MARCA" /var/log/apache2/el-puig-access.log /var/log/apache2/el-puig-error.log
+   sudo grep -E 'POST /api/admin/tournaments/[0-9]+/teams/import(/preview)? .*len=[1-9][0-9]*' /var/log/apache2/el-puig-access.log
+   ```
+
+   En las líneas de la hora del ensayo, comprueba los estados `200` y `201`, `host` con el dominio público y `len` con un valor numérico positivo. `len` acredita la longitud en Apache; la respuesta de Nitro valida el resto del recorrido. `xfp="https"` solo confirma que Apache aplicó su regla.
+
+6. Si activaste la traza, detenla con `Ctrl+C`. Revisa aperturas, creaciones y borrados de temporales durante las peticiones. Busca el nombre ficticio (o el marcador usado como nombre) sin distinguir mayúsculas:
+
+   ```bash
+   sudo grep -rilaF -- "$MARCA" /var/log/apache2
    ```
 
    No debe mostrar ninguna coincidencia. Adapta las rutas a los destinos del sitio; usa el mismo `grep` sobre los temporales del ensayo que hayas identificado. El CSV sintético que creaste tú sí contiene el marcador; un archivo inesperado o la falta de acceso requieren investigación.
@@ -635,7 +692,7 @@ El puerto 80 de origen no sustituye este ensayo: prueba **navegador → frontal 
 
    El resultado esperado es código `1` (sin coincidencia), no un error de lectura. Pide al administrador que repita la búsqueda en logs, temporales y monitorización del frontal, incluidos registros rotados del intervalo si los hay. No busques en la base de ensayo ni sus copias: el nombre del equipo sí debe persistirse allí. No compartas la traza ni los logs.
 
-6. Usa la base de ensayo también para probar la restauración y el reinicio (§§7–8). No pases a datos reales hasta haber verificado preview/import, longitud conocida y ausencia de cuerpos persistidos o registrados en toda la cadena.
+7. Usa la base de ensayo también para probar la restauración y el reinicio (§§7–8). No uses CSV reales hasta confirmar la ausencia de cuerpos persistidos o registrados en toda la cadena.
 
 ### Cambiar de la base de ensayo a producción
 
@@ -684,6 +741,8 @@ git status --short --branch
 ```
 
 Comprueba que estás en `fase-11-ui-base`, sin cambios ni commits locales pendientes de subir.
+
+`deploy.sh` exige `branch=fase-11-ui-base`. Tras integrar los cambios en `main`, actualiza `branch=main` en el script versionado y cambia el clon de la VM para que siga `origin/main` antes del siguiente despliegue.
 
 ```bash
 bash deploy/deploy.sh
@@ -781,16 +840,22 @@ sudo chmod 0750 /usr/local/sbin/el-puig-backup-db
 /usr/local/sbin/el-puig-backup-db manual
 ```
 
-Con la base de producción inicializada debe mostrar la ruta de una copia comprobada. Antes de **cada** migración de una base existente, detén los procesos que puedan escribir y ejecuta la misma herramienta con `before-migrate`; el script de despliegue ya lo hace.
+La ejecución manual se verificó en el primer despliegue. Con la base de producción inicializada, muestra la ruta de una copia comprobada. Antes de **cada** migración de una base existente, detén los procesos que puedan escribir y ejecuta la misma herramienta con `before-migrate`; el script de despliegue ya lo hace. Para verificar una copia concreta, usa la ruta devuelta:
+
+```bash
+sqlite3 -batch -bail -readonly '/var/backups/el-puig/<ARCHIVO-DE-COPIA>.sqlite' 'PRAGMA integrity_check;'
+```
+
+Debe devolver `ok`. Este chequeo no sustituye al ensayo de restauración.
 
 ```bash
 crontab -e
 ```
 
-Añade esta entrada al crontab de `champions` (03:15 en la zona horaria del sistema de la VM, independiente de `TOURNAMENT_TIMEZONE`):
+El cron instalado corre como `champions` a las 03:30 en la zona horaria del sistema, independiente de `TOURNAMENT_TIMEZONE`. Si lo preparas de nuevo, añade esta entrada al crontab de ese usuario, con la ruta de la copia operativa:
 
 ```cron
-15 3 * * * /usr/local/sbin/el-puig-backup-db daily 2>&1 | /usr/bin/logger -t el-puig-backup
+30 3 * * * umask 077; /usr/local/sbin/el-puig-backup-db daily >> /var/backups/el-puig/backup.log 2>&1
 ```
 
 ```bash
@@ -806,7 +871,7 @@ systemctl is-active cron.service
 Debe responder `active`.
 
 ```bash
-sudo journalctl -t el-puig-backup --since today --no-pager
+tail -n 20 /var/backups/el-puig/backup.log
 ```
 
 Después de la primera ejecución programada debe mostrar la ruta comprobada. Si aparece un error, revisa base, espacio y permisos.
@@ -992,7 +1057,7 @@ Libera el bloqueo de copias en esa misma terminal.
 
 - No guardes en el repositorio credenciales, hashes, secretos, direcciones internas, configuración VPN, CSV, bases, copias, vídeos ignorados ni trazas. Usa claves SSH, comprueba la huella del servidor y mantén los secretos fuera del historial y los logs.
 - Si el centro usa `ufw` u otro cortafuegos, coordina antes de tocarlo: SSH solo desde redes autorizadas, HTTP de Apache solo desde el frontal de confianza y Nitro no expuesto. Mantén una sesión administrativa de reserva al validar cambios de red.
-- Confirma si `unattended-upgrades` está habilitado y si puede reiniciar servicios o la VM; concierta ventanas fuera del torneo. El Node de la descarga oficial no se actualiza con `apt`: valida nuevas versiones 26.x, sustituye el enlace `/opt/node26` en mantenimiento y recompila y prueba el módulo nativo.
+- Confirma si `unattended-upgrades` está habilitado, si incluye NodeSource y si puede reiniciar servicios o la VM; concierta ventanas fuera del torneo. Con NodeSource, comprueba la versión candidata en APT. Con el binario oficial, valida la nueva versión 26.x y actualiza el enlace `/opt/node26`. En ambos casos, recompila y prueba el módulo nativo tras actualizar.
 - Para rotar la contraseña, repite `npm run auth:hash`; para rotar `SESSION_SECRET`, usa `openssl rand -hex 32`. Guarda el valor nuevo solo en `app.env` con los mismos permisos y reinicia `el-puig.service`. Cambiar solo el hash no invalida cookies que ya se emitieron; rotar el secreto obliga a iniciar sesión de nuevo en todos los navegadores. Comprueba un login por HTTPS al terminar.
 
 Véase también [desarrollo](DEVELOPMENT.md), [arquitectura](ARCHITECTURE.md) y [decisiones](DECISIONS.md).
