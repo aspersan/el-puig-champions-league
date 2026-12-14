@@ -278,7 +278,7 @@ sudo install -d -o root -g champions -m 0750 /etc/el-puig
 `champions` puede acceder al directorio; `root` lo administra.
 
 ```bash
-git clone --branch fase-11-ui-base https://github.com/aspersan/el-puig-champions-league.git /opt/el-puig
+git clone --branch main https://github.com/aspersan/el-puig-champions-league.git /opt/el-puig
 ```
 
 El destino debe estar vacío. El repositorio público se clona por HTTPS sin credenciales de GitHub.
@@ -293,7 +293,7 @@ Los comandos de compilación y migración parten de este directorio.
 git status --short --branch
 ```
 
-Debe indicar `fase-11-ui-base` con seguimiento de `origin/fase-11-ui-base` y sin cambios.
+Debe indicar `main` con seguimiento de `origin/main` y sin cambios.
 
 ```bash
 sudo install -o root -g champions -m 0640 deploy/app.env.example /etc/el-puig/app.env
@@ -740,9 +740,35 @@ Debes estar en el clon de producción.
 git status --short --branch
 ```
 
-Comprueba que estás en `fase-11-ui-base`, sin cambios ni commits locales pendientes de subir.
+El clon debe estar limpio y sin commits locales pendientes de subir. Para los despliegues habituales debe seguir `origin/main`; si aún está en la rama anterior, haz primero el cambio indicado a continuación.
 
-`deploy.sh` exige `branch=fase-11-ui-base`. Tras integrar los cambios en `main`, actualiza `branch=main` en el script versionado y cambia el clon de la VM para que siga `origin/main` antes del siguiente despliegue.
+### Cambiar un clon existente a `main` (una sola vez)
+
+Si la VM aún está en `fase-11-ui-base`, espera a que los cambios aprobados, incluido `branch=main` en `deploy/deploy.sh`, estén en `origin/main`. Desde `/opt/el-puig`, anota primero el commit de la versión desplegada para poder identificar la compilación anterior si hay que revertir:
+
+```bash
+git rev-parse HEAD
+```
+
+```bash
+git fetch origin
+```
+
+```bash
+git checkout main
+```
+
+Comprueba con `git status --short --branch` que `main` sigue a `origin/main`. Si la rama local ya existía y no tiene seguimiento, configúralo con `git branch --set-upstream-to=origin/main main`.
+
+```bash
+git pull --ff-only
+```
+
+Si falla, detente y revisa la divergencia antes de desplegar. Si termina correctamente, continúa con el script de abajo. En este primer despliegue tras el cambio, conserva el commit anotado antes del `checkout` junto con la copia previa: identifica la versión que se estaba ejecutando, aunque el script anote el commit de `main` ya actualizado.
+
+### Ejecutar el despliegue
+
+`deploy.sh` exige la rama `main`.
 
 ```bash
 bash deploy/deploy.sh

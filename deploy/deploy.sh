@@ -9,8 +9,8 @@ app=/opt/el-puig
 database=/var/lib/el-puig/puig.sqlite
 env_file=/etc/el-puig/app.env
 service=el-puig.service
-# Tras la integración, cambiar a main junto con la rama del clon de la VM.
-branch=fase-11-ui-base
+# Rama de despliegue: el clon de la VM debe seguir origin/main.
+branch=main
 
 fail() {
   printf 'Error: %s\n' "$*" >&2
