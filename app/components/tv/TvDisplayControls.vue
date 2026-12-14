@@ -82,39 +82,43 @@ onUnmounted(() => {
   <aside
     v-if="authorized"
     aria-label="Controles de la pantalla en directo"
-    class="mx-auto mt-4 w-fit max-w-full rounded-panel border border-border bg-surface p-2 focus-within:pointer-events-auto focus-within:opacity-100"
+    class="mb-3 max-w-full shrink-0 self-end rounded-panel border border-border bg-surface p-2 focus-within:pointer-events-auto focus-within:opacity-100"
     :class="awake ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'"
     @mouseenter="keepAwake"
     @mouseleave="sleep"
   >
-    <div class="flex flex-wrap items-center justify-center gap-2">
+    <div class="flex flex-wrap items-center justify-end gap-3 [&_button]:size-12 [&_button>svg]:size-6 lg:[&_button]:size-13 lg:[&_button>svg]:size-7">
       <div role="group" aria-label="Modo de pantalla" class="flex flex-wrap gap-1">
         <AppButton
+          icon-only icon="maximize" aria-label="Pantalla completa" title="Pantalla completa"
           :variant="displayedControls.mode === 'full' ? 'primary' : 'secondary'"
           :aria-pressed="displayedControls.mode === 'full'"
           :aria-disabled="saving || undefined"
           @click="save({ mode: 'full' })"
-        >Completa</AppButton>
+        />
         <AppButton
+          icon-only icon="columns-2" aria-label="Pantalla dividida" title="Pantalla dividida"
           :variant="displayedControls.mode === 'split' ? 'primary' : 'secondary'"
           :aria-pressed="displayedControls.mode === 'split'"
           :aria-disabled="saving || undefined"
           @click="save({ mode: 'split' })"
-        >Dividida</AppButton>
+        />
       </div>
       <div role="group" aria-label="Panel de pantalla" class="flex flex-wrap gap-1">
         <AppButton
+          icon-only icon="list-ordered" aria-label="Clasificación" title="Clasificación"
           :variant="displayedControls.panel === 'standings' ? 'primary' : 'secondary'"
           :aria-pressed="displayedControls.panel === 'standings'"
           :aria-disabled="saving || undefined"
           @click="save({ panel: 'standings' })"
-        >Clasificación</AppButton>
+        />
         <AppButton
+          icon-only icon="calendar-clock" aria-label="Próximos partidos" title="Próximos partidos"
           :variant="displayedControls.panel === 'upcoming' ? 'primary' : 'secondary'"
           :aria-pressed="displayedControls.panel === 'upcoming'"
           :aria-disabled="saving || undefined"
           @click="save({ panel: 'upcoming' })"
-        >Próximos</AppButton>
+        />
       </div>
     </div>
     <p v-if="saving" role="status" class="mt-2 text-center text-xs text-muted">Guardando…</p>

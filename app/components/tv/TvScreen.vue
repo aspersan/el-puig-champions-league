@@ -42,6 +42,11 @@ function groupLabel(groupId: number | null): string | undefined {
     </p>
 
     <template v-if="live">
+      <TvDisplayControls
+        :tournament-id="tournament.id"
+        :revision="live.revision"
+        :display="live.display"
+      />
       <div
         :class="split
           ? 'grid min-h-0 flex-1 gap-y-6 min-[900px]:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] min-[900px]:grid-rows-[minmax(0,1fr)_auto] min-[900px]:gap-y-0 min-[900px]:overflow-hidden'
@@ -93,11 +98,6 @@ function groupLabel(groupId: number | null): string | undefined {
           <EmptyState v-else message="A la espera del siguiente partido" />
         </section>
       </div>
-      <TvDisplayControls
-        :tournament-id="tournament.id"
-        :revision="live.revision"
-        :display="live.display"
-      />
     </template>
     <LoadingState v-else message="Cargando el directo…" />
   </div>

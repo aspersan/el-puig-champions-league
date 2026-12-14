@@ -46,8 +46,8 @@ const name = useId()
         <NuxtLink v-if="settingsPath" :to="settingsPath" class="font-semibold text-accent underline">Ver configuración del torneo</NuxtLink>
       </p>
       <div class="flex flex-wrap justify-end gap-2">
-        <AppButton variant="secondary" :disabled="busy" @click="emit('cancel')">Cancelar</AppButton>
-        <AppButton type="submit" :disabled="busy || selected === null">{{ busy ? 'Guardando…' : 'Confirmar decisión' }}</AppButton>
+        <AppButton variant="secondary" icon="x" :disabled="busy" @click="emit('cancel')">Cancelar</AppButton>
+        <AppButton type="submit" icon="check" :disabled="busy || selected === null">{{ busy ? 'Guardando…' : 'Confirmar decisión' }}</AppButton>
       </div>
     </form>
   </AdminDialog>

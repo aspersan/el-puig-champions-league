@@ -220,7 +220,7 @@ async function applyDraw() {
         <div v-if="membership && !tournamentUnavailable" class="flex flex-wrap gap-2">
           <RefreshButton :loading="loading" :disabled="busy || missing" @click="load" />
           <AppButton icon="plus" :disabled="disabled" @click="open({ kind: 'name' })">Crear grupo</AppButton>
-          <AppButton variant="secondary" :disabled="disabled || !!drawBlocked" @click="openDraw">Vista previa del sorteo</AppButton>
+          <AppButton variant="secondary" icon="shuffle" :disabled="disabled || !!drawBlocked" @click="openDraw">Vista previa del sorteo</AppButton>
           <NuxtLink :to="`/admin/calendario/${tournamentId}`" class="inline-flex min-h-11 items-center gap-2 px-2 text-sm font-semibold text-accent">Ver calendario <AppIcon name="arrow-right" /></NuxtLink>
         </div>
       </div>
@@ -281,8 +281,8 @@ async function applyDraw() {
           <p v-if="validation || saveError" id="admin-group-name-error" role="alert" class="text-sm text-danger">{{ validation || saveError }}</p>
         </div>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="busy" @click="cancel">Cancelar</AppButton>
-          <AppButton type="submit" :disabled="disabled || !dirty">{{ saving ? 'Guardando…' : dialog.group ? 'Guardar nombre' : 'Crear grupo' }}</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="busy" @click="cancel">Cancelar</AppButton>
+          <AppButton type="submit" :icon="dialog.group ? 'save' : 'plus'" :disabled="disabled || !dirty">{{ saving ? 'Guardando…' : dialog.group ? 'Guardar nombre' : 'Crear grupo' }}</AppButton>
         </div>
       </form>
     </AdminDialog>
@@ -292,7 +292,7 @@ async function applyDraw() {
         <p class="wrap-anywhere">¿Eliminar <strong>{{ dialog.group.name }}</strong>? Sus equipos seguirán inscritos y quedarán sin grupo.</p>
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="busy" @click="cancel">Cancelar</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="busy" @click="cancel">Cancelar</AppButton>
           <AppButton variant="danger" icon="trash" :disabled="disabled || locks.groups.has(dialog.group.id)" @click="deleteGroup">Eliminar grupo</AppButton>
         </div>
       </div>
@@ -308,9 +308,9 @@ async function applyDraw() {
         <p v-else-if="assignments" role="alert" class="text-sm text-danger">No se pudo mostrar el reparto. Cierra la vista previa y actualiza los grupos.</p>
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="busy" @click="cancel">Cancelar</AppButton>
-          <AppButton variant="secondary" :disabled="disabled || !!drawBlocked" @click="redraw">Volver a sortear</AppButton>
-          <AppButton :disabled="disabled || !!drawBlocked || !draw" @click="applyDraw">{{ saving ? 'Guardando…' : 'Aplicar sorteo' }}</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="busy" @click="cancel">Cancelar</AppButton>
+          <AppButton variant="secondary" icon="shuffle" :disabled="disabled || !!drawBlocked" @click="redraw">Volver a sortear</AppButton>
+          <AppButton icon="check" :disabled="disabled || !!drawBlocked || !draw" @click="applyDraw">{{ saving ? 'Guardando…' : 'Aplicar sorteo' }}</AppButton>
         </div>
       </div>
     </AdminDialog>

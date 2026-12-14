@@ -150,7 +150,7 @@ async function finish() {
             <p v-if="closeBlock" class="text-sm text-muted">{{ closeBlock }}</p>
             <p v-else-if="dirty" class="text-sm text-muted">Guarda o descarta los cambios antes de finalizar el torneo.</p>
             <AppButton
-              variant="secondary" :disabled="disabled || !!closeBlock || dirty"
+              variant="secondary" icon="flag" :disabled="disabled || !!closeBlock || dirty"
               aria-haspopup="dialog" @click="openDialog('finish')"
             >Finalizar torneo</AppButton>
           </template>
@@ -181,8 +181,8 @@ async function finish() {
         <p>¿Finalizar el torneo? La edición seguirá visible en la web pública y se podrá corregir.</p>
         <p v-if="saveAction === 'finish' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving" @click="cancelDialog">Cancelar</AppButton>
-          <AppButton :disabled="disabled || !!closeBlock || dirty" @click="finish">{{ saving ? 'Guardando…' : 'Finalizar torneo' }}</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="cancelDialog">Cancelar</AppButton>
+          <AppButton icon="flag" :disabled="disabled || !!closeBlock || dirty" @click="finish">{{ saving ? 'Guardando…' : 'Finalizar torneo' }}</AppButton>
         </div>
       </div>
     </AdminDialog>

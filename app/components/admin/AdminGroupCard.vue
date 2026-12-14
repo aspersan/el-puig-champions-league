@@ -97,7 +97,7 @@ const rows = computed(() => {
     </ul>
     <template v-if="group">
       <div class="flex flex-wrap gap-2">
-        <AppButton variant="secondary" :disabled="disabled" @click="emit('rename')">Cambiar nombre</AppButton>
+        <AppButton variant="secondary" icon="pencil" :disabled="disabled" @click="emit('rename')">Cambiar nombre</AppButton>
         <AppButton variant="danger" icon="trash" :disabled="disabled || lockedGroup" @click="emit('delete')">Eliminar grupo</AppButton>
       </div>
       <p v-if="lockedGroup" class="text-sm text-muted">No se puede eliminar el grupo porque tiene partidos asociados.</p>

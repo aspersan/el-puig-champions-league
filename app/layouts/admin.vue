@@ -2,6 +2,7 @@
 import AppButton from '../components/ui/AppButton.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import AppLogo from '../components/ui/AppLogo.vue'
+import type { AppIconName } from '../utils/app-icons'
 import { useApi } from '../composables/useApi'
 import type { SaveState } from '../utils/admin-live'
 
@@ -12,13 +13,13 @@ const props = defineProps<{
 }>()
 const route = useRoute()
 const links = [
-  { to: '/admin/torneos', label: 'Torneos' },
-  { to: '/admin/equipos', label: 'Equipos' },
-  { to: '/admin/grupos', label: 'Grupos' },
-  { to: '/admin/calendario', label: 'Calendario' },
-  { to: '/admin/eliminatorias', label: 'Eliminatorias' },
-  { to: '/admin/directo', label: 'Control en directo' },
-]
+  { to: '/admin/torneos', label: 'Torneos', icon: 'trophy' },
+  { to: '/admin/equipos', label: 'Equipos', icon: 'shield' },
+  { to: '/admin/grupos', label: 'Grupos', icon: 'layers' },
+  { to: '/admin/calendario', label: 'Calendario', icon: 'calendar' },
+  { to: '/admin/eliminatorias', label: 'Eliminatorias', icon: 'network' },
+  { to: '/admin/directo', label: 'Control en directo', icon: 'radio' },
+] satisfies { to: string; label: string; icon: AppIconName }[]
 
 function isActive(path: string) {
   return route.path === path || route.path.startsWith(`${path}/`)
@@ -61,13 +62,13 @@ async function logout() {
         <p class="text-xs font-semibold tracking-widest text-accent">ADMINISTRACIÓN</p>
         <nav aria-label="Administración">
           <ul class="space-y-1">
-            <li v-for="(link, index) in links" :key="link.to">
+            <li v-for="link in links" :key="link.to">
               <NuxtLink
                 :to="link.to"
                 :class="{ 'bg-primary text-on-primary': isActive(link.to) }"
                 class="flex items-center gap-2 rounded-panel px-3 py-3 text-sm font-semibold hover:bg-primary/85"
               >
-                <span aria-hidden="true" class="tabular-nums">{{ String(index + 1).padStart(2, '0') }}</span>
+                <AppIcon :name="link.icon" :size="18" />
                 {{ link.label }}
               </NuxtLink>
             </li>
@@ -81,7 +82,7 @@ async function logout() {
           to="/"
           class="action-surface flex min-h-11 items-center justify-center gap-2 rounded-panel border border-border bg-card px-3 py-2 text-sm font-semibold hover:border-accent"
         >Volver al torneo <AppIcon name="arrow-right" /></NuxtLink>
-        <AppButton variant="ghost" class="md:w-full" :disabled="loggingOut || saveState === 'saving'" @click="logout">
+        <AppButton variant="ghost" icon="log-out" class="md:w-full" :disabled="loggingOut || saveState === 'saving'" @click="logout">
           {{ loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión' }}
         </AppButton>
         <p v-if="logoutError" role="alert" class="text-sm text-danger">{{ logoutError }}</p>

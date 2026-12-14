@@ -86,7 +86,7 @@ async function create() {
         </div>
         <div v-if="teams" class="flex flex-wrap gap-2">
           <RefreshButton :loading="loading" :disabled="saving" @click="load" />
-          <AppButton variant="secondary" :disabled="loading || saving || missing" @click="navigateTo(`/admin/equipos/${tournamentId}/importar`)">
+          <AppButton variant="secondary" icon="file-up" :disabled="loading || saving || missing" @click="navigateTo(`/admin/equipos/${tournamentId}/importar`)">
             Importar CSV
           </AppButton>
           <AppButton icon="plus" :disabled="loading || saving || missing" @click="openCreate">Nuevo equipo</AppButton>
@@ -145,8 +145,8 @@ async function create() {
         </div>
         <p v-if="validation?.message || saveError" role="alert" class="text-sm text-danger">{{ validation?.message || saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving" @click="cancelCreate">Cancelar</AppButton>
-          <AppButton type="submit" :disabled="saving || missing">{{ saving ? 'Guardando…' : 'Crear equipo' }}</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="cancelCreate">Cancelar</AppButton>
+          <AppButton type="submit" icon="plus" :disabled="saving || missing">{{ saving ? 'Guardando…' : 'Crear equipo' }}</AppButton>
         </div>
       </form>
     </AdminDialog>

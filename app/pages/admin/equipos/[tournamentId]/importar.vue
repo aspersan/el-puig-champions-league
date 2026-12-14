@@ -88,7 +88,7 @@ async function confirmApply() {
         <p v-if="state.report && state.status === 'error'" class="text-sm text-muted">Se muestra la última vista previa. Pulsa Actualizar para volver a habilitar la importación si no hay errores.</p>
         <AdminTeamImportPreview v-if="state.report" :report="state.report" />
         <EmptyState v-else-if="!selection && !completed" message="Selecciona un archivo CSV para ver la vista previa." />
-        <AppButton :disabled="!canApply" @click="confirming = true">Importar</AppButton>
+        <AppButton icon="file-up" :disabled="!canApply" @click="confirming = true">Importar</AppButton>
       </template>
     </div>
     <AdminDialog v-if="confirming && tournament && state.report" title="Confirmar importación" :busy="saving" @cancel="confirming = false">
@@ -96,8 +96,8 @@ async function confirmApply() {
         <p>¿Importar el lote en <strong>{{ tournament.name }}</strong>?</p>
         <p>Equipos: {{ state.report.counts.teams }} · Jugadores: {{ state.report.counts.players }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving" @click="confirming = false">Cancelar</AppButton>
-          <AppButton :disabled="!canApply" @click="confirmApply">{{ saving ? 'Importando…' : 'Confirmar importación' }}</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="confirming = false">Cancelar</AppButton>
+          <AppButton icon="file-up" :disabled="!canApply" @click="confirmApply">{{ saving ? 'Importando…' : 'Confirmar importación' }}</AppButton>
         </div>
       </div>
     </AdminDialog>

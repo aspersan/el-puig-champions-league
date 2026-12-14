@@ -38,8 +38,8 @@ function update(field: keyof TimingForm, event: Event) {
     </fieldset>
     <p v-if="error" role="alert" class="text-sm text-danger">{{ error }}</p>
     <div class="flex flex-wrap gap-2">
-      <AppButton type="submit" :disabled="disabled || !dirty">{{ saving ? 'Guardando…' : 'Guardar horario base' }}</AppButton>
-      <AppButton v-if="dirty" variant="secondary" :disabled="disabled" @click="emit('discard')">Descartar cambios</AppButton>
+      <AppButton type="submit" icon="save" :disabled="disabled || !dirty">{{ saving ? 'Guardando…' : 'Guardar horario base' }}</AppButton>
+      <AppButton v-if="dirty" variant="secondary" icon="x" :disabled="disabled" @click="emit('discard')">Descartar cambios</AppButton>
     </div>
   </form>
 </template>

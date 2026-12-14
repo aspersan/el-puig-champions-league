@@ -53,8 +53,8 @@ function update(matchId: number, side: PairingSide, event: Event) {
       </div>
     </fieldset>
     <div class="flex flex-wrap gap-2">
-      <AppButton type="submit" :disabled="disabled || !valid || !dirty">{{ saving ? 'Guardando…' : 'Guardar cruces' }}</AppButton>
-      <AppButton v-if="dirty" variant="secondary" :disabled="saving" @click="emit('discard')">Descartar cambios</AppButton>
+      <AppButton type="submit" icon="save" :disabled="disabled || !valid || !dirty">{{ saving ? 'Guardando…' : 'Guardar cruces' }}</AppButton>
+      <AppButton v-if="dirty" variant="secondary" icon="x" :disabled="saving" @click="emit('discard')">Descartar cambios</AppButton>
     </div>
   </form>
 </template>

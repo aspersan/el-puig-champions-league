@@ -232,7 +232,7 @@ async function clearTiebreak() {
           <p v-else class="text-sm text-muted">La clasificación definitiva está lista para generar el cuadro.</p>
           <p v-if="dirty" class="text-sm text-muted">Guarda o descarta los cambios de los cruces manuales antes de continuar.</p>
           <div class="flex flex-wrap gap-2">
-            <AppButton :variant="rounds.length ? 'secondary' : 'primary'" :disabled="!canGenerate" @click="generate">
+            <AppButton :variant="rounds.length ? 'secondary' : 'primary'" :icon="rounds.length ? 'rotate-ccw' : 'plus'" :disabled="!canGenerate" @click="generate">
               {{ saving && savingAction === 'generate' ? 'Generando…' : rounds.length ? 'Regenerar cuadro' : 'Generar cuadro' }}
             </AppButton>
             <template v-if="rounds.length">
@@ -267,7 +267,7 @@ async function clearTiebreak() {
                   </p>
                   <p class="text-muted wrap-anywhere">{{ tie.options.map(row => row.team.name).join(' · ') }}</p>
                   <AppButton
-                    v-if="tie.actionable" variant="secondary" :disabled="disabled || dirty" aria-haspopup="dialog"
+                    v-if="tie.actionable" variant="secondary" icon="check" :disabled="disabled || dirty" aria-haspopup="dialog"
                     @click="openTiebreak({ kind: 'choose', groupId: group.id, groupName: group.name, tie, continuing: false })"
                   >Resolver empate</AppButton>
                   <p v-else class="text-muted">
@@ -300,7 +300,7 @@ async function clearTiebreak() {
             <p v-if="!dialog && savingAction === 'pairings' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
             <div class="border-t border-border pt-4">
               <AppButton
-                variant="secondary" :disabled="disabled || !!pairingBlock || dirty"
+                variant="secondary" icon="check" :disabled="disabled || !!pairingBlock || dirty"
                 aria-haspopup="dialog" @click="openDialog('classification')"
               >Aplicar cruces por clasificación</AppButton>
             </div>
@@ -334,8 +334,8 @@ async function clearTiebreak() {
         <p>{{ confirmations[dialog].description }}</p>
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving" @click="cancelDialog">Cancelar</AppButton>
-          <AppButton :variant="confirmations[dialog].variant" :icon="dialog === 'delete' ? 'trash' : undefined" :disabled="disabled" @click="confirmAction">
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="cancelDialog">Cancelar</AppButton>
+          <AppButton :variant="confirmations[dialog].variant" :icon="dialog === 'delete' ? 'trash' : dialog === 'classification' ? 'check' : 'rotate-ccw'" :disabled="disabled" @click="confirmAction">
             {{ saving ? 'Guardando…' : confirmations[dialog].title }}
           </AppButton>
         </div>
@@ -354,7 +354,7 @@ async function clearTiebreak() {
         <p class="text-sm text-muted">{{ tiebreakBracketWarning }}</p>
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving" @click="cancelTiebreak">Cancelar</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="cancelTiebreak">Cancelar</AppButton>
           <AppButton variant="danger" icon="trash" :disabled="disabled" @click="clearTiebreak">{{ saving ? 'Borrando…' : 'Borrar decisiones' }}</AppButton>
         </div>
       </div>

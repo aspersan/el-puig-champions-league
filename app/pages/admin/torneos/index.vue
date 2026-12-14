@@ -170,8 +170,8 @@ async function create() {
         </div>
         <p v-if="validation?.message || saveError" role="alert" class="text-sm text-danger">{{ validation?.message || saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving" @click="cancelCreate">Cancelar</AppButton>
-          <AppButton type="submit" :disabled="saving">{{ saving ? 'Creando…' : 'Crear torneo' }}</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="cancelCreate">Cancelar</AppButton>
+          <AppButton type="submit" icon="plus" :disabled="saving">{{ saving ? 'Creando…' : 'Crear torneo' }}</AppButton>
         </div>
       </form>
     </AdminDialog>
@@ -190,7 +190,7 @@ async function create() {
         <p v-else>La edición creada más recientemente será la predeterminada. La web pública solo mostrará ediciones publicadas.</p>
         <p v-if="saveAction === 'setActive' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving || loading" @click="closeSelection">Cancelar</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="saving || loading" @click="closeSelection">Cancelar</AppButton>
           <AppButton icon="check" :disabled="disabled" @click="confirmSelection">{{ selectionTitle }}</AppButton>
         </div>
       </div>

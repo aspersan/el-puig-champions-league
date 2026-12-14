@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import AppIcon from '../components/ui/AppIcon.vue'
 import AppLogo from '../components/ui/AppLogo.vue'
+import type { AppIconName } from '../utils/app-icons'
 
 defineProps<{ year?: number; fullBleed?: boolean; stickyHeader?: boolean }>()
 
 const links = [
-  { to: '/', label: 'Inicio' },
-  { to: '/equipos', label: 'Equipos' },
-  { to: '/jugadores', label: 'Jugadores' },
-  { to: '/grupos', label: 'Grupos' },
-  { to: '/jornadas', label: 'Jornadas' },
-  { to: '/clasificacion', label: 'Clasificación' },
-  { to: '/directo', label: 'En directo' },
-]
+  { to: '/', label: 'Inicio', icon: 'house' },
+  { to: '/equipos', label: 'Equipos', icon: 'shield' },
+  { to: '/jugadores', label: 'Jugadores', icon: 'users' },
+  { to: '/grupos', label: 'Grupos', icon: 'layers' },
+  { to: '/jornadas', label: 'Jornadas', icon: 'calendar' },
+  { to: '/clasificacion', label: 'Clasificación', icon: 'list-ordered' },
+  { to: '/directo', label: 'En directo', icon: 'radio' },
+] satisfies { to: string; label: string; icon: AppIconName }[]
 
 const menuOpen = ref(false)
 const menuButton = ref<HTMLButtonElement>()
@@ -54,10 +55,10 @@ function dismissMenu() {
             :key="link.to"
             :to="link.to"
             exact-active-class="nav-current"
-            class="nav-link flex min-h-11 items-center border-b-2 px-3 py-2 text-sm font-semibold"
+            class="nav-link flex min-h-11 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold whitespace-nowrap"
             :class="{ 'text-success': link.to === '/directo' }"
           >
-            {{ link.label }}
+            <AppIcon :name="link.icon" :size="16" /> {{ link.label }}
           </NuxtLink>
         </nav>
       </div>
@@ -73,11 +74,11 @@ function dismissMenu() {
             :key="link.to"
             :to="link.to"
             exact-active-class="nav-current"
-            class="nav-link flex min-h-11 items-center border-l-2 px-3 font-semibold"
+            class="nav-link flex min-h-11 items-center gap-2 border-l-2 px-3 font-semibold"
             :class="{ 'text-success': link.to === '/directo' }"
             @click="menuOpen = false"
           >
-            {{ link.label }}
+            <AppIcon :name="link.icon" :size="18" /> {{ link.label }}
           </NuxtLink>
         </div>
       </nav>

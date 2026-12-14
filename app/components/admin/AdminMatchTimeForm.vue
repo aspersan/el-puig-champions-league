@@ -36,8 +36,8 @@ function update(field: keyof LocalKickoff, event: Event) {
     </AppButton>
     <p v-if="error" :id="`${id}-error`" role="alert" class="text-sm text-danger">{{ error }}</p>
     <div class="flex flex-wrap justify-end gap-2">
-      <AppButton variant="secondary" :disabled="saving" @click="emit('cancel')">Cancelar</AppButton>
-      <AppButton type="submit" :disabled="disabled || !dirty">{{ saving ? 'Guardando…' : 'Guardar hora' }}</AppButton>
+      <AppButton variant="secondary" icon="x" :disabled="saving" @click="emit('cancel')">Cancelar</AppButton>
+      <AppButton type="submit" icon="save" :disabled="disabled || !dirty">{{ saving ? 'Guardando…' : 'Guardar hora' }}</AppButton>
     </div>
   </form>
 </template>

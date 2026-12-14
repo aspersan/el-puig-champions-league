@@ -5,8 +5,14 @@ import AppButton from '../ui/AppButton.vue'
 defineProps<{ display: TvDisplayState; disabled: boolean }>()
 const emit = defineEmits<{ change: [change: Partial<TvDisplayState>] }>()
 const titleId = useId()
-const modes = [{ value: 'full', label: 'Completa' }, { value: 'split', label: 'Dividida' }] as const
-const panels = [{ value: 'standings', label: 'Clasificación' }, { value: 'upcoming', label: 'Próximos' }] as const
+const modes = [
+  { value: 'full', label: 'Completa', icon: 'maximize' },
+  { value: 'split', label: 'Dividida', icon: 'columns-2' },
+] as const
+const panels = [
+  { value: 'standings', label: 'Clasificación', icon: 'list-ordered' },
+  { value: 'upcoming', label: 'Próximos', icon: 'calendar-clock' },
+] as const
 </script>
 
 <template>
@@ -19,6 +25,7 @@ const panels = [{ value: 'standings', label: 'Clasificación' }, { value: 'upcom
           <AppButton
             v-for="mode in modes"
             :key="mode.value"
+            :icon="mode.icon"
             :variant="display.mode === mode.value ? 'primary' : 'secondary'"
             :aria-pressed="display.mode === mode.value"
             :disabled="disabled"
@@ -32,6 +39,7 @@ const panels = [{ value: 'standings', label: 'Clasificación' }, { value: 'upcom
           <AppButton
             v-for="panel in panels"
             :key="panel.value"
+            :icon="panel.icon"
             :variant="display.panel === panel.value ? 'primary' : 'secondary'"
             :aria-pressed="display.panel === panel.value"
             :disabled="disabled"

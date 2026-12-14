@@ -90,7 +90,7 @@ function cardDestination(id: number) {
         </template>
       </AdminTournamentGrid>
       <div class="sticky -bottom-5 -mx-5 flex justify-end border-t border-border bg-surface px-5 py-3 sm:-bottom-7 sm:-mx-7 sm:px-7">
-        <AppButton variant="secondary" @click="open = false">Cerrar</AppButton>
+        <AppButton variant="secondary" icon="x" @click="open = false">Cerrar</AppButton>
       </div>
     </div>
   </AdminDialog>

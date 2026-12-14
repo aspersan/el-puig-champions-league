@@ -23,7 +23,7 @@ watch(confirmName, () => emit('edit'))
       >
       <p v-if="error" :id="`${confirmId}-error`" role="alert" class="text-sm text-danger">{{ error }}</p>
       <div class="flex flex-wrap justify-end gap-2">
-        <AppButton variant="secondary" :disabled="busy" @click="emit('cancel')">Cancelar</AppButton>
+        <AppButton variant="secondary" icon="x" :disabled="busy" @click="emit('cancel')">Cancelar</AppButton>
         <AppButton type="submit" variant="danger" icon="trash" :disabled="disabled || !confirmName.trim()">
           {{ busy ? 'Eliminando…' : 'Eliminar torneo' }}
         </AppButton>

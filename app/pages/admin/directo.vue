@@ -12,7 +12,7 @@ import LoadingState from '../../components/ui/LoadingState.vue'
 import RefreshButton from '../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../components/ui/SectionHeader.vue'
 import { useAdminLiveControl } from '../../composables/useAdminLiveControl'
-import { matchStageLabels, matchStatusLabels, type MatchAction } from '../../utils/admin-live'
+import { defaultMatchId, matchStageLabels, matchStatusLabels, type MatchAction } from '../../utils/admin-live'
 import { tournamentStatusLabels } from '../../utils/admin-tournaments'
 import { estimatedMatchTime, matchSideName } from '../../utils/match-display'
 import { formatGroupLabel, tournamentDate } from '../../utils/public-tournament'
@@ -30,7 +30,28 @@ const {
 } = useAdminLiveControl()
 
 const dialog = ref<'select' | Exclude<MatchAction, 'start'>>()
+const matchList = useTemplateRef<HTMLUListElement>('matchList')
 watch(() => tournament.value?.id, () => { dialog.value = undefined })
+watch(dialog, async (kind) => {
+  if (kind !== 'select') return
+
+  await nextTick()
+  const list = matchList.value
+  const id = defaultMatchId(matches.value)
+  if (!list || id === undefined) return
+
+  const row = list.querySelector<HTMLElement>(`[data-match-id="${id}"]`)
+  if (!row) return
+
+  list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2
+  row.querySelector('button')?.focus({ preventScroll: true })
+}, { flush: 'post' })
+
+const matchRowStyles = {
+  scheduled: 'border-border bg-card',
+  live: 'border-success/60 bg-success/10',
+  finished: 'border-border bg-bg/55 text-muted',
+}
 const dialogCopy = computed(() => {
   if (dialog.value === 'finish' && selectedMatch.value) {
     const { homeGoals, awayGoals } = selectedMatch.value
@@ -206,14 +227,15 @@ function confirmAction() {
                 {{ matchStatusLabels[selectedMatch.status] }}
               </p>
               <div v-if="!readOnly" class="flex flex-wrap gap-2">
-                <AppButton variant="secondary" :disabled="saving || !actions.start" @click="saveMatch({ action: 'start' })">
+                <AppButton variant="secondary" icon="play" :disabled="saving || !actions.start" @click="saveMatch({ action: 'start' })">
                   Iniciar partido
                 </AppButton>
-                <AppButton :disabled="saving || !actions.finish" aria-haspopup="dialog" @click="dialog = 'finish'">
+                <AppButton icon="flag" :disabled="saving || !actions.finish" aria-haspopup="dialog" @click="dialog = 'finish'">
                   Finalizar
                 </AppButton>
                 <AppButton
-                  variant="danger"
+                   variant="danger"
+                  icon="rotate-ccw"
                   :disabled="saving || (!actions.reopen && !actions.unstart)"
                   aria-haspopup="dialog"
                   @click="dialog = actions.reopen ? 'reopen' : 'unstart'"
@@ -232,18 +254,20 @@ function confirmAction() {
       </template>
 
       <AdminDialog v-if="dialog === 'select'" title="Seleccionar partido" :busy="saving" @cancel="dialog = undefined">
-        <ul class="space-y-2">
+        <ul ref="matchList" class="relative max-h-[50dvh] space-y-2 overflow-y-auto overscroll-contain p-1.5">
           <li
             v-for="match in matches"
             :key="match.id"
-            class="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-card p-3"
+            :data-match-id="match.id"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-panel border p-3"
+            :class="matchRowStyles[match.status]"
           >
             <div class="min-w-0 space-y-1 wrap-anywhere">
-              <p class="text-xs font-semibold text-accent">{{ matchContext(match) }}</p>
+              <p class="text-xs font-semibold" :class="match.status === 'finished' ? 'text-muted' : 'text-accent'">{{ matchContext(match) }}</p>
               <p class="font-semibold">
                 {{ matchSideName(match.homeTeam, match.homeLabel) }} — {{ matchSideName(match.awayTeam, match.awayLabel) }}
               </p>
-              <p class="text-sm text-muted">
+              <p class="text-sm" :class="match.status === 'live' ? 'text-success' : 'text-muted'">
                 <template v-if="match.scheduledAt">
                   <time :datetime="match.scheduledAt">{{ estimatedMatchTime(match.scheduledAt, 'Europe/Madrid') }}</time> ·
                 </template>
@@ -258,15 +282,15 @@ function confirmAction() {
           </li>
         </ul>
         <div class="mt-4 flex justify-end">
-          <AppButton variant="secondary" @click="dialog = undefined">Cancelar</AppButton>
+          <AppButton variant="secondary" icon="x" @click="dialog = undefined">Cancelar</AppButton>
         </div>
       </AdminDialog>
 
       <AdminDialog v-else-if="dialogCopy && !readOnly" :title="dialogCopy.title" :busy="saving" @cancel="dialog = undefined">
         <p>{{ dialogCopy.question }}</p>
         <div class="mt-5 flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" @click="dialog = undefined">Cancelar</AppButton>
-          <AppButton :variant="dialog === 'finish' ? 'primary' : 'danger'" @click="confirmAction">
+          <AppButton variant="secondary" icon="x" @click="dialog = undefined">Cancelar</AppButton>
+          <AppButton :variant="dialog === 'finish' ? 'primary' : 'danger'" :icon="dialog === 'finish' ? 'flag' : 'rotate-ccw'" @click="confirmAction">
             {{ dialogCopy.confirm }}
           </AppButton>
         </div>

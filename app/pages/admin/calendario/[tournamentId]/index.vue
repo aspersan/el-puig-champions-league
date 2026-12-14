@@ -227,7 +227,7 @@ async function saveTime() {
           <p v-if="!timingReady(tournament)" class="text-sm text-muted">Completa la fecha, la hora de inicio y la duración para que los partidos se generen con hora.</p>
           <p v-if="settingsDirty" class="text-sm text-muted">Guarda o descarta los cambios del horario base antes de generar.</p>
           <div class="flex flex-wrap gap-2">
-            <AppButton :variant="rounds.length ? 'secondary' : 'primary'" :disabled="!canGenerate" @click="generate">
+            <AppButton :variant="rounds.length ? 'secondary' : 'primary'" :icon="rounds.length ? 'rotate-ccw' : 'plus'" :disabled="!canGenerate" @click="generate">
               {{ saving && savingAction === 'generate' ? 'Generando…' : rounds.length ? 'Regenerar calendario' : 'Generar calendario' }}
             </AppButton>
             <AppButton v-if="rounds.length" variant="danger" icon="trash" :disabled="disabled || locks.groupMatchesStarted" @click="open({ kind: 'delete' })">
@@ -298,7 +298,7 @@ async function saveTime() {
           <h2 id="calendar-publication" class="font-display text-2xl font-bold">Publicación</h2>
           <template v-if="tournament.status === 'draft'">
             <p class="text-sm text-muted">Este torneo está en borrador. {{ publishBlocked || 'El calendario de grupos está listo para publicar.' }}</p>
-            <AppButton :disabled="disabled || !!publishBlocked" @click="open({ kind: 'publish' })">Publicar torneo</AppButton>
+            <AppButton icon="send" :disabled="disabled || !!publishBlocked" @click="open({ kind: 'publish' })">Publicar torneo</AppButton>
           </template>
           <p v-else class="text-sm text-muted">Los cambios guardados se verán en la web pública.</p>
         </section>
@@ -320,8 +320,8 @@ async function saveTime() {
         <p>{{ destructiveCopy[dialog.kind].description }}</p>
         <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving" @click="cancel">Cancelar</AppButton>
-          <AppButton :variant="destructiveCopy[dialog.kind].variant" :icon="dialog.kind === 'delete' ? 'trash' : undefined" :disabled="disabled" @click="confirmAction">
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="cancel">Cancelar</AppButton>
+          <AppButton :variant="destructiveCopy[dialog.kind].variant" :icon="dialog.kind === 'delete' ? 'trash' : dialog.kind === 'publish' ? 'send' : 'rotate-ccw'" :disabled="disabled" @click="confirmAction">
             {{ saving ? 'Guardando…' : destructiveCopy[dialog.kind].title }}
           </AppButton>
         </div>

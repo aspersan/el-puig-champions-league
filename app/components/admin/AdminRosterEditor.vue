@@ -54,12 +54,12 @@ function removePlayer(key: symbol) {
           <p v-if="rowError(row, index)" :id="`${id}-${index}-error`" class="text-sm text-danger">{{ rowError(row, index) }}</p>
         </div>
         <div class="flex flex-wrap gap-2 sm:pt-6">
-          <AppButton v-if="!row.isCaptain" variant="secondary" @click="rows = setRosterCaptain(rows, row.key)">Hacer capitán</AppButton>
+          <AppButton v-if="!row.isCaptain" variant="secondary" icon="star" @click="rows = setRosterCaptain(rows, row.key)">Hacer capitán</AppButton>
           <AppButton variant="danger" icon="trash" :aria-label="row.isCaptain ? 'Quitar capitán' : `Quitar jugador ${index + 1 - Number(hasCaptain)}`" @click="removePlayer(row.key)">Quitar</AppButton>
         </div>
       </li>
     </ol>
     <p v-if="errors?.limit" role="alert" class="text-sm text-danger">{{ errors.limit }}</p>
-    <AppButton variant="secondary" :disabled="disabled || atLimit" @click="addPlayer">Añadir jugador</AppButton>
+    <AppButton variant="secondary" icon="plus" :disabled="disabled || atLimit" @click="addPlayer">Añadir jugador</AppButton>
   </fieldset>
 </template>

@@ -139,7 +139,7 @@ async function remove() {
             <p v-if="validation?.message || (saveMethod === 'PATCH' && saveError)" role="alert" class="text-sm text-danger">
               {{ validation?.message || saveError }}
             </p>
-            <AppButton type="submit" :disabled="!canSave || !dirty">{{ saving && saveMethod === 'PATCH' ? 'Guardando…' : 'Guardar datos' }}</AppButton>
+            <AppButton type="submit" icon="save" :disabled="!canSave || !dirty">{{ saving && saveMethod === 'PATCH' ? 'Guardando…' : 'Guardar datos' }}</AppButton>
           </form>
         </div>
         <div class="space-y-4 rounded-panel border border-border bg-surface p-4 sm:p-6">
@@ -153,7 +153,7 @@ async function remove() {
             <p v-if="rosterValidation?.message || (saveMethod === 'PUT' && saveError)" role="alert" class="text-sm text-danger">
               {{ rosterValidation?.message || saveError }}
             </p>
-            <AppButton type="submit" :disabled="!canSave || !rosterDirty">
+            <AppButton type="submit" icon="save" :disabled="!canSave || !rosterDirty">
               {{ saving && saveMethod === 'PUT' ? 'Guardando…' : 'Guardar plantilla' }}
             </AppButton>
           </form>
@@ -166,7 +166,7 @@ async function remove() {
         <p>¿Eliminar <strong class="wrap-anywhere">{{ team.name }}</strong>? También se eliminará permanentemente toda su plantilla.</p>
         <p v-if="saveMethod === 'DELETE' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="secondary" :disabled="saving" @click="closeDelete">Cancelar</AppButton>
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="closeDelete">Cancelar</AppButton>
           <AppButton variant="danger" icon="trash" :disabled="!canSave" @click="remove">{{ saving ? 'Eliminando…' : 'Eliminar equipo' }}</AppButton>
         </div>
       </div>

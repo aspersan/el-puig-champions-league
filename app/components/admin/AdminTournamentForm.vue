@@ -135,8 +135,8 @@ function updateThirdPlace(event: Event) {
     </fieldset>
     <p v-if="error" role="alert" class="text-sm text-danger">{{ error }}</p>
     <div class="flex flex-wrap gap-2">
-      <AppButton type="submit" :disabled="disabled || !dirty">{{ saving ? 'Guardando…' : 'Guardar configuración' }}</AppButton>
-      <AppButton v-if="dirty" variant="secondary" :disabled="saving" @click="emit('discard')">Descartar cambios</AppButton>
+      <AppButton type="submit" icon="save" :disabled="disabled || !dirty">{{ saving ? 'Guardando…' : 'Guardar configuración' }}</AppButton>
+      <AppButton v-if="dirty" variant="secondary" icon="x" :disabled="saving" @click="emit('discard')">Descartar cambios</AppButton>
     </div>
   </form>
 </template>
