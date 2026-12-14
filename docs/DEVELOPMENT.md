@@ -53,7 +53,7 @@ Flujo de migraciones:
 
 Los archivos SQL y la carpeta `meta/` (journal y snapshot) se commitean. Nunca se edita una migración ya commiteada: los cambios se hacen en una migración nueva.
 
-**Despliegue en la VM:** detén los procesos que puedan escribir en SQLite y haz una copia de seguridad consistente (incluido el estado de WAL, mediante la API de copia de SQLite o con la base cerrada y el WAL consolidado). Verifica que `DATABASE_PATH` señala al archivo persistente de la VM y ejecuta `npm run db:migrate` con las migraciones versionadas antes de arrancar la nueva versión. No ejecutes `db:generate` en la VM. La migración de P2 deja la selección en modo automático: antes del evento, marca explícitamente la edición real como activa y comprueba que es la edición publicada que devuelve `GET /api/tournaments` en `current`.
+**Despliegue en la VM:** sigue la [guía de despliegue](DEPLOYMENT.md) para systemd, Apache, copias y migraciones. Verifica que `DATABASE_PATH` señala al archivo persistente de la VM y aplica solo migraciones versionadas después de hacer una copia coherente. No ejecutes `db:generate` en la VM. La migración de P2 deja la selección en modo automático: antes del evento, marca explícitamente la edición real como activa y comprueba que es la edición publicada que devuelve `GET /api/tournaments` en `current`.
 
 ### Importar equipos y plantillas desde Google Forms
 

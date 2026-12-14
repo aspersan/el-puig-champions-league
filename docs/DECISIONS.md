@@ -75,6 +75,7 @@ Las decisiones se escriben aquí antes de implementarse.
 - **Contexto:** el administrador TIC ofrece una VM con Node.js y nginx o Apache, en `champions.elpuig.xeill.net`.
 - **Decisión propuesta:** Node con systemd detrás de un proxy inverso, HTTPS, base de datos y subidas en directorios persistentes con copias de seguridad.
 - **Pendiente:** sudo, versión de Node, HTTPS, copias de seguridad y espacio en disco (cuestionario al administrador). Plan B: ejecución local en el portátil con copia de la base de datos.
+- **Puesta en marcha:** la guía concreta la topología observada (Apache en la VM y HTTPS en el frontal del centro) y las comprobaciones todavía pendientes. Véanse [DEPLOYMENT.md](DEPLOYMENT.md) y ADR-024.
 
 ## ADR-014 — Acceso de administración con contraseña única
 - **Estado:** Aceptada (2026-12-01)
@@ -130,3 +131,10 @@ Las decisiones se escriben aquí antes de implementarse.
 - **Decisión:** una fila única en `tournament_settings` guarda la selección explícita. Si no existe o su referencia es nula, administración usa la última edición creada (`created_at` descendente, después `id` descendente). La web pública usa esa misma edición cuando está `in_progress` o `finished`. Si es un borrador, conserva la regla anterior entre las ediciones visibles: la más reciente `in_progress`, o, si no hay ninguna, la más reciente `finished`, por fecha del torneo con las fechas nulas al final y, a igualdad, por `id` descendente.
 - **Alternativa descartada:** una marca en cada torneo con un índice único parcial exigiría desmarcar una fila y marcar otra. Una sola referencia representa directamente la selección global y se limpia al borrar la edición.
 - **Consecuencias:** solo administración puede cambiar o borrar la selección explícita. Hacerlo no publica un borrador ni altera los partidos o sus revisiones. Crear otra edición no reemplaza una selección explícita. Si se borra la activa, se vuelve al modo automático. La API pública mantiene su contrato y nunca muestra borradores. La migración solo crea la tabla; no se marca ninguna edición durante el despliegue.
+
+## ADR-024 — Rutas persistentes y copias de la VM
+
+- **Estado:** Propuesta operativa, pendiente de verificar en la VM.
+- **Contexto:** los despliegues por Git y las compilaciones de Nitro no deben mezclar datos, configuración ni copias con el clon.
+- **Decisión propuesta:** usar `/opt/el-puig` para código y compilación, `/var/lib/el-puig` para SQLite, `/etc/el-puig/app.env` para la configuración y `/var/backups/el-puig` para las copias. Hacer copias coherentes con `.backup` cada día y antes de cada migración de una base existente, con retención de 14 días. Conservar el par de commit y copia anterior para revertir.
+- **Consecuencias:** systemd puede montar el código como solo lectura y dejar escribible el directorio de SQLite para WAL y SHM. La recuperación no depende de reconstruir una base desde ficheros sueltos. Véase [DEPLOYMENT.md](DEPLOYMENT.md).
