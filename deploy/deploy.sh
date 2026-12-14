@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-export PATH="/opt/node26/bin:/usr/bin:/bin"
+# Ajuste de instalación: /usr/bin con NodeSource; /opt/node26/bin con el tarball.
+node_bin=/usr/bin
+export PATH="$node_bin:/usr/bin:/bin"
 
 app=/opt/el-puig
 database=/var/lib/el-puig/puig.sqlite
 env_file=/etc/el-puig/app.env
 service=el-puig.service
+# Tras la integración, cambiar a main junto con la rama del clon de la VM.
 branch=fase-11-ui-base
 
 fail() {
@@ -20,7 +23,8 @@ exec 9>>/var/lib/el-puig/deploy.lock
 flock -n 9 || fail 'Ya hay un despliegue o una reversión en curso.'
 [[ $(git branch --show-current) == "$branch" ]] || fail "Se requiere la rama $branch."
 [[ -z $(git status --porcelain) ]] || fail 'Hay cambios locales; revisa git status antes de actualizar.'
-[[ $(node -p 'process.versions.node.split(".")[0]') == 26 ]] || fail 'Se requiere Node 26.x en /opt/node26.'
+[[ $("$node_bin/node" -p 'process.versions.node.split(".")[0]') == 26 ]] ||
+  fail "Se requiere Node 26.x en $node_bin/node; revisa node_bin y ExecStart."
 [[ $(grep -E '^[[:space:]]*DATABASE_PATH[[:space:]]*=' "$env_file") == "DATABASE_PATH=$database" ]] ||
   fail "Revisa que $env_file tenga una única línea DATABASE_PATH=$database."
 [[ -s public/brand/portada-lateral.mp4 ]] || fail 'Falta el vídeo de portada; cópialo antes del despliegue.'
@@ -59,7 +63,7 @@ if [[ -d .output ]]; then
   mv -- .output "$previous_output/"
   printf 'Compilación anterior conservada en %s/.output.\n' "$previous_output"
 fi
-NODE_OPTIONS=--max-old-space-size=2048 NITRO_PRESET=node-server npm run build
+NODE_OPTIONS=--max-old-space-size=2560 NITRO_PRESET=node-server npm run build
 [[ -s .output/server/index.mjs ]] || fail 'No se encontró el punto de entrada de Nitro.'
 [[ -s .output/public/brand/portada-lateral.mp4 ]] || fail 'El vídeo no llegó a la compilación.'
 

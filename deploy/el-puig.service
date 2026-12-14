@@ -8,7 +8,9 @@ User=champions
 Group=champions
 WorkingDirectory=/opt/el-puig
 EnvironmentFile=/etc/el-puig/app.env
-ExecStart=/opt/node26/bin/node /opt/el-puig/.output/server/index.mjs
+# Ajuste de instalación: /usr/bin/node con NodeSource; /opt/node26/bin/node con el tarball.
+# Usar la misma instalación en deploy/deploy.sh.
+ExecStart=/usr/bin/node /opt/el-puig/.output/server/index.mjs
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=45s
