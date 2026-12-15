@@ -200,6 +200,167 @@ export function estimateScheduledTimes(
   )
 }
 
+export type RecalculationStage =
+  | 'group'
+  | 'quarterfinal'
+  | 'semifinal'
+  | 'third_place'
+  | 'final'
+
+export interface RecalculationMatch {
+  id: number
+  stage: RecalculationStage
+  status: 'scheduled' | 'live' | 'finished'
+  matchOrder: number
+  scheduledAt: string | null
+}
+
+export interface RecalculationTiming extends GroupStageTiming {
+  durationQuarterfinalMin: number | null
+  durationSemifinalMin: number | null
+  durationThirdPlaceMin: number | null
+  durationFinalMin: number | null
+}
+
+export interface RecalculatedScheduledTime {
+  matchId: number
+  scheduledAt: string | null
+}
+
+function recalculationDurationForStage(
+  stage: RecalculationStage,
+  timing: RecalculationTiming,
+): number | null {
+  switch (stage) {
+    case 'quarterfinal':
+      return timing.durationQuarterfinalMin
+    case 'semifinal':
+      return timing.durationSemifinalMin
+    case 'third_place':
+      return timing.durationThirdPlaceMin
+    case 'final':
+      return timing.durationFinalMin
+    case 'group':
+      return timing.durationMinutes
+  }
+}
+
+function compareRecalculationMatches(
+  first: RecalculationMatch,
+  second: RecalculationMatch,
+): number {
+  if (first.matchOrder !== second.matchOrder) {
+    return first.matchOrder - second.matchOrder
+  }
+
+  return first.id - second.id
+}
+
+export function planScheduledTimeRecalculation(
+  matches: readonly RecalculationMatch[],
+  timing: RecalculationTiming,
+): RecalculatedScheduledTime[] {
+  const sortedMatches = [...matches].sort(compareRecalculationMatches)
+  const groupMatches = sortedMatches.filter(
+    (match) => match.stage === 'group',
+  )
+  const knockoutMatches = sortedMatches.filter(
+    (match) => match.stage !== 'group',
+  )
+  const groupTimes = estimateScheduledTimes(groupMatches.length, {
+    date: timing.date,
+    startTime: timing.startTime,
+    durationMinutes: timing.durationMinutes,
+    breakMinutes: timing.breakMinutes,
+    timezone: timing.timezone,
+  })
+  let latestGroupInstant: number | null = null
+  let invalidPreservedGroupTime = false
+
+  groupMatches.forEach((match, index) => {
+    if (match.status === 'scheduled') {
+      const computed = groupTimes[index] ?? null
+
+      if (computed === null) {
+        return
+      }
+
+      const instant = Date.parse(computed)
+
+      if (latestGroupInstant === null || instant > latestGroupInstant) {
+        latestGroupInstant = instant
+      }
+
+      return
+    }
+
+    if (match.scheduledAt === null) {
+      return
+    }
+
+    const instant = Date.parse(match.scheduledAt)
+
+    if (Number.isNaN(instant)) {
+      invalidPreservedGroupTime = true
+      return
+    }
+
+    if (latestGroupInstant === null || instant > latestGroupInstant) {
+      latestGroupInstant = instant
+    }
+  })
+
+  let startAt: string | null = null
+
+  if (
+    !invalidPreservedGroupTime &&
+    latestGroupInstant !== null &&
+    timing.durationMinutes !== null
+  ) {
+    startAt = new Date(
+      latestGroupInstant +
+        (timing.durationMinutes + timing.breakMinutes) * MINUTE_IN_MILLISECONDS,
+    ).toISOString()
+  }
+
+  const knockoutTimes = estimateSequentialScheduledTimes({
+    startAt,
+    durationsMinutes: knockoutMatches.map((match) =>
+      recalculationDurationForStage(match.stage, timing),
+    ),
+    breakMinutes: timing.breakMinutes,
+  })
+
+  let groupIndex = 0
+  let knockoutIndex = 0
+
+  return sortedMatches.map((match) => {
+    if (match.stage === 'group') {
+      const index = groupIndex
+      groupIndex += 1
+
+      return {
+        matchId: match.id,
+        scheduledAt:
+          match.status === 'scheduled'
+            ? (groupTimes[index] ?? null)
+            : match.scheduledAt,
+      }
+    }
+
+    const index = knockoutIndex
+    knockoutIndex += 1
+
+    return {
+      matchId: match.id,
+      scheduledAt:
+        match.status === 'scheduled'
+          ? (knockoutTimes[index] ?? null)
+          : match.scheduledAt,
+    }
+  })
+}
+
 export interface SequentialScheduleInput {
   startAt: string | null
   durationsMinutes: readonly (number | null)[]

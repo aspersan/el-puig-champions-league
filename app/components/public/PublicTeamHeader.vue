@@ -4,7 +4,7 @@ import ShirtIcon from '../ui/ShirtIcon.vue'
 import TeamBadge from '../ui/TeamBadge.vue'
 
 defineProps<{
-  team: Pick<TeamSummaryDto, 'name' | 'badgePath' | 'shirtColor'>
+  team: Pick<TeamSummaryDto, 'name' | 'badgePath' | 'shirtColor' | 'cycle'>
   nameId: string
   shirtId?: string
   heading?: boolean
@@ -24,7 +24,10 @@ defineProps<{
       >
         {{ team.name }}
       </component>
-      <ShirtIcon :id="shirtId" :color="team.shirtColor" class="text-lg" />
+      <span :id="shirtId" class="flex min-w-0 items-start gap-1.5 text-sm leading-[1.25em] text-muted">
+        <ShirtIcon :color="team.shirtColor" />
+        <span v-if="team.cycle" class="min-w-0 wrap-anywhere"><span class="sr-only">Ciclo: </span>{{ team.cycle }}</span>
+      </span>
     </component>
   </component>
 </template>

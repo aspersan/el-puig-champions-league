@@ -77,6 +77,10 @@ Precisiones de implementación:
 - Para cada grupo, método de rotación (round-robin): con n equipos, n−1 jornadas (n par). Con n impar, un equipo descansa cada jornada.
 - **Orden global:** dentro de cada jornada se entrelazan los grupos (A1, B1, C1, D1, A2, B2, C2, D2…), de modo que todos los grupos avancen a la vez.
 - **Horas estimadas:** a partir de `start_time`, sumando la duración de cada partido (`duration_group_min`) más `break_between_min`. El resultado es una estimación editable; los retrasos reales no recalculan el resto automáticamente.
+- Guardar el horario base del torneo (fecha, hora de inicio, duraciones y pausa) no cambia los partidos ya generados. Para aplicar ese horario a un calendario existente hay que usar **Recalcular horas** o regenerar el calendario.
+- **Recalcular horas** es una acción explícita que reescribe solo `scheduled_at` de los partidos `scheduled`, con la misma lógica de estimación que la generación: las horas de grupo se recalculan desde el horario base y las eliminatorias se encadenan desde la última hora efectiva de grupo usando la duración de cada fase. Conserva las horas de los partidos `live` y `finished`, sobrescribe las ediciones manuales de hora de los `scheduled` y no cambia el estado del torneo ni ningún otro dato del partido.
+- Si falta la fecha, la hora de inicio o la duración de la fase de grupos, la operación se rechaza sin tocar nada. Si falta la duración de una fase, esa hora y las siguientes quedan sin hora.
+- Caso límite aceptado: si un partido ya iniciado tiene una hora retrasada, el ancla de las eliminatorias se calcula desde el máximo de las horas efectivas y puede dejar a un partido `scheduled` con una hora anterior a la de ese partido ya iniciado. Recalcular no reordena ni mueve los partidos iniciados.
 - El administrador puede editar a mano horas, orden y equipos mientras el partido esté `scheduled` (la corrección de un retraso del día se hace con la operación de desplazamiento), y la corrección de un partido `live` o `finished` se hace con las herramientas de partido en directo de la fase 9.
 
 ## 8. Pendiente de confirmar

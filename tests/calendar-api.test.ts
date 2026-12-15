@@ -3,6 +3,8 @@ import { asc, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp, createRouter, toNodeListener } from 'h3'
 import adminGenerateCalendarHandler from '../server/api/admin/tournaments/[id]/calendar/generate.post'
+import adminPreviewRecalculationHandler from '../server/api/admin/tournaments/[id]/calendar/recalculate.get'
+import adminRecalculateHandler from '../server/api/admin/tournaments/[id]/calendar/recalculate.post'
 import adminDeleteCalendarHandler from '../server/api/admin/tournaments/[id]/calendar/index.delete'
 import adminListMatchesHandler from '../server/api/admin/tournaments/[id]/matches/index.get'
 import loginHandler from '../server/api/admin/login.post'
@@ -91,6 +93,8 @@ interface MatchOptions {
   homeLabel?: string | null
   awayLabel?: string | null
   scheduledAt?: string | null
+  startedAt?: string | null
+  finishedAt?: string | null
   status?: 'scheduled' | 'live' | 'finished'
   homeGoals?: number
   awayGoals?: number
@@ -291,6 +295,8 @@ function insertMatch(tournamentId: number, options: MatchOptions = {}): number {
       homeLabel: options.homeLabel ?? null,
       awayLabel: options.awayLabel ?? null,
       scheduledAt: options.scheduledAt ?? null,
+      startedAt: options.startedAt ?? null,
+      finishedAt: options.finishedAt ?? null,
       status: options.status ?? 'scheduled',
       homeGoals: options.homeGoals ?? 0,
       awayGoals: options.awayGoals ?? 0,
@@ -362,6 +368,14 @@ beforeAll(async () => {
   router.post(
     '/api/admin/tournaments/:id/calendar/generate',
     adminGenerateCalendarHandler,
+  )
+  router.get(
+    '/api/admin/tournaments/:id/calendar/recalculate',
+    adminPreviewRecalculationHandler,
+  )
+  router.post(
+    '/api/admin/tournaments/:id/calendar/recalculate',
+    adminRecalculateHandler,
   )
   router.delete(
     '/api/admin/tournaments/:id/calendar',
@@ -1042,7 +1056,7 @@ describe('public matches API', () => {
     })
 
     const empty = seedTournament({
-      name: 'Terminado vacío',
+      name: 'Terminado vacÃ­o',
       status: 'finished',
     })
     const emptyResponse = await request(
@@ -1052,5 +1066,243 @@ describe('public matches API', () => {
     expect(emptyResponse.status).toBe(200)
     expectNoStore(emptyResponse)
     expect(await emptyResponse.json()).toEqual({ matches: [] })
+  })
+})
+
+const RECALCULATION_TIMING = {
+  date: '2026-12-18',
+  startTime: '09:00',
+  durationGroupMin: 20,
+  breakBetweenMin: 5,
+  durationQuarterfinalMin: 25,
+  durationSemifinalMin: 30,
+  durationThirdPlaceMin: 15,
+  durationFinalMin: 40,
+}
+
+function getMatchRows(tournamentId: number) {
+  return testDatabase.db
+    .select()
+    .from(matches)
+    .where(eq(matches.tournamentId, tournamentId))
+    .orderBy(asc(matches.matchOrder), asc(matches.id))
+    .all()
+}
+
+describe('calendar time recalculation', () => {
+  it('requires a session on the preview and apply routes', async () => {
+    const fixture = seedFixture([2, 2], RECALCULATION_TIMING)
+    const path = `/api/admin/tournaments/${fixture.tournamentId}/calendar/recalculate`
+
+    const previewResponse = await request(path, { origin: null })
+    expect(previewResponse.status).toBe(401)
+    expect(await previewResponse.json()).toEqual({ error: 'unauthorized' })
+    expectNoStore(previewResponse)
+
+    const applyResponse = await request(path, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+    expect(applyResponse.status).toBe(401)
+    expect(await applyResponse.json()).toEqual({ error: 'unauthorized' })
+    expectNoStore(applyResponse)
+  })
+
+  it('rejects a foreign origin on apply without changing the database', async () => {
+    const fixture = seedFixture([2, 2], RECALCULATION_TIMING)
+    const path = `/api/admin/tournaments/${fixture.tournamentId}/calendar/recalculate`
+    insertMatch(fixture.tournamentId, {
+      matchOrder: 1,
+      scheduledAt: '2026-12-18T06:00:00.000Z',
+    })
+    const before = databaseSnapshot(fixture.tournamentId)
+
+    const response = await adminRequest(path, {
+      method: 'POST',
+      origin: FOREIGN_ORIGIN,
+    })
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: 'forbidden_origin' })
+    expectNoStore(response)
+    expect(databaseSnapshot(fixture.tournamentId)).toBe(before)
+  })
+
+  it('returns invalid_id for invalid ids on both routes', async () => {
+    for (const invalidId of INVALID_IDS) {
+      const path = `/api/admin/tournaments/${invalidId}/calendar/recalculate`
+
+      await expectInvalidId(await adminRequest(path))
+      await expectInvalidId(
+        await adminRequest(path, { method: 'POST', body: JSON.stringify({}) }),
+      )
+    }
+  })
+
+  it('returns not_found on both routes', async () => {
+    const path = `/api/admin/tournaments/${MISSING_ID}/calendar/recalculate`
+
+    await expectNotFound(await adminRequest(path))
+    await expectNotFound(
+      await adminRequest(path, { method: 'POST', body: '{}' }),
+    )
+  })
+
+  it('returns no_calendar on both routes without changing the database', async () => {
+    const tournament = seedTournament(RECALCULATION_TIMING)
+    const path = `/api/admin/tournaments/${tournament.id}/calendar/recalculate`
+    const before = databaseSnapshot(tournament.id)
+
+    for (const response of [
+      await adminRequest(path),
+      await adminRequest(path, { method: 'POST' }),
+    ]) {
+      expect(response.status).toBe(409)
+      expect(await response.json()).toEqual({ error: 'no_calendar' })
+      expectNoStore(response)
+      expect(databaseSnapshot(tournament.id)).toBe(before)
+    }
+  })
+
+  it('returns timing_incomplete on both routes without changing the database', async () => {
+    const tournament = seedTournament({
+      ...RECALCULATION_TIMING,
+      startTime: null,
+    })
+    insertMatch(tournament.id, {
+      matchOrder: 1,
+      scheduledAt: '2026-12-18T06:00:00.000Z',
+    })
+    const path = `/api/admin/tournaments/${tournament.id}/calendar/recalculate`
+    const before = databaseSnapshot(tournament.id)
+
+    for (const response of [
+      await adminRequest(path),
+      await adminRequest(path, { method: 'POST', body: '{}' }),
+    ]) {
+      expect(response.status).toBe(409)
+      expect(await response.json()).toEqual({ error: 'timing_incomplete' })
+      expectNoStore(response)
+      expect(databaseSnapshot(tournament.id)).toBe(before)
+    }
+  })
+
+  it('previews counts and the revision without writing', async () => {
+    const fixture = seedFixture([2, 2], RECALCULATION_TIMING)
+    insertMatch(fixture.tournamentId, {
+      matchOrder: 1,
+      scheduledAt: '2026-12-18T06:00:00.000Z',
+    })
+    insertMatch(fixture.tournamentId, {
+      matchOrder: 2,
+      scheduledAt: '2026-12-18T06:30:00.000Z',
+    })
+    insertMatch(fixture.tournamentId, {
+      stage: 'semifinal',
+      matchOrder: 3,
+      homeLabel: '1.º Grupo A',
+      awayLabel: '2.º Grupo B',
+      scheduledAt: null,
+    })
+    insertMatch(fixture.tournamentId, {
+      stage: 'final',
+      matchOrder: 4,
+      homeLabel: 'Ganador semifinal 1',
+      awayLabel: 'Ganador semifinal 2',
+      scheduledAt: null,
+    })
+    const before = databaseSnapshot(fixture.tournamentId)
+
+    const response = await adminRequest(
+      `/api/admin/tournaments/${fixture.tournamentId}/calendar/recalculate`,
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      matchCount: 4,
+      scheduledCount: 4,
+      changedCount: 4,
+      clearedCount: 0,
+      revision: 0,
+    })
+    expectNoStore(response)
+    expect(databaseSnapshot(fixture.tournamentId)).toBe(before)
+  })
+
+  it('applies only scheduled times and bumps the revision once', async () => {
+    const fixture = seedFixture([2, 2], RECALCULATION_TIMING)
+    const scheduledId = insertMatch(fixture.tournamentId, {
+      matchOrder: 1,
+      scheduledAt: '2026-12-18T06:00:00.000Z',
+    })
+    const finishedId = insertMatch(fixture.tournamentId, {
+      matchOrder: 2,
+      scheduledAt: '2026-12-18T09:10:00.000Z',
+      startedAt: '2026-12-18T09:12:00.000Z',
+      finishedAt: '2026-12-18T09:40:00.000Z',
+      status: 'finished',
+      homeGoals: 3,
+      awayGoals: 1,
+      homeFouls: 2,
+      awayFouls: 4,
+    })
+    const beforeRows = getMatchRows(fixture.tournamentId)
+
+    const response = await adminRequest(
+      `/api/admin/tournaments/${fixture.tournamentId}/calendar/recalculate`,
+      { method: 'POST' },
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      ok: true,
+      matchCount: 2,
+      scheduledCount: 1,
+      changedCount: 1,
+      clearedCount: 0,
+      revision: 1,
+    })
+    expectNoStore(response)
+
+    const afterRows = getMatchRows(fixture.tournamentId)
+    const previousById = new Map(beforeRows.map((row) => [row.id, row]))
+
+    expect(afterRows.find((row) => row.id === scheduledId)?.scheduledAt).toBe(
+      '2026-12-18T08:00:00.000Z',
+    )
+    expect(afterRows.find((row) => row.id === finishedId)).toEqual(
+      previousById.get(finishedId),
+    )
+    expect(afterRows.find((row) => row.id === finishedId)).toMatchObject({
+      status: 'finished',
+      scheduledAt: '2026-12-18T09:10:00.000Z',
+      startedAt: '2026-12-18T09:12:00.000Z',
+      finishedAt: '2026-12-18T09:40:00.000Z',
+      homeGoals: 3,
+      awayGoals: 1,
+      homeFouls: 2,
+      awayFouls: 4,
+    })
+  })
+
+  it('ignores any request body, including invalid JSON', async () => {
+    const fixture = seedFixture([2, 2], RECALCULATION_TIMING)
+    insertMatch(fixture.tournamentId, { matchOrder: 1 })
+
+    const response = await adminRequest(
+      `/api/admin/tournaments/${fixture.tournamentId}/calendar/recalculate`,
+      {
+        method: 'POST',
+        body: '{not valid json',
+        contentType: 'application/json',
+      },
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      ok: true,
+      matchCount: 1,
+      scheduledCount: 1,
+      changedCount: 1,
+      clearedCount: 0,
+      revision: 1,
+    })
+    expectNoStore(response)
   })
 })

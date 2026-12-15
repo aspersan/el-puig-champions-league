@@ -10,7 +10,7 @@ defineProps<{ team: TeamSummaryDto; groupName?: string; list: boolean; playerNam
   <NuxtLink
     :to="{ path: '/jugadores', hash: `#equipo-${team.id}` }"
     :aria-labelledby="`equipo-enlace-${team.id} equipo-accion-${team.id}`"
-    :aria-describedby="`equipo-camiseta-${team.id} equipo-datos-${team.id}`"
+    :aria-describedby="`equipo-camiseta-${team.id} equipo-grupo-${team.id} equipo-jugadores-${team.id}`"
     class="public-team-surface flex h-full min-w-0 flex-col gap-3 rounded-panel border border-border px-4 hover:border-accent motion-safe:transition-colors"
     :class="list ? 'py-2.5 xl:flex-row xl:items-center xl:gap-5' : 'py-4'"
   >
@@ -22,12 +22,13 @@ defineProps<{ team: TeamSummaryDto; groupName?: string; list: boolean; playerNam
       :class="{ 'xl:w-72 xl:shrink-0': list }"
     />
     <PublicTeamFacts
-      :id="`equipo-datos-${team.id}`"
       :group-name="groupName"
-      :cycle="team.cycle"
+      :group-id="`equipo-grupo-${team.id}`"
+      :count-id="`equipo-jugadores-${team.id}`"
       :player-count="team.playerCount"
+      :stacked="list"
       class="text-muted"
-      :class="list ? 'flex-wrap xl:flex-1 xl:flex-nowrap xl:items-center' : 'mt-auto flex-col border-t border-border/70 pt-3'"
+      :class="list ? 'xl:flex-1' : 'mt-auto border-t border-border/70 pt-3'"
     >
       <span v-if="list && playerNames" class="hidden min-w-0 flex-1 truncate xl:block" :title="playerNames">{{ playerNames }}</span>
     </PublicTeamFacts>

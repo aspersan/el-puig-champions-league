@@ -168,7 +168,7 @@ El servidor no calcula ni guarda un campo de campeón: `champion_name` y `runner
 - El calendario de fase de grupos se genera por el método de rotación (round-robin) dentro de cada grupo y se entrelaza por jornada en el orden de `groups.sort_order` e `id`, con los equipos de cada grupo ordenados por `id`. Los partidos de grupo reciben `match_order` 1..N en ese orden global, sin huecos.
 - Generar el calendario exige que existan grupos, que todos los equipos del torneo tengan grupo y que cada grupo tenga al menos dos equipos. Se rechaza si algún partido de grupo no está `scheduled` o si existe cualquier partido de eliminatoria (`knockout_matches_exist`); en ese caso no se renumeran los partidos existentes. El orden de comprobación es `matches_started` y después `knockout_matches_exist`.
 - Generar o regenerar sustituye todos los partidos de grupo en una transacción y sube `tournaments.revision` una vez. Borrar el calendario de grupo solo elimina partidos de grupo, no toca las eliminatorias y no sube la revisión si no había ninguno.
-- Las horas estimadas se calculan desde `date`, `start_time`, `duration_group_min` y `break_between_min`; la fecha y la hora se interpretan en `TOURNAMENT_TIMEZONE` y `scheduled_at` se guarda en UTC. Son orientativas y editables: un retraso real no recalcula el resto.
+- Las horas estimadas se calculan desde `date`, `start_time`, `duration_group_min` y `break_between_min`; la fecha y la hora se interpretan en `TOURNAMENT_TIMEZONE` y `scheduled_at` se guarda en UTC. Son orientativas y editables: un retraso real no recalcula el resto. `scheduled_at` no se recalcula automáticamente: solo la acción explícita de recálculo reescribe las horas de los partidos `scheduled` y conserva las de `live` y `finished`; no cambia ningún otro campo ni el estado del torneo.
 - La edición manual solo modifica partidos `scheduled`; un partido `live` o `finished` se corrige con las herramientas de partido en directo de la fase 9.
 - En un partido de grupo ambos equipos deben existir y pertenecer al grupo del partido; en eliminatorias los equipos pueden ser nulos y local y visitante nunca pueden coincidir.
 - Reordenar exige el conjunto completo de ids de los partidos del torneo y mantiene en su `match_order` los partidos no `scheduled`; los `scheduled` se renumeran 1..N de forma atómica.
@@ -198,6 +198,7 @@ El servidor no calcula ni guarda un campo de campeón: `champion_name` y `runner
 | Borrar las decisiones de un grupo | Solo si había alguna (`count > 0`) |
 | `PUT` del estado de la pantalla de TV | Solo si el estado es distinto |
 | Generar o regenerar el calendario | Sí |
+| Recalcular horas sin regenerar el calendario | Solo si cambia alguna hora de un partido `scheduled` |
 | Borrar el calendario de grupo | Solo si había partidos |
 | Generar o regenerar el cuadro de eliminatorias | Sí, siempre que la operación sea correcta |
 | Aplicar cruces de eliminatorias (clasificación o manual) | Sí, siempre que la operación sea correcta, aunque los equipos sean los mismos |
