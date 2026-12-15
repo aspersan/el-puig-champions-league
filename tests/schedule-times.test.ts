@@ -3,7 +3,10 @@ import {
   DEFAULT_TOURNAMENT_TIMEZONE,
   estimateScheduledTimes,
   estimateSequentialScheduledTimes,
+  planScheduledTimeRecalculation,
   type GroupStageTiming,
+  type RecalculationMatch,
+  type RecalculationTiming,
 } from '../server/utils/schedule-times'
 
 const BASE_TIMING: GroupStageTiming = {
@@ -186,6 +189,251 @@ describe('estimateScheduledTimes', () => {
         timing({ date: null, timezone: 'Not/AZone' }),
       ),
     ).toEqual([null, null])
+  })
+})
+
+const BASE_RECALCULATION_TIMING: RecalculationTiming = {
+  date: '2026-12-18',
+  startTime: '09:00',
+  durationMinutes: 20,
+  breakMinutes: 5,
+  timezone: DEFAULT_TOURNAMENT_TIMEZONE,
+  durationQuarterfinalMin: 25,
+  durationSemifinalMin: 30,
+  durationThirdPlaceMin: 15,
+  durationFinalMin: 40,
+}
+
+function recalculationTiming(
+  overrides: Partial<RecalculationTiming>,
+): RecalculationTiming {
+  return { ...BASE_RECALCULATION_TIMING, ...overrides }
+}
+
+function recalculationMatch(
+  overrides: Partial<RecalculationMatch> &
+    Pick<RecalculationMatch, 'id' | 'stage'>,
+): RecalculationMatch {
+  return {
+    status: 'scheduled',
+    matchOrder: overrides.id,
+    scheduledAt: null,
+    ...overrides,
+  }
+}
+
+function scheduledTimesById(
+  plan: ReturnType<typeof planScheduledTimeRecalculation>,
+): Record<number, string | null> {
+  return Object.fromEntries(
+    plan.map((entry) => [entry.matchId, entry.scheduledAt]),
+  )
+}
+
+describe('planScheduledTimeRecalculation', () => {
+  it('estimates three scheduled group matches from the group timing', () => {
+    const plan = planScheduledTimeRecalculation(
+      [
+        recalculationMatch({ id: 1, stage: 'group', matchOrder: 1 }),
+        recalculationMatch({ id: 2, stage: 'group', matchOrder: 2 }),
+        recalculationMatch({ id: 3, stage: 'group', matchOrder: 3 }),
+      ],
+      BASE_RECALCULATION_TIMING,
+    )
+
+    expect(plan).toEqual([
+      { matchId: 1, scheduledAt: '2026-12-18T08:00:00.000Z' },
+      { matchId: 2, scheduledAt: '2026-12-18T08:25:00.000Z' },
+      { matchId: 3, scheduledAt: '2026-12-18T08:50:00.000Z' },
+    ])
+  })
+
+  it('anchors the knockout stage after the last group match and uses stage durations', () => {
+    const plan = planScheduledTimeRecalculation(
+      [
+        recalculationMatch({ id: 1, stage: 'group', matchOrder: 1 }),
+        recalculationMatch({ id: 2, stage: 'group', matchOrder: 2 }),
+        recalculationMatch({ id: 3, stage: 'semifinal', matchOrder: 3 }),
+        recalculationMatch({ id: 4, stage: 'semifinal', matchOrder: 4 }),
+        recalculationMatch({ id: 5, stage: 'final', matchOrder: 5 }),
+      ],
+      BASE_RECALCULATION_TIMING,
+    )
+
+    expect(scheduledTimesById(plan)).toEqual({
+      1: '2026-12-18T08:00:00.000Z',
+      2: '2026-12-18T08:25:00.000Z',
+      3: '2026-12-18T08:50:00.000Z',
+      4: '2026-12-18T09:25:00.000Z',
+      5: '2026-12-18T10:00:00.000Z',
+    })
+  })
+
+  it('uses the third-place duration instead of the previous stage duration', () => {
+    const plan = planScheduledTimeRecalculation(
+      [
+        recalculationMatch({ id: 1, stage: 'group', matchOrder: 1 }),
+        recalculationMatch({ id: 2, stage: 'group', matchOrder: 2 }),
+        recalculationMatch({ id: 3, stage: 'semifinal', matchOrder: 3 }),
+        recalculationMatch({ id: 4, stage: 'semifinal', matchOrder: 4 }),
+        recalculationMatch({ id: 5, stage: 'third_place', matchOrder: 5 }),
+        recalculationMatch({ id: 6, stage: 'final', matchOrder: 6 }),
+      ],
+      BASE_RECALCULATION_TIMING,
+    )
+
+    expect(scheduledTimesById(plan)).toEqual({
+      1: '2026-12-18T08:00:00.000Z',
+      2: '2026-12-18T08:25:00.000Z',
+      3: '2026-12-18T08:50:00.000Z',
+      4: '2026-12-18T09:25:00.000Z',
+      5: '2026-12-18T10:00:00.000Z',
+      6: '2026-12-18T10:20:00.000Z',
+    })
+  })
+
+  it('keeps a finished group time and anchors on the latest effective group time', () => {
+    const plan = planScheduledTimeRecalculation(
+      [
+        recalculationMatch({
+          id: 1,
+          stage: 'group',
+          matchOrder: 1,
+          status: 'finished',
+          scheduledAt: '2026-12-18T09:10:00.000Z',
+        }),
+        recalculationMatch({ id: 2, stage: 'group', matchOrder: 2 }),
+        recalculationMatch({ id: 3, stage: 'semifinal', matchOrder: 3 }),
+        recalculationMatch({ id: 4, stage: 'final', matchOrder: 4 }),
+      ],
+      BASE_RECALCULATION_TIMING,
+    )
+
+    expect(scheduledTimesById(plan)).toEqual({
+      1: '2026-12-18T09:10:00.000Z',
+      2: '2026-12-18T08:25:00.000Z',
+      3: '2026-12-18T09:35:00.000Z',
+      4: '2026-12-18T10:10:00.000Z',
+    })
+  })
+
+  it('keeps a live knockout time while recomputing later scheduled matches', () => {
+    const plan = planScheduledTimeRecalculation(
+      [
+        recalculationMatch({ id: 1, stage: 'group', matchOrder: 1 }),
+        recalculationMatch({ id: 2, stage: 'group', matchOrder: 2 }),
+        recalculationMatch({
+          id: 3,
+          stage: 'semifinal',
+          matchOrder: 3,
+          status: 'live',
+          scheduledAt: '2026-12-18T10:15:00.000Z',
+        }),
+        recalculationMatch({ id: 4, stage: 'semifinal', matchOrder: 4 }),
+        recalculationMatch({ id: 5, stage: 'final', matchOrder: 5 }),
+      ],
+      BASE_RECALCULATION_TIMING,
+    )
+
+    expect(scheduledTimesById(plan)).toEqual({
+      1: '2026-12-18T08:00:00.000Z',
+      2: '2026-12-18T08:25:00.000Z',
+      3: '2026-12-18T10:15:00.000Z',
+      4: '2026-12-18T09:25:00.000Z',
+      5: '2026-12-18T10:00:00.000Z',
+    })
+  })
+
+  it.each<{
+    label: string
+    overrides: Partial<RecalculationTiming>
+  }>([
+    { label: 'date', overrides: { date: null } },
+    { label: 'start time', overrides: { startTime: null } },
+    { label: 'group duration', overrides: { durationMinutes: null } },
+  ])(
+    'returns nulls for every scheduled match when the $label is missing',
+    ({ overrides }) => {
+      const plan = planScheduledTimeRecalculation(
+        [
+          recalculationMatch({ id: 1, stage: 'group', matchOrder: 1 }),
+          recalculationMatch({ id: 2, stage: 'group', matchOrder: 2 }),
+          recalculationMatch({ id: 3, stage: 'semifinal', matchOrder: 3 }),
+          recalculationMatch({ id: 4, stage: 'final', matchOrder: 4 }),
+        ],
+        recalculationTiming(overrides),
+      )
+
+      expect(plan).toEqual([
+        { matchId: 1, scheduledAt: null },
+        { matchId: 2, scheduledAt: null },
+        { matchId: 3, scheduledAt: null },
+        { matchId: 4, scheduledAt: null },
+      ])
+    },
+  )
+
+  it('clears a match and every later knockout match when the semifinal duration is missing', () => {
+    const plan = planScheduledTimeRecalculation(
+      [
+        recalculationMatch({ id: 1, stage: 'group', matchOrder: 1 }),
+        recalculationMatch({ id: 2, stage: 'group', matchOrder: 2 }),
+        recalculationMatch({ id: 3, stage: 'semifinal', matchOrder: 3 }),
+        recalculationMatch({ id: 4, stage: 'semifinal', matchOrder: 4 }),
+        recalculationMatch({ id: 5, stage: 'final', matchOrder: 5 }),
+      ],
+      recalculationTiming({ durationSemifinalMin: null }),
+    )
+
+    expect(scheduledTimesById(plan)).toEqual({
+      1: '2026-12-18T08:00:00.000Z',
+      2: '2026-12-18T08:25:00.000Z',
+      3: null,
+      4: null,
+      5: null,
+    })
+  })
+
+  it('uses a null knockout anchor when a preserved group timestamp is invalid', () => {
+    const plan = planScheduledTimeRecalculation(
+      [
+        recalculationMatch({
+          id: 1,
+          stage: 'group',
+          matchOrder: 1,
+          status: 'finished',
+          scheduledAt: 'not-a-date',
+        }),
+        recalculationMatch({ id: 2, stage: 'group', matchOrder: 2 }),
+        recalculationMatch({ id: 3, stage: 'semifinal', matchOrder: 3 }),
+        recalculationMatch({ id: 4, stage: 'final', matchOrder: 4 }),
+      ],
+      BASE_RECALCULATION_TIMING,
+    )
+
+    expect(scheduledTimesById(plan)).toEqual({
+      1: 'not-a-date',
+      2: '2026-12-18T08:25:00.000Z',
+      3: null,
+      4: null,
+    })
+  })
+
+  it('processes shuffled input by match order and id', () => {
+    const plan = planScheduledTimeRecalculation(
+      [
+        recalculationMatch({ id: 20, stage: 'group', matchOrder: 2 }),
+        recalculationMatch({ id: 10, stage: 'group', matchOrder: 1 }),
+        recalculationMatch({ id: 5, stage: 'group', matchOrder: 1 }),
+      ],
+      BASE_RECALCULATION_TIMING,
+    )
+
+    expect(plan).toEqual([
+      { matchId: 5, scheduledAt: '2026-12-18T08:00:00.000Z' },
+      { matchId: 10, scheduledAt: '2026-12-18T08:25:00.000Z' },
+      { matchId: 20, scheduledAt: '2026-12-18T08:50:00.000Z' },
+    ])
   })
 })
 

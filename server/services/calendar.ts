@@ -16,6 +16,8 @@ import {
 import {
   DEFAULT_TOURNAMENT_TIMEZONE,
   estimateScheduledTimes,
+  planScheduledTimeRecalculation,
+  type RecalculatedScheduledTime,
 } from '../utils/schedule-times'
 
 export interface MatchTeamDto {
@@ -62,6 +64,45 @@ export type DeleteGroupCalendarResult =
   | { status: 'tournament_not_found' }
   | { status: 'matches_started' }
 
+export interface ScheduledTimeRecalculationCounts {
+  matchCount: number
+  scheduledCount: number
+  changedCount: number
+  clearedCount: number
+}
+
+export interface ScheduledTimeRecalculationPreview
+  extends ScheduledTimeRecalculationCounts {
+  revision: number
+}
+
+export type PreviewResult =
+  | ({ status: 'previewed' } & ScheduledTimeRecalculationPreview)
+  | { status: 'tournament_not_found' }
+  | { status: 'no_calendar' }
+  | { status: 'timing_incomplete' }
+
+export type RecalculateResult =
+  | ({ status: 'recalculated' } & ScheduledTimeRecalculationPreview)
+  | { status: 'tournament_not_found' }
+  | { status: 'no_calendar' }
+  | { status: 'timing_incomplete' }
+
+interface RecalculationChange {
+  matchId: number
+  scheduledAt: string | null
+}
+
+type RecalculationPlan =
+  | ({
+      status: 'planned'
+      revision: number
+      changes: RecalculationChange[]
+    } & ScheduledTimeRecalculationCounts)
+  | { status: 'tournament_not_found' }
+  | { status: 'no_calendar' }
+  | { status: 'timing_incomplete' }
+
 type MatchTeamRow = Pick<Team, 'id' | 'name' | 'shirtColor' | 'badgePath'>
 
 type MatchRow = Omit<Match, 'startedAt' | 'finishedAt'>
@@ -105,6 +146,199 @@ export function bumpTournamentRevision(
     })
     .where(eq(tournaments.id, tournamentId))
     .run()
+}
+
+function readRecalculationPlan(
+  db: Pick<Database, 'select'>,
+  tournamentId: number,
+): RecalculationPlan {
+  const tournament = db
+    .select({
+      id: tournaments.id,
+      date: tournaments.date,
+      startTime: tournaments.startTime,
+      durationGroupMin: tournaments.durationGroupMin,
+      durationQuarterfinalMin: tournaments.durationQuarterfinalMin,
+      durationSemifinalMin: tournaments.durationSemifinalMin,
+      durationThirdPlaceMin: tournaments.durationThirdPlaceMin,
+      durationFinalMin: tournaments.durationFinalMin,
+      breakBetweenMin: tournaments.breakBetweenMin,
+      revision: tournaments.revision,
+    })
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .get()
+
+  if (tournament === undefined) {
+    return { status: 'tournament_not_found' }
+  }
+
+  const matchRows = db
+    .select({
+      id: matches.id,
+      stage: matches.stage,
+      status: matches.status,
+      matchOrder: matches.matchOrder,
+      scheduledAt: matches.scheduledAt,
+    })
+    .from(matches)
+    .where(eq(matches.tournamentId, tournamentId))
+    .orderBy(asc(matches.matchOrder), asc(matches.id))
+    .all()
+
+  if (matchRows.length === 0) {
+    return { status: 'no_calendar' }
+  }
+
+  if (
+    tournament.date === null ||
+    tournament.startTime === null ||
+    tournament.durationGroupMin === null
+  ) {
+    return { status: 'timing_incomplete' }
+  }
+
+  const timezone =
+    process.env.TOURNAMENT_TIMEZONE?.trim() || DEFAULT_TOURNAMENT_TIMEZONE
+  const plan: RecalculatedScheduledTime[] = planScheduledTimeRecalculation(
+    matchRows,
+    {
+      date: tournament.date,
+      startTime: tournament.startTime,
+      durationMinutes: tournament.durationGroupMin,
+      breakMinutes: tournament.breakBetweenMin,
+      timezone,
+      durationQuarterfinalMin: tournament.durationQuarterfinalMin,
+      durationSemifinalMin: tournament.durationSemifinalMin,
+      durationThirdPlaceMin: tournament.durationThirdPlaceMin,
+      durationFinalMin: tournament.durationFinalMin,
+    },
+  )
+  const scheduledTimeByMatchId = new Map(
+    plan.map((entry) => [entry.matchId, entry.scheduledAt] as const),
+  )
+  const changes: RecalculationChange[] = []
+  let scheduledCount = 0
+  let changedCount = 0
+  let clearedCount = 0
+
+  for (const match of matchRows) {
+    if (match.status !== 'scheduled') {
+      continue
+    }
+
+    scheduledCount += 1
+
+    if (!scheduledTimeByMatchId.has(match.id)) {
+      throw new Error(`Missing recalculated time for match ${match.id}`)
+    }
+
+    const scheduledAt = scheduledTimeByMatchId.get(match.id) ?? null
+
+    if (scheduledAt === match.scheduledAt) {
+      continue
+    }
+
+    changedCount += 1
+
+    if (scheduledAt === null && match.scheduledAt !== null) {
+      clearedCount += 1
+    }
+
+    changes.push({ matchId: match.id, scheduledAt })
+  }
+
+  return {
+    status: 'planned',
+    matchCount: matchRows.length,
+    scheduledCount,
+    changedCount,
+    clearedCount,
+    revision: tournament.revision,
+    changes,
+  }
+}
+
+export function previewScheduledTimeRecalculation(
+  db: Pick<Database, 'select'>,
+  tournamentId: number,
+): PreviewResult {
+  const plan = readRecalculationPlan(db, tournamentId)
+
+  if (plan.status !== 'planned') {
+    return plan
+  }
+
+  return {
+    status: 'previewed',
+    matchCount: plan.matchCount,
+    scheduledCount: plan.scheduledCount,
+    changedCount: plan.changedCount,
+    clearedCount: plan.clearedCount,
+    revision: plan.revision,
+  }
+}
+
+function readTournamentRevision(
+  db: Pick<Database, 'select'>,
+  tournamentId: number,
+): number {
+  const tournament = db
+    .select({ revision: tournaments.revision })
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .get()
+
+  if (tournament === undefined) {
+    throw new Error('Tournament disappeared during time recalculation')
+  }
+
+  return tournament.revision
+}
+
+export function recalculateScheduledTimes(
+  db: Database,
+  tournamentId: number,
+): RecalculateResult {
+  return db.transaction(
+    (tx): RecalculateResult => {
+      const plan = readRecalculationPlan(tx, tournamentId)
+
+      if (plan.status !== 'planned') {
+        return plan
+      }
+
+      if (plan.changedCount > 0) {
+        for (const change of plan.changes) {
+          tx.update(matches)
+            .set({ scheduledAt: change.scheduledAt })
+            .where(
+              and(
+                eq(matches.tournamentId, tournamentId),
+                eq(matches.id, change.matchId),
+                eq(matches.status, 'scheduled'),
+              ),
+            )
+            .run()
+        }
+
+        bumpTournamentRevision(tx, tournamentId)
+      }
+
+      return {
+        status: 'recalculated',
+        matchCount: plan.matchCount,
+        scheduledCount: plan.scheduledCount,
+        changedCount: plan.changedCount,
+        clearedCount: plan.clearedCount,
+        revision:
+          plan.changedCount > 0
+            ? readTournamentRevision(tx, tournamentId)
+            : plan.revision,
+      }
+    },
+    { behavior: 'immediate' },
+  )
 }
 
 export function generateGroupCalendar(

@@ -13,6 +13,8 @@ import {
   generateGroupCalendar,
   getMatch,
   listMatches,
+  previewScheduledTimeRecalculation,
+  recalculateScheduledTimes,
   type DeleteGroupCalendarResult,
   type GenerateGroupCalendarResult,
 } from '../server/services/calendar'
@@ -113,7 +115,13 @@ function insertMatchRow(
     homeLabel?: string | null
     awayLabel?: string | null
     scheduledAt?: string | null
+    startedAt?: string | null
+    finishedAt?: string | null
     status?: 'scheduled' | 'live' | 'finished'
+    homeGoals?: number
+    awayGoals?: number
+    homeFouls?: number
+    awayFouls?: number
   } = {},
 ): number {
   const row = db
@@ -129,7 +137,13 @@ function insertMatchRow(
       homeLabel: options.homeLabel ?? null,
       awayLabel: options.awayLabel ?? null,
       scheduledAt: options.scheduledAt ?? null,
+      startedAt: options.startedAt ?? null,
+      finishedAt: options.finishedAt ?? null,
       status: options.status ?? 'scheduled',
+      homeGoals: options.homeGoals ?? 0,
+      awayGoals: options.awayGoals ?? 0,
+      homeFouls: options.homeFouls ?? 0,
+      awayFouls: options.awayFouls ?? 0,
     })
     .returning({ id: matches.id })
     .get()
@@ -857,6 +871,573 @@ describe('listMatches', () => {
 
   it('returns an empty list for a nonexistent tournament', () => {
     expect(listMatches(db, 9999)).toEqual([])
+  })
+})
+
+const RECALCULATION_TOURNAMENT: Partial<NewTournament> = {
+  date: '2026-12-18',
+  startTime: '09:00',
+  durationGroupMin: 20,
+  breakBetweenMin: 5,
+  durationQuarterfinalMin: 25,
+  durationSemifinalMin: 30,
+  durationThirdPlaceMin: 15,
+  durationFinalMin: 40,
+}
+
+function getTournamentState(
+  tournamentId: number,
+): { revision: number; updatedAt: string; status: string } | undefined {
+  return db
+    .select({
+      revision: tournaments.revision,
+      updatedAt: tournaments.updatedAt,
+      status: tournaments.status,
+    })
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .get()
+}
+
+describe('previewScheduledTimeRecalculation', () => {
+  it('returns counts and the current revision without writing or bumping', () => {
+    const tournamentId = insertTournament(RECALCULATION_TOURNAMENT)
+    insertMatchRow(tournamentId, {
+      matchOrder: 1,
+      scheduledAt: '2026-12-18T06:00:00.000Z',
+    })
+    insertMatchRow(tournamentId, {
+      matchOrder: 2,
+      scheduledAt: '2026-12-18T06:30:00.000Z',
+    })
+    insertMatchRow(tournamentId, {
+      stage: 'semifinal',
+      matchOrder: 3,
+      homeLabel: '1.º Grupo A',
+      awayLabel: '2.º Grupo B',
+      scheduledAt: null,
+    })
+    const beforeMatches = getMatchRows(tournamentId)
+    const beforeTournament = getTournamentState(tournamentId)
+
+    expect(previewScheduledTimeRecalculation(db, tournamentId)).toEqual({
+      status: 'previewed',
+      matchCount: 3,
+      scheduledCount: 3,
+      changedCount: 3,
+      clearedCount: 0,
+      revision: 0,
+    })
+    expect(getMatchRows(tournamentId)).toEqual(beforeMatches)
+    expect(getTournamentState(tournamentId)).toEqual(beforeTournament)
+  })
+
+  it('returns no_calendar before checking an incomplete base timing', () => {
+    const tournamentId = insertTournament({
+      date: null,
+      startTime: null,
+      durationGroupMin: null,
+    })
+
+    expect(previewScheduledTimeRecalculation(db, tournamentId)).toEqual({
+      status: 'no_calendar',
+    })
+    expect(recalculateScheduledTimes(db, tournamentId)).toEqual({
+      status: 'no_calendar',
+    })
+    expect(getTournamentState(tournamentId)?.revision).toBe(0)
+  })
+
+  it('returns tournament_not_found', () => {
+    expect(previewScheduledTimeRecalculation(db, 9999)).toEqual({
+      status: 'tournament_not_found',
+    })
+    expect(recalculateScheduledTimes(db, 9999)).toEqual({
+      status: 'tournament_not_found',
+    })
+  })
+
+  it.each<{
+    label: string
+    overrides: Partial<NewTournament>
+  }>([
+    { label: 'date', overrides: { date: null } },
+    { label: 'start time', overrides: { startTime: null } },
+    { label: 'group duration', overrides: { durationGroupMin: null } },
+  ])(
+    'returns timing_incomplete when the $label is missing',
+    ({ overrides }) => {
+      const tournamentId = insertTournament({
+        ...RECALCULATION_TOURNAMENT,
+        ...overrides,
+      })
+      insertMatchRow(tournamentId, {
+        matchOrder: 1,
+        scheduledAt: '2026-01-01T10:00:00.000Z',
+      })
+      const beforeMatches = getMatchRows(tournamentId)
+      const beforeTournament = getTournamentState(tournamentId)
+
+      expect(previewScheduledTimeRecalculation(db, tournamentId)).toEqual({
+        status: 'timing_incomplete',
+      })
+      expect(recalculateScheduledTimes(db, tournamentId)).toEqual({
+        status: 'timing_incomplete',
+      })
+      expect(getMatchRows(tournamentId)).toEqual(beforeMatches)
+      expect(getTournamentState(tournamentId)).toEqual(beforeTournament)
+    },
+  )
+})
+
+describe('recalculateScheduledTimes', () => {
+  it('preserves every field except the recalculated scheduled times', () => {
+    const fixture = createTournamentFixture(
+      [2, 2],
+      {
+        ...RECALCULATION_TOURNAMENT,
+        status: 'in_progress',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    )
+    const groupA = fixture.groupIds[0]
+    const groupB = fixture.groupIds[1]
+    const teamA1 = fixture.teamsByGroup[0]?.[0]
+    const teamA2 = fixture.teamsByGroup[0]?.[1]
+    const teamB1 = fixture.teamsByGroup[1]?.[0]
+    const teamB2 = fixture.teamsByGroup[1]?.[1]
+
+    if (
+      groupA === undefined ||
+      groupB === undefined ||
+      teamA1 === undefined ||
+      teamA2 === undefined ||
+      teamB1 === undefined ||
+      teamB2 === undefined
+    ) {
+      throw new Error('Expected a complete fixture')
+    }
+
+    const scheduledGroupId = insertMatchRow(fixture.tournamentId, {
+      groupId: groupA,
+      roundNumber: 1,
+      matchOrder: 1,
+      homeTeamId: teamA1,
+      awayTeamId: teamA2,
+      scheduledAt: '2026-12-18T06:00:00.000Z',
+    })
+    const finishedGroupId = insertMatchRow(fixture.tournamentId, {
+      groupId: groupB,
+      roundNumber: 1,
+      matchOrder: 2,
+      homeTeamId: teamB1,
+      awayTeamId: teamB2,
+      scheduledAt: '2026-12-18T09:10:00.000Z',
+      startedAt: '2026-12-18T09:12:00.000Z',
+      finishedAt: '2026-12-18T09:40:00.000Z',
+      status: 'finished',
+      homeGoals: 3,
+      awayGoals: 2,
+      homeFouls: 4,
+      awayFouls: 1,
+    })
+    const liveSemifinalId = insertMatchRow(fixture.tournamentId, {
+      stage: 'semifinal',
+      matchOrder: 3,
+      homeLabel: '1.º Grupo A',
+      awayLabel: '2.º Grupo B',
+      scheduledAt: '2026-12-18T10:15:00.000Z',
+      startedAt: '2026-12-18T10:17:00.000Z',
+      status: 'live',
+      homeGoals: 1,
+      awayGoals: 0,
+      homeFouls: 2,
+      awayFouls: 3,
+    })
+    const scheduledFinalId = insertMatchRow(fixture.tournamentId, {
+      stage: 'final',
+      matchOrder: 4,
+      homeLabel: 'Ganador semifinal 1',
+      awayLabel: 'Ganador semifinal 2',
+      scheduledAt: null,
+    })
+    const beforeRows = getMatchRows(fixture.tournamentId)
+    const beforeStatus = getTournamentState(fixture.tournamentId)?.status
+
+    expect(recalculateScheduledTimes(db, fixture.tournamentId)).toEqual({
+      status: 'recalculated',
+      matchCount: 4,
+      scheduledCount: 2,
+      changedCount: 2,
+      clearedCount: 0,
+      revision: 1,
+    })
+
+    const afterRows = getMatchRows(fixture.tournamentId)
+    const expectedScheduledTimes = new Map([
+      [scheduledGroupId, '2026-12-18T08:00:00.000Z'],
+      [scheduledFinalId, '2026-12-18T10:10:00.000Z'],
+    ])
+    const previousById = new Map(beforeRows.map((row) => [row.id, row]))
+
+    expect(afterRows).toHaveLength(4)
+    expect(afterRows.map((row) => row.id)).toEqual(
+      beforeRows.map((row) => row.id),
+    )
+
+    for (const row of afterRows) {
+      const previous = previousById.get(row.id)
+
+      if (previous === undefined) {
+        throw new Error('Expected every match to be preserved')
+      }
+
+      if (expectedScheduledTimes.has(row.id)) {
+        expect(row).toEqual({
+          ...previous,
+          scheduledAt: expectedScheduledTimes.get(row.id),
+        })
+      } else {
+        expect(row).toEqual(previous)
+      }
+    }
+
+    expect(
+      afterRows.find((row) => row.id === finishedGroupId)?.scheduledAt,
+    ).toBe('2026-12-18T09:10:00.000Z')
+    expect(
+      afterRows.find((row) => row.id === liveSemifinalId)?.scheduledAt,
+    ).toBe('2026-12-18T10:15:00.000Z')
+    expect(
+      afterRows.find((row) => row.id === finishedGroupId),
+    ).toMatchObject({
+      stage: 'group',
+      groupId: groupB,
+      roundNumber: 1,
+      matchOrder: 2,
+      homeTeamId: teamB1,
+      awayTeamId: teamB2,
+      status: 'finished',
+      homeGoals: 3,
+      awayGoals: 2,
+      homeFouls: 4,
+      awayFouls: 1,
+      startedAt: '2026-12-18T09:12:00.000Z',
+      finishedAt: '2026-12-18T09:40:00.000Z',
+    })
+    expect(getTournamentState(fixture.tournamentId)?.status).toBe(beforeStatus)
+    expect(getTournamentState(fixture.tournamentId)?.status).toBe(
+      'in_progress',
+    )
+  })
+
+  it('overwrites manual scheduled times and recomputes knockouts from the last group time', () => {
+    const tournamentId = insertTournament(RECALCULATION_TOURNAMENT)
+    const firstGroupId = insertMatchRow(tournamentId, {
+      matchOrder: 1,
+      scheduledAt: '2026-12-18T22:00:00.000Z',
+    })
+    const secondGroupId = insertMatchRow(tournamentId, {
+      matchOrder: 2,
+      scheduledAt: '2026-12-18T23:00:00.000Z',
+    })
+    const firstSemifinalId = insertMatchRow(tournamentId, {
+      stage: 'semifinal',
+      matchOrder: 3,
+      scheduledAt: '2026-12-19T00:00:00.000Z',
+    })
+    const secondSemifinalId = insertMatchRow(tournamentId, {
+      stage: 'semifinal',
+      matchOrder: 4,
+      scheduledAt: null,
+    })
+    const finalId = insertMatchRow(tournamentId, {
+      stage: 'final',
+      matchOrder: 5,
+      scheduledAt: null,
+    })
+
+    expect(recalculateScheduledTimes(db, tournamentId)).toEqual({
+      status: 'recalculated',
+      matchCount: 5,
+      scheduledCount: 5,
+      changedCount: 5,
+      clearedCount: 0,
+      revision: 1,
+    })
+
+    const rowsById = new Map(
+      getMatchRows(tournamentId).map((row) => [row.id, row]),
+    )
+
+    expect(rowsById.get(firstGroupId)?.scheduledAt).toBe(
+      '2026-12-18T08:00:00.000Z',
+    )
+    expect(rowsById.get(secondGroupId)?.scheduledAt).toBe(
+      '2026-12-18T08:25:00.000Z',
+    )
+    expect(rowsById.get(firstSemifinalId)?.scheduledAt).toBe(
+      '2026-12-18T08:50:00.000Z',
+    )
+    expect(rowsById.get(secondSemifinalId)?.scheduledAt).toBe(
+      '2026-12-18T09:25:00.000Z',
+    )
+    expect(rowsById.get(finalId)?.scheduledAt).toBe(
+      '2026-12-18T10:00:00.000Z',
+    )
+  })
+
+  it('keeps live knockout times and computes later scheduled matches independently', () => {
+    const tournamentId = insertTournament(RECALCULATION_TOURNAMENT)
+    insertMatchRow(tournamentId, { matchOrder: 1 })
+    insertMatchRow(tournamentId, { matchOrder: 2 })
+    const liveSemifinalId = insertMatchRow(tournamentId, {
+      stage: 'semifinal',
+      matchOrder: 3,
+      status: 'live',
+      scheduledAt: '2026-12-18T10:15:00.000Z',
+      startedAt: '2026-12-18T10:17:00.000Z',
+    })
+    const scheduledSemifinalId = insertMatchRow(tournamentId, {
+      stage: 'semifinal',
+      matchOrder: 4,
+      scheduledAt: null,
+    })
+    const finalId = insertMatchRow(tournamentId, {
+      stage: 'final',
+      matchOrder: 5,
+      scheduledAt: null,
+    })
+
+    expect(recalculateScheduledTimes(db, tournamentId)).toEqual({
+      status: 'recalculated',
+      matchCount: 5,
+      scheduledCount: 4,
+      changedCount: 4,
+      clearedCount: 0,
+      revision: 1,
+    })
+
+    const rowsById = new Map(
+      getMatchRows(tournamentId).map((row) => [row.id, row]),
+    )
+
+    expect(rowsById.get(liveSemifinalId)).toMatchObject({
+      status: 'live',
+      scheduledAt: '2026-12-18T10:15:00.000Z',
+      startedAt: '2026-12-18T10:17:00.000Z',
+    })
+    expect(rowsById.get(scheduledSemifinalId)?.scheduledAt).toBe(
+      '2026-12-18T09:25:00.000Z',
+    )
+    expect(rowsById.get(finalId)?.scheduledAt).toBe(
+      '2026-12-18T10:00:00.000Z',
+    )
+  })
+
+  it('counts cleared scheduled times when a stage duration is missing', () => {
+    const tournamentId = insertTournament({
+      ...RECALCULATION_TOURNAMENT,
+      durationSemifinalMin: null,
+    })
+    insertMatchRow(tournamentId, {
+      matchOrder: 1,
+      scheduledAt: '2026-12-18T08:00:00.000Z',
+    })
+    insertMatchRow(tournamentId, {
+      matchOrder: 2,
+      scheduledAt: '2026-12-18T08:25:00.000Z',
+    })
+    const semifinalId = insertMatchRow(tournamentId, {
+      stage: 'semifinal',
+      matchOrder: 3,
+      scheduledAt: '2026-12-18T08:50:00.000Z',
+    })
+    const finalId = insertMatchRow(tournamentId, {
+      stage: 'final',
+      matchOrder: 4,
+      scheduledAt: '2026-12-18T09:55:00.000Z',
+    })
+
+    expect(previewScheduledTimeRecalculation(db, tournamentId)).toEqual({
+      status: 'previewed',
+      matchCount: 4,
+      scheduledCount: 4,
+      changedCount: 2,
+      clearedCount: 2,
+      revision: 0,
+    })
+    expect(recalculateScheduledTimes(db, tournamentId)).toEqual({
+      status: 'recalculated',
+      matchCount: 4,
+      scheduledCount: 4,
+      changedCount: 2,
+      clearedCount: 2,
+      revision: 1,
+    })
+
+    const rowsById = new Map(
+      getMatchRows(tournamentId).map((row) => [row.id, row]),
+    )
+
+    expect(rowsById.get(semifinalId)?.scheduledAt).toBeNull()
+    expect(rowsById.get(finalId)?.scheduledAt).toBeNull()
+  })
+
+  it('bumps the revision exactly once and does not bump on a no-op apply', () => {
+    const tournamentId = insertTournament({
+      ...RECALCULATION_TOURNAMENT,
+      status: 'in_progress',
+    })
+    insertMatchRow(tournamentId, {
+      matchOrder: 1,
+      scheduledAt: '2026-12-18T08:00:00.000Z',
+    })
+
+    expect(recalculateScheduledTimes(db, tournamentId)).toEqual({
+      status: 'recalculated',
+      matchCount: 1,
+      scheduledCount: 1,
+      changedCount: 0,
+      clearedCount: 0,
+      revision: 0,
+    })
+
+    const noChangeState = getTournamentState(tournamentId)
+    expect(noChangeState).toEqual({
+      revision: 0,
+      updatedAt: expect.any(String),
+      status: 'in_progress',
+    })
+
+    expect(
+      recalculateScheduledTimes(db, tournamentId),
+    ).toEqual({
+      status: 'recalculated',
+      matchCount: 1,
+      scheduledCount: 1,
+      changedCount: 0,
+      clearedCount: 0,
+      revision: 0,
+    })
+    expect(getTournamentState(tournamentId)).toEqual(noChangeState)
+
+    db.update(matches)
+      .set({ scheduledAt: '2026-12-18T06:00:00.000Z' })
+      .where(eq(matches.id, getMatchRows(tournamentId)[0]?.id ?? 0))
+      .run()
+
+    expect(recalculateScheduledTimes(db, tournamentId)).toEqual({
+      status: 'recalculated',
+      matchCount: 1,
+      scheduledCount: 1,
+      changedCount: 1,
+      clearedCount: 0,
+      revision: 1,
+    })
+    expect(getTournamentState(tournamentId)?.revision).toBe(1)
+    expect(getTournamentState(tournamentId)?.status).toBe('in_progress')
+    expect(getTournamentState(tournamentId)?.updatedAt).not.toBe(
+      noChangeState?.updatedAt,
+    )
+
+    expect(recalculateScheduledTimes(db, tournamentId)).toEqual({
+      status: 'recalculated',
+      matchCount: 1,
+      scheduledCount: 1,
+      changedCount: 0,
+      clearedCount: 0,
+      revision: 1,
+    })
+    expect(getTournamentState(tournamentId)?.revision).toBe(1)
+  })
+
+  it('recreates the same times as the generator so a generated calendar is a no-op', () => {
+    const fixture = createTournamentFixture([2, 2], RECALCULATION_TOURNAMENT)
+
+    expectGenerated(generateGroupCalendar(db, fixture.tournamentId), 2)
+    const generatedRows = getMatchRows(fixture.tournamentId)
+    const generatedState = getTournamentState(fixture.tournamentId)
+
+    expect(previewScheduledTimeRecalculation(db, fixture.tournamentId)).toEqual({
+      status: 'previewed',
+      matchCount: 2,
+      scheduledCount: 2,
+      changedCount: 0,
+      clearedCount: 0,
+      revision: 1,
+    })
+    expect(recalculateScheduledTimes(db, fixture.tournamentId)).toEqual({
+      status: 'recalculated',
+      matchCount: 2,
+      scheduledCount: 2,
+      changedCount: 0,
+      clearedCount: 0,
+      revision: 1,
+    })
+    expect(getMatchRows(fixture.tournamentId)).toEqual(generatedRows)
+    expect(getTournamentState(fixture.tournamentId)).toEqual(generatedState)
+  })
+
+  it('reads the TOURNAMENT_TIMEZONE override at recalculation time', () => {
+    const previous = process.env.TOURNAMENT_TIMEZONE
+    process.env.TOURNAMENT_TIMEZONE = 'UTC'
+
+    try {
+      const tournamentId = insertTournament({
+        ...RECALCULATION_TOURNAMENT,
+        breakBetweenMin: 0,
+      })
+      const matchId = insertMatchRow(tournamentId, { matchOrder: 1 })
+
+      expect(recalculateScheduledTimes(db, tournamentId).status).toBe(
+        'recalculated',
+      )
+      expect(
+        getMatchRows(tournamentId).find((row) => row.id === matchId)
+          ?.scheduledAt,
+      ).toBe('2026-12-18T09:00:00.000Z')
+    } finally {
+      if (previous === undefined) {
+        delete process.env.TOURNAMENT_TIMEZONE
+      } else {
+        process.env.TOURNAMENT_TIMEZONE = previous
+      }
+    }
+  })
+
+  it('rolls back earlier updates and the revision when an update fails', () => {
+    const tournamentId = insertTournament(RECALCULATION_TOURNAMENT)
+    insertMatchRow(tournamentId, {
+      matchOrder: 1,
+      scheduledAt: '2000-01-01T10:00:00.000Z',
+    })
+    insertMatchRow(tournamentId, {
+      matchOrder: 2,
+      scheduledAt: '2000-01-01T11:00:00.000Z',
+    })
+    insertMatchRow(tournamentId, {
+      matchOrder: 3,
+      scheduledAt: '2000-01-01T12:00:00.000Z',
+    })
+    const beforeRows = getMatchRows(tournamentId)
+    const beforeTournament = getTournamentState(tournamentId)
+
+    db.$client.exec(`
+      CREATE TRIGGER matches_recalculation_failure
+      BEFORE UPDATE OF scheduled_at ON matches
+      WHEN OLD.match_order = 2
+      BEGIN
+        SELECT RAISE(ABORT, 'recalculation failure');
+      END;
+    `)
+
+    expect(() => recalculateScheduledTimes(db, tournamentId)).toThrow(
+      /recalculation failure/,
+    )
+    expect(getMatchRows(tournamentId)).toEqual(beforeRows)
+    expect(getTournamentState(tournamentId)).toEqual(beforeTournament)
+    expect(getTournamentState(tournamentId)?.revision).toBe(0)
   })
 })
 
