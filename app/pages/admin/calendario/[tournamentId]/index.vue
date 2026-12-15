@@ -11,7 +11,6 @@ import EmptyState from '../../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
-import ShirtIcon from '../../../../components/ui/ShirtIcon.vue'
 import TeamBadge from '../../../../components/ui/TeamBadge.vue'
 import { useAdminCalendar } from '../../../../composables/useAdminCalendar'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
@@ -275,8 +274,7 @@ async function saveTime() {
                     :key="side" class="flex min-w-0 items-center gap-2"
                   >
                     <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" size="small" decorative />
-                    <ShirtIcon v-if="team?.shirtColor" :color="team.shirtColor" class="w-5 shrink-0" />
-                    <span class="min-w-0 font-semibold wrap-anywhere">{{ matchSideName(team, label) }}</span>
+                    <span class="min-w-0 font-semibold wrap-anywhere" :class="{ uppercase: team }">{{ matchSideName(team, label) }}</span>
                   </div>
                 </div>
                 <div class="space-y-1">
