@@ -44,8 +44,8 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 | Ruta | Contenido |
 |---|---|
 | `/` | Portada de ancho completo: nombre, edición, fecha y lugar, cifras de grupos, equipos, jugadores y campeón cuando exista, botones «Ver jornadas» y «En directo» y tarjeta de marcador si hay un partido en juego. |
-| `/equipos` | Cuadrícula o lista con escudo, nombre de hasta dos líneas, camiseta y datos de grupo, ciclo y jugadores con iconos. La lista ancha añade los nombres de la plantilla. La vista seleccionada usa el azul primario. Las tarjetas llevan a su plantilla en `/jugadores`. |
-| `/jugadores` | Tarjetas con la misma cabecera y el mismo degradado azul marino que Equipos, capitán primero, nombres de pila o pseudónimos y pie con los iconos y valores de grupo, ciclo y recuento. El borde de la tarjeta de destino se resalta brevemente en cian. |
+| `/equipos` | Cuadrícula o lista con escudo, nombre de hasta dos líneas y, debajo del nombre, una fila con la camiseta y el ciclo a su derecha (solo la camiseta si no hay ciclo). «Cuadrícula» muestra una sola línea con grupo y número de jugadores; «Lista» los separa en dos filas, grupo y jugadores, y en pantallas anchas añade los nombres de la plantilla tras el recuento. La vista seleccionada usa el azul primario. Las tarjetas llevan a su plantilla en `/jugadores`. |
+| `/jugadores` | Tarjetas con la misma cabecera y el mismo degradado azul marino que Equipos, capitán primero, nombres de pila o pseudónimos y pie fijo abajo con solo grupo y número de jugadores. El borde de la tarjeta de destino se resalta brevemente en cian. |
 | `/grupos` | Fase de grupos: cuadrícula con identificador en cian, equipos con escudo y recuentos de equipos y partidos de grupo publicados. |
 | `/jornadas` | Pestañas Fase de grupos / Semifinales / Final (y Cuartos / Tercer puesto si existen) y por jornada. |
 | `/clasificacion` | Tabla por grupo con enlaces de salto a cada tarjeta. El enlace activo usa el azul primario y el borde de la tarjeta de destino se resalta brevemente en cian. |
