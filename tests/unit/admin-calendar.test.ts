@@ -3,7 +3,8 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { GroupListDto } from '../../server/services/groups'
 import {
   buildTimingPatch, calendarFixtureLocks, calendarGenerationBlocks, calendarKnockoutRounds, calendarRounds, describeCalendarError,
-  describeTimingIssues, kickoffLabel, kickoffToLocal, localKickoffToUtc, publicationBlock, timingForm, timingReady,
+  describeTimingIssues, kickoffLabel, kickoffToLocal, localKickoffToUtc, publicationBlock, recalculationClearedMessage,
+  recalculationMessage, timingForm, timingReady,
   type TimingSettings,
 } from '../../app/utils/admin-calendar'
 import { matchSideName } from '../../app/utils/match-display'
@@ -40,6 +41,9 @@ describe('admin calendar settings', () => {
     expect(describeCalendarError({ error: 'matches_started' }, 'delete')).toContain('No se puede eliminar')
     expect(describeCalendarError({ error: 'matches_started' }, 'generate')).toContain('No se puede regenerar')
     expect(describeCalendarError({ error: 'match_not_editable' }, 'time')).toBe('Solo se puede editar un partido programado.')
+    expect(describeCalendarError({ error: 'no_calendar' }, 'recalculate')).toBe('Todavía no hay partidos que recalcular.')
+    expect(describeCalendarError({ error: 'timing_incomplete' }, 'recalculate'))
+      .toBe('Completa la fecha, la hora de inicio y la duración de partido antes de recalcular las horas.')
   })
 
   it('considers a zero-minute break valid but requires date, start and duration for generated times', () => {
@@ -47,6 +51,18 @@ describe('admin calendar settings', () => {
     for (const field of ['date', 'startTime', 'durationGroupMin'] as const) {
       expect(timingReady({ ...settings, [field]: null })).toBe(false)
     }
+  })
+})
+
+describe('recalculation dialog copy', () => {
+  it('announces the scheduled matches whose kickoff will change in singular and plural', () => {
+    expect(recalculationMessage(1)).toBe('Se recalculará la hora de 1 partido programado.')
+    expect(recalculationMessage(5)).toBe('Se recalcularán las horas de 5 partidos programados.')
+  })
+
+  it('announces the scheduled matches that will lose their kickoff in singular and plural', () => {
+    expect(recalculationClearedMessage(1)).toBe('1 partido se quedará sin hora porque falta alguna duración.')
+    expect(recalculationClearedMessage(3)).toBe('3 partidos se quedarán sin hora porque falta alguna duración.')
   })
 })
 

@@ -13,6 +13,15 @@ type CalendarChange =
   | { action: 'delete' }
   | { action: 'time'; matchId: number; scheduledAt: string | null }
   | { action: 'publish' }
+  | { action: 'recalculate' }
+
+export type RecalculationPreview = {
+  matchCount: number
+  scheduledCount: number
+  changedCount: number
+  clearedCount: number
+  revision: number
+}
 
 export function useAdminCalendar(tournamentId: string) {
   const api = useApi()
@@ -26,6 +35,8 @@ export function useAdminCalendar(tournamentId: string) {
   const loading = ref(false)
   const loadError = ref('')
   const saveError = ref('')
+  const previewError = ref('')
+  const previewing = ref(false)
   const timingErrors = ref<TimingErrors>({})
   const savingAction = ref<CalendarChange['action']>()
   const missing = ref(false)
@@ -117,9 +128,31 @@ export function useAdminCalendar(tournamentId: string) {
       case 'publish': return api<TournamentDto>(base, { ...options, method: 'PATCH', body: { status: 'in_progress' } })
       case 'generate': return api<{ ok: true; matchCount: number }>(`${base}/calendar/generate`, { ...options, method: 'POST' })
       case 'delete': return api<{ ok: true; count: number }>(`${base}/calendar`, { ...options, method: 'DELETE' })
+      case 'recalculate': return api<{ ok: true; matchCount: number; scheduledCount: number; changedCount: number; clearedCount: number; revision: number }>(
+        `${base}/calendar/recalculate`, { ...options, method: 'POST' },
+      )
       case 'time': return api<MatchDto>(`${base}/matches/${change.matchId}`, {
         ...options, method: 'PATCH', body: { scheduledAt: change.scheduledAt },
       })
+    }
+  }
+
+  async function previewRecalculation(): Promise<RecalculationPreview | null> {
+    if (previewing.value) return null
+    previewing.value = true
+    previewError.value = ''
+    try {
+      const result = await api<RecalculationPreview>(`${base}/calendar/recalculate`, options)
+      if (request.signal.aborted) return null
+      if (result.ok) return result.data
+      if (result.status === 401) {
+        await expireSession()
+        return null
+      }
+      previewError.value = describeCalendarError(result.error, 'recalculate')
+      return null
+    } finally {
+      previewing.value = false
     }
   }
 
@@ -128,6 +161,6 @@ export function useAdminCalendar(tournamentId: string) {
 
   return {
     ...panel, tournament, tournamentSummary, membership, matches, loading, missing, tournamentUnavailable, sessionExpired,
-    loadError, saveError, timingErrors, savingAction, clearSaveError, load, save,
+    loadError, saveError, previewError, previewing, timingErrors, savingAction, clearSaveError, load, save, previewRecalculation,
   }
 }

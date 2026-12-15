@@ -117,6 +117,18 @@ export function publicationBlock(matches: readonly Pick<MatchDto, 'stage' | 'sch
   return ''
 }
 
+export function recalculationMessage(count: number) {
+  return count === 1
+    ? 'Se recalculará la hora de 1 partido programado.'
+    : `Se recalcularán las horas de ${count} partidos programados.`
+}
+
+export function recalculationClearedMessage(count: number) {
+  return count === 1
+    ? '1 partido se quedará sin hora porque falta alguna duración.'
+    : `${count} partidos se quedarán sin hora porque falta alguna duración.`
+}
+
 export function kickoffToLocal(instant: string | null): LocalKickoff {
   if (instant === null) return { date: '', time: '' }
   const parts = madridDateTime.formatToParts(new Date(instant))
@@ -152,7 +164,7 @@ export function kickoffLabel(instant: string | null, tournamentDay: string | nul
   return date === tournamentDay ? time : `${tournamentDate(date)} · ${time}`
 }
 
-export type CalendarAction = 'read' | 'settings' | 'generate' | 'delete' | 'time' | 'publish'
+export type CalendarAction = 'read' | 'settings' | 'generate' | 'delete' | 'time' | 'publish' | 'recalculate'
 
 export function describeCalendarError(error: ApiErrorBody, action: CalendarAction): string {
   switch (error.error) {
@@ -166,6 +178,8 @@ export function describeCalendarError(error: ApiErrorBody, action: CalendarActio
     case 'no_groups': return 'Crea al menos un grupo.'
     case 'unassigned_teams': return 'Asigna todos los equipos a un grupo.'
     case 'group_too_small': return 'Cada grupo debe tener al menos dos equipos.'
+    case 'no_calendar': return 'Todavía no hay partidos que recalcular.'
+    case 'timing_incomplete': return 'Completa la fecha, la hora de inicio y la duración de partido antes de recalcular las horas.'
     case 'matches_started':
       return action === 'delete'
         ? 'No se puede eliminar el calendario: hay partidos de grupo en directo o finalizados.'

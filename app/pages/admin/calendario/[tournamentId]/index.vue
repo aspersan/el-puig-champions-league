@@ -16,7 +16,8 @@ import { useAdminCalendar } from '../../../../composables/useAdminCalendar'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
 import {
   buildTimingPatch, calendarFixtureLocks, calendarGenerationBlocks, calendarKnockoutRounds, calendarRounds, describeCalendarError,
-  describeTimingIssues, kickoffLabel, kickoffToLocal, localKickoffToUtc, publicationBlock, timingForm, timingReady,
+  describeTimingIssues, kickoffLabel, kickoffToLocal, localKickoffToUtc, publicationBlock, recalculationClearedMessage,
+  recalculationMessage, timingForm, timingReady,
 } from '../../../../utils/admin-calendar'
 import { matchSideName } from '../../../../utils/match-display'
 import { formatGroupLabel } from '../../../../utils/public-tournament'
@@ -24,14 +25,18 @@ import { formatGroupLabel } from '../../../../utils/public-tournament'
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Calendario · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
 
-type Dialog = { kind: 'generate' | 'delete' | 'publish' } | { kind: 'time'; match: MatchDto }
+type Dialog =
+  | { kind: 'generate' | 'delete' | 'publish' }
+  | { kind: 'time'; match: MatchDto }
+  | { kind: 'recalculate'; changedCount: number; clearedCount: number }
 const tournamentId = String(useRoute().params.tournamentId)
 const {
   tournament, tournamentSummary, membership, matches, loading, missing, tournamentUnavailable, sessionExpired, loadError, saveError,
-  timingErrors, saveState, saving, savingAction, clearSaveError, load, save,
+  previewError, previewing, timingErrors, saveState, saving, savingAction, clearSaveError, load, save, previewRecalculation,
 } = useAdminCalendar(tournamentId)
 const disabled = computed(() => saving.value || loading.value || missing.value)
 const dialog = shallowRef<Dialog>()
+const recalculationNotice = ref('')
 const settings = ref(timingForm())
 const savedSettings = shallowRef(timingForm())
 const settingsValidation = ref<ReturnType<typeof describeTimingIssues>>()
@@ -41,7 +46,7 @@ const statusLabels = { scheduled: 'Programado', live: 'En directo', finished: 'F
 const destructiveCopy = {
   generate: {
     title: 'Regenerar calendario',
-    description: 'Se sustituirán todos los partidos de grupo y se perderán los cambios manuales de hora, orden y equipos.',
+    description: 'Se sustituirán todos los partidos de grupo y se perderán los cambios manuales de hora, orden y equipos. Las horas se recalcularán con el horario base guardado.',
     variant: 'danger',
   },
   delete: {
@@ -93,6 +98,9 @@ const generationBlocks = computed(() => membership.value ? calendarGenerationBlo
 const publishBlocked = computed(() => publicationBlock(matches.value ?? []))
 const groupNames = computed(() => new Map(membership.value?.groups.map(group => [group.id, formatGroupLabel(group.name)])))
 const canGenerate = computed(() => !disabled.value && !settingsDirty.value && !generationBlocks.value.length)
+const hasScheduledMatches = computed(() => (matches.value ?? []).some(match => match.status === 'scheduled'))
+const canRecalculate = computed(() => !disabled.value && !settingsDirty.value
+  && !!tournament.value && timingReady(tournament.value) && hasScheduledMatches.value)
 
 function resetSettings() {
   const form = timingForm(tournament.value)
@@ -156,6 +164,7 @@ async function saveSettings() {
   const saved = await save({ action: 'settings', body: parsed.data })
   if (saved) resetSettings()
   await afterSave(saved)
+  if (saved) await offerRecalculation()
 }
 
 async function generate() {
@@ -167,6 +176,19 @@ async function generate() {
   await afterSave(await save({ action: 'generate' }))
 }
 
+async function offerRecalculation() {
+  if (!hasScheduledMatches.value || settingsDirty.value || previewing.value) return
+  if (!tournament.value || !timingReady(tournament.value)) return
+  recalculationNotice.value = ''
+  const preview = await previewRecalculation()
+  if (!preview) return
+  if (preview.changedCount === 0) {
+    recalculationNotice.value = 'Las horas de los partidos ya están actualizadas.'
+    return
+  }
+  open({ kind: 'recalculate', changedCount: preview.changedCount, clearedCount: preview.clearedCount })
+}
+
 async function confirmAction() {
   if (disabled.value) return
   switch (dialog.value?.kind) {
@@ -176,6 +198,9 @@ async function confirmAction() {
       break
     case 'publish':
       if (tournament.value?.status === 'draft' && !publishBlocked.value) await afterSave(await save({ action: 'publish' }))
+      break
+    case 'recalculate':
+      await afterSave(await save({ action: 'recalculate' }))
       break
   }
 }
@@ -223,17 +248,22 @@ async function saveTime() {
           <ul v-if="generationBlocks.length" class="list-disc space-y-1 pl-5 text-sm text-muted">
             <li v-for="error in generationBlocks" :key="error">{{ describeCalendarError({ error }, 'generate') }}</li>
           </ul>
-          <p v-if="!timingReady(tournament)" class="text-sm text-muted">Completa la fecha, la hora de inicio y la duración para que los partidos se generen con hora.</p>
-          <p v-if="settingsDirty" class="text-sm text-muted">Guarda o descarta los cambios del horario base antes de generar.</p>
+          <p v-if="!timingReady(tournament)" class="text-sm text-muted">Completa la fecha, la hora de inicio y la duración para que los partidos se generen con hora y para poder recalcular las horas.</p>
+          <p v-if="settingsDirty" class="text-sm text-muted">Guarda o descarta los cambios del horario base antes de generar o recalcular.</p>
           <div class="flex flex-wrap gap-2">
             <AppButton :variant="rounds.length ? 'secondary' : 'primary'" :icon="rounds.length ? 'rotate-ccw' : 'plus'" :disabled="!canGenerate" @click="generate">
               {{ saving && savingAction === 'generate' ? 'Generando…' : rounds.length ? 'Regenerar calendario' : 'Generar calendario' }}
+            </AppButton>
+            <AppButton v-if="hasScheduledMatches" variant="secondary" icon="refresh" :disabled="!canRecalculate || previewing" @click="offerRecalculation">
+              {{ previewing ? 'Calculando…' : 'Recalcular horas' }}
             </AppButton>
             <AppButton v-if="rounds.length" variant="danger" icon="trash" :disabled="disabled || locks.groupMatchesStarted" @click="open({ kind: 'delete' })">
               Eliminar calendario de grupos
             </AppButton>
           </div>
           <p v-if="locks.groupMatchesStarted" class="text-sm text-muted">{{ describeCalendarError({ error: 'matches_started' }, 'delete') }}</p>
+          <p v-if="recalculationNotice && !settingsDirty" role="status" class="text-sm text-success">{{ recalculationNotice }}</p>
+          <p v-if="previewError" role="alert" class="text-sm text-danger">{{ previewError }}</p>
           <p v-if="!dialog && savingAction !== 'settings' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
         </section>
         <EmptyState v-if="!rounds.length" message="Todavía no se ha generado el calendario." />
@@ -311,6 +341,21 @@ async function saveTime() {
           v-model="kickoff" :error="timeValidation || saveError" :saving="saving" :disabled="disabled" :dirty="timeDirty"
           @save="saveTime" @cancel="cancel"
         />
+      </div>
+    </AdminDialog>
+    <AdminDialog v-else-if="dialog?.kind === 'recalculate'" title="Recalcular horas" :busy="saving" @cancel="cancel">
+      <div class="space-y-4">
+        <p>{{ recalculationMessage(dialog.changedCount) }}</p>
+        <p>Se conservarán los equipos, el orden y los resultados.</p>
+        <p v-if="dialog.clearedCount > 0">{{ recalculationClearedMessage(dialog.clearedCount) }}</p>
+        <p>Se perderán los cambios manuales de hora. Los partidos en directo o finalizados conservan su hora.</p>
+        <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="cancel">Ahora no</AppButton>
+          <AppButton icon="refresh" :disabled="disabled" @click="confirmAction">
+            {{ saving && savingAction === 'recalculate' ? 'Recalculando…' : 'Recalcular horas' }}
+          </AppButton>
+        </div>
       </div>
     </AdminDialog>
     <AdminDialog v-else-if="dialog" :title="destructiveCopy[dialog.kind].title" :busy="saving" @cancel="cancel">

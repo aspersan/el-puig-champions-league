@@ -21,7 +21,7 @@ function update(field: keyof TimingForm, event: Event) {
 <template>
   <form class="space-y-4 rounded-panel border border-border bg-surface p-4 sm:p-5" novalidate @submit.prevent="emit('save')">
     <h2 class="font-display text-2xl font-bold">Horario base</h2>
-    <p class="text-sm text-muted">Las horas se muestran en la zona horaria de Madrid. Guardar el horario base no recalcula los partidos existentes.</p>
+    <p class="text-sm text-muted">Las horas se muestran en la zona horaria de Madrid. Guardar el horario base no cambia los partidos existentes: después podrás recalcular sus horas.</p>
     <fieldset :disabled="disabled" class="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <legend class="sr-only">Configuración del horario base</legend>
       <div v-for="field in fields" :key="field.key" class="min-w-0 space-y-1">
