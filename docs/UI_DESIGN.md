@@ -87,7 +87,7 @@ La plantilla inicial es opcional, está plegada al abrir el alta y se guarda con
 1. Rejilla de tarjetas de torneos, con degradados por estado, insignias, fecha y recuentos. Solo en Torneos se puede marcar o desmarcar una edición con la estrella, volver a selección automática, configurar con el engranaje y eliminar con la papelera. La lista y la configuración comparten el diálogo de confirmación escribiendo el nombre.
 2. Configuración del torneo (puntos, criterios de desempate, clasificados por grupo, inicio de eliminatorias, tercer puesto, duraciones, pausa, hora de inicio).
 3. Sorteo de grupos (manual y aleatorio con vista previa).
-4. Calendario: generar, regenerar, borrar y editar la fecha/hora de un partido de grupo programado. La edición de orden y equipos queda fuera del bloque 7.
+4. Calendario: generar, regenerar, recalcular las horas de los partidos programados, borrar y editar la fecha/hora de un partido de grupo programado. La edición de orden y equipos queda fuera del bloque 7.
 5. Cruces de eliminatorias (manual y por clasificación; el sorteo aleatorio con vista previa queda pendiente).
 6. Resolución manual de empate (ver §6).
 7. Estados vacíos y mensajes de error de todas las anteriores.
@@ -136,7 +136,7 @@ Acciones y avisos:
 ## 8. Decisiones del propietario (2026-12-05)
 
 - `notes` del torneo: **solo administración**. Si hace falta un aviso público, se añadirá un campo aparte (p. ej. `public_notice`).
-- Las horas de los partidos son **orientativas**: se calculan desde la hora de inicio, la duración y la pausa, son editables y no se recalculan solas. La web pública muestra solo la hora, sin etiqueta adicional; `/jornadas` añade bajo el subtítulo la nota "Los horarios son orientativos y pueden variar."
+- Las horas de los partidos son **orientativas**: se calculan desde la hora de inicio, la duración y la pausa, son editables y no se recalculan solas. La administración puede recalcularlas explícitamente desde Calendario con el horario base guardado; los partidos en directo o finalizados conservan su hora. La web pública muestra solo la hora, sin etiqueta adicional; `/jornadas` añade bajo el subtítulo la nota "Los horarios son orientativos y pueden variar."
 - Estado de la pantalla de TV (2026-12-07): se guarda en el servidor, por torneo, y lo comparten todas las pestañas de TV y el panel de administración. No se usa `localStorage` ni parámetros de URL por pestaña.
 
 ## 9. Pendiente
