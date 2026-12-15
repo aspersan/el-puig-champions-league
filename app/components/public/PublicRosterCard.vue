@@ -48,10 +48,9 @@ const loading = computed(() => !props.roster || props.roster.status === 'loading
     <footer class="mt-auto border-t border-border px-4 py-3">
       <PublicTeamFacts
         :group-name="groupName"
-        :cycle="team.cycle"
         :player-count="count"
-        class="flex-wrap items-center text-accent sm:flex-nowrap"
-        compact
+        class="text-accent"
+        wrap
       />
     </footer>
   </section>
