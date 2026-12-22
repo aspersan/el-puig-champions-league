@@ -12,6 +12,10 @@ function rowError(row: RosterRow, index: number) {
   return row.isCaptain ? props.errors?.captain : props.errors?.players[index - Number(hasCaptain.value)]
 }
 
+function removeLabel(row: RosterRow, index: number) {
+  return row.isCaptain ? 'Quitar capitán' : `Quitar jugador ${index + 1 - Number(hasCaptain.value)}`
+}
+
 function addPlayer() {
   if (!atLimit.value) rows.value = [...rows.value, { key: Symbol(), name: '', isCaptain: false }]
 }
@@ -29,15 +33,15 @@ function removePlayer(key: symbol) {
 </script>
 
 <template>
-  <fieldset :disabled="disabled" class="min-w-0 space-y-3">
+  <fieldset :disabled="disabled" class="min-w-0 space-y-2">
     <legend class="sr-only">Jugadores de la plantilla</legend>
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-sm text-muted">Usa el nombre de pila o un pseudónimo. El capitán es opcional.</p>
       <p role="status" class="text-sm font-semibold tabular-nums">{{ rows.length }}/{{ MAX_TEAM_PLAYERS }} jugadores</p>
     </div>
     <p v-if="!rows.length" class="text-sm text-muted">Esta plantilla no tiene jugadores.</p>
-    <ol v-else class="space-y-2">
-      <li v-for="(row, index) in rows" :key="row.key" class="flex flex-col gap-2 rounded-panel border border-border p-3 sm:flex-row sm:items-start">
+    <ol v-else class="space-y-1.5">
+      <li v-for="(row, index) in rows" :key="row.key" class="flex flex-col gap-2 rounded-panel border border-border px-3 py-2 sm:flex-row sm:items-start">
         <div class="min-w-0 flex-1 space-y-1">
           <label :for="`${id}-${index}`" class="block text-sm font-semibold">
             {{ row.isCaptain ? 'Capitán' : `Jugador ${index + 1 - Number(hasCaptain)}` }}
@@ -53,9 +57,24 @@ function removePlayer(key: symbol) {
           >
           <p v-if="rowError(row, index)" :id="`${id}-${index}-error`" class="text-sm text-danger">{{ rowError(row, index) }}</p>
         </div>
-        <div class="flex flex-wrap gap-2 sm:pt-6">
-          <AppButton v-if="!row.isCaptain" variant="secondary" icon="star" @click="rows = setRosterCaptain(rows, row.key)">Hacer capitán</AppButton>
-          <AppButton variant="danger" icon="trash" :aria-label="row.isCaptain ? 'Quitar capitán' : `Quitar jugador ${index + 1 - Number(hasCaptain)}`" @click="removePlayer(row.key)">Quitar</AppButton>
+        <div class="flex flex-wrap gap-1.5 sm:pt-6">
+          <AppButton
+            v-if="!row.isCaptain"
+            variant="secondary"
+            icon="star"
+            icon-only
+            title="Hacer capitán"
+            aria-label="Hacer capitán"
+            @click="rows = setRosterCaptain(rows, row.key)"
+          />
+          <AppButton
+            variant="danger"
+            icon="trash"
+            icon-only
+            :title="removeLabel(row, index)"
+            :aria-label="removeLabel(row, index)"
+            @click="removePlayer(row.key)"
+          />
         </div>
       </li>
     </ol>

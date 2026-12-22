@@ -48,7 +48,7 @@ Cabecera pública con menú · tarjeta de partido (escudo, nombre, marcador, gru
 | `/jugadores` | Tarjetas con la misma cabecera y el mismo degradado azul marino que Equipos, capitán primero, nombres de pila o pseudónimos y pie fijo abajo con solo grupo y número de jugadores. El borde de la tarjeta de destino se resalta brevemente en cian. |
 | `/grupos` | Fase de grupos: cuadrícula con identificador en cian, equipos con escudo y recuentos de equipos y partidos de grupo publicados. |
 | `/jornadas` | Pestañas Fase de grupos / Semifinales / Final (y Cuartos / Tercer puesto si existen) y por jornada. |
-| `/clasificacion` | Tabla por grupo con enlaces de salto a cada tarjeta. El enlace activo usa el azul primario y el borde de la tarjeta de destino se resalta brevemente en cian. |
+| `/clasificacion` | Tabla por grupo, sin enlaces de salto: todas las tarjetas están visibles y se llega a ellas desplazándose por la página. |
 | `/directo` | Pantalla de TV: partido en directo con marcador y faltas; modo completo o dividido y panel lateral; polling cada 3 s mediante `revision`. |
 | `/historico` | Ediciones anteriores (fase 12, si hay tiempo). |
 
@@ -80,7 +80,7 @@ Del Figma (se implementan): login, lista de equipos, crear/editar equipo (datos,
 
 **Equipos y plantillas (bloque 6):** Los escudos son de solo lectura (escudo existente o iniciales); la subida de archivos queda para otro bloque. En el listado, el color se muestra con un icono de camiseta junto al ciclo.
 
-La plantilla inicial es opcional, está plegada al abrir el alta y se guarda con el equipo. En la ficha se guarda por separado de los datos del equipo. El capitán es opcional y va primero; "Hacer capitán" conserva al capitán anterior como jugador. El límite es de 12 jugadores contando al capitán. Quitar jugadores no pide confirmación y solo se aplica al guardar la plantilla; eliminar el equipo sí pide confirmación.
+La plantilla inicial es opcional, está plegada al abrir el alta y se guarda con el equipo. En la ficha se guarda por separado de los datos del equipo. El capitán es opcional y va primero; "Hacer capitán" conserva al capitán anterior como jugador. Las acciones de cada fila son botones de solo icono (estrella para «Hacer capitán», papelera para «Quitar») con nombre accesible y ayuda emergente. El límite es de 12 jugadores contando al capitán. Quitar jugadores no pide confirmación y solo se aplica al guardar la plantilla; eliminar el equipo sí pide confirmación.
 
 **Pantallas que faltan en el Figma y se añaden:**
 

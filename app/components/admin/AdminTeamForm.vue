@@ -22,7 +22,7 @@ function update(field: keyof TeamForm, event: Event) {
 </script>
 
 <template>
-  <fieldset :disabled="disabled" class="grid min-w-0 gap-4 sm:grid-cols-2">
+  <fieldset :disabled="disabled" class="grid min-w-0 gap-x-3 gap-y-2.5 sm:grid-cols-2">
     <legend class="sr-only">Datos del equipo</legend>
     <div v-for="field in fields" :key="field.key" class="min-w-0 space-y-1">
       <label :for="`${id}-${field.key}`" class="block text-sm font-semibold">{{ field.label }}</label>

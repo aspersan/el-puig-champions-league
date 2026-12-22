@@ -120,9 +120,9 @@ async function remove() {
 
 <template>
   <NuxtLayout name="admin" :save-state="saveState" :tournament-summary="tournamentSummary">
-    <div class="space-y-5">
+    <div class="space-y-3">
       <NuxtLink :to="listPath" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent"><AppIcon name="arrow-left" /> Volver a equipos</NuxtLink>
-      <div class="flex flex-wrap items-end justify-between gap-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="flex min-w-0 items-center gap-3 wrap-anywhere">
           <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" size="large" decorative />
           <SectionHeader :title="team?.name ?? 'Ficha de equipo'" :subtitle="tournament?.name" />
@@ -132,9 +132,9 @@ async function remove() {
       <ErrorState v-if="loadError" :message="loadError" :retryable="!missing" @retry="load" />
       <LoadingState v-else-if="!team" message="Cargando equipo…" />
       <template v-if="team">
-        <div class="space-y-4 rounded-panel border border-border bg-surface p-4 sm:p-6">
-          <h2 class="font-display text-2xl font-bold">Datos del equipo</h2>
-          <form novalidate class="space-y-5" @submit.prevent="update">
+        <div class="space-y-2.5 rounded-panel border border-border bg-surface p-3 sm:p-4">
+          <h2 class="font-display text-xl font-bold">Datos del equipo</h2>
+          <form novalidate class="space-y-3" @submit.prevent="update">
             <AdminTeamForm v-model="form" :errors="validation?.fields ?? (saveMethod === 'PATCH' ? fieldErrors : {})" :disabled="!canSave" />
             <p v-if="validation?.message || (saveMethod === 'PATCH' && saveError)" role="alert" class="text-sm text-danger">
               {{ validation?.message || saveError }}
@@ -142,9 +142,9 @@ async function remove() {
             <AppButton type="submit" icon="save" :disabled="!canSave || !dirty">{{ saving && saveMethod === 'PATCH' ? 'Guardando…' : 'Guardar datos' }}</AppButton>
           </form>
         </div>
-        <div class="space-y-4 rounded-panel border border-border bg-surface p-4 sm:p-6">
-          <h2 class="font-display text-2xl font-bold">Plantilla</h2>
-          <form novalidate class="space-y-4" @submit.prevent="updateRoster">
+        <div class="space-y-2.5 rounded-panel border border-border bg-surface p-3 sm:p-4">
+          <h2 class="font-display text-xl font-bold">Plantilla</h2>
+          <form novalidate class="space-y-2.5" @submit.prevent="updateRoster">
             <AdminRosterEditor
               v-model="roster"
               :errors="rosterValidation?.roster ?? (saveMethod === 'PUT' ? rosterErrors : undefined)"

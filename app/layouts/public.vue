@@ -32,7 +32,8 @@ function dismissMenu() {
 
 <template>
   <div class="flex min-h-screen flex-col bg-bg font-sans text-fg">
-    <header class="z-10 border-b border-border bg-surface" :class="stickyHeader ? 'sticky top-0' : 'relative'" @keydown.esc="dismissMenu">
+    <!-- The header must stay above in-page positioned/sticky content (e.g. standings sticky columns, z-10). -->
+    <header class="z-30 border-b border-border bg-surface" :class="stickyHeader ? 'sticky top-0' : 'relative'" @keydown.esc="dismissMenu">
       <div class="mx-auto flex min-h-20 max-w-shell items-center gap-4 px-gutter lg:px-gutter-wide">
         <button
           ref="menuButton"
