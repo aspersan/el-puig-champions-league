@@ -3,9 +3,10 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { TournamentDto } from '../../server/services/tournaments'
 import { tournamentCreateSchema } from '../../server/validation/tournament'
 import {
-  adminTournamentPath, buildTournamentCreate, buildTournamentPatch, describeTournamentError, describeTournamentIssues,
-  knockoutSettingsLockedMessage, tournamentCloseBlock, tournamentForm, tournamentFormChanged,
-  recoveredTournamentId, tournamentResult, tournamentSelectionBadge, tournamentStatusLabels,
+  adminTournamentPath, buildTournamentCreate, buildTournamentPatch, canOfferTournamentClose,
+  describeTournamentError, describeTournamentIssues, knockoutSettingsLockedMessage,
+  tournamentCloseBlock, tournamentForm, tournamentFormChanged, recoveredTournamentId,
+  tournamentResult, tournamentSelectionBadge, tournamentStatusLabels,
 } from '../../app/utils/admin-tournaments'
 
 const saved: TournamentDto = {
@@ -119,6 +120,20 @@ describe('tournament lifecycle display', () => {
     expect(tournamentResult(legacy, [{ ...final, status: 'live' }])).toBeUndefined()
     expect(tournamentResult(legacy, [{ ...final, homeGoals: 2 }])).toBeUndefined()
     expect(tournamentResult(legacy, [])).toEqual({ champion: legacy.championName, runnerUp: legacy.runnerUpName })
+  })
+})
+
+describe('tournament close prompt', () => {
+  it('offers closing only for an in-progress tournament whose matches are all finished', () => {
+    expect(canOfferTournamentClose('in_progress', [final])).toBe(true)
+    expect(canOfferTournamentClose('in_progress', [final, { stage: 'third_place', status: 'finished' }])).toBe(true)
+    expect(canOfferTournamentClose('draft', [final])).toBe(false)
+    expect(canOfferTournamentClose('finished', [final])).toBe(false)
+    expect(canOfferTournamentClose('in_progress', [])).toBe(false)
+    expect(canOfferTournamentClose('in_progress', [{ stage: 'semifinal', status: 'finished' }])).toBe(false)
+    expect(canOfferTournamentClose('in_progress', [{ stage: 'final', status: 'scheduled' }])).toBe(false)
+    expect(canOfferTournamentClose('in_progress', [{ stage: 'final', status: 'live' }])).toBe(false)
+    expect(canOfferTournamentClose('in_progress', [final, { stage: 'third_place', status: 'scheduled' }])).toBe(false)
   })
 })
 

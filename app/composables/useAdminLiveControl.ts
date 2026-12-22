@@ -1,7 +1,7 @@
 import type { MatchDto } from '../../server/services/calendar'
 import type { GroupListDto } from '../../server/services/groups'
 import type { MatchCounterAdjustment } from '../../server/services/match-live'
-import type { AdminTournamentListDto } from '../../server/services/tournaments'
+import type { AdminTournamentListDto, TournamentDto } from '../../server/services/tournaments'
 import type { TvDisplayState } from '../../server/validation/tv-display'
 import {
   buildDisplayUpdate,
@@ -13,6 +13,7 @@ import {
   type AdminDisplayResponse,
   type MatchAction,
 } from '../utils/admin-live'
+import { canOfferTournamentClose, describeTournamentError } from '../utils/admin-tournaments'
 import { useAdminSaveState } from './useAdminPanel'
 import { useApi } from './useApi'
 
@@ -278,6 +279,40 @@ export function useAdminLiveControl() {
     if (needsRecovery) await runControlRead(recoverDefault)
   }
 
+  async function finishTournament() {
+    const base = endpoint.value
+    const current = tournament.value
+    if (
+      !base || !current || readOnly.value || loading.value || loadingControls.value ||
+      failed.value || panel.saving.value || loadError.value ||
+      !canOfferTournamentClose(current.status, matches.value)
+    ) return
+
+    let needsRecovery = false
+    await panel.runSave(async () => {
+      saveError.value = ''
+      const result = await api<TournamentDto>(base, {
+        ...options,
+        method: 'PATCH',
+        body: { status: 'finished' },
+      })
+      if (request.signal.aborted) return false
+
+      if (!result.ok) {
+        if (result.status === 401) await panel.redirectToLogin()
+        else {
+          saveError.value = describeTournamentError(result.error, 'finish')
+          if (result.status === 404) needsRecovery = true
+        }
+        return false
+      }
+
+      if (tournament.value) tournament.value = { ...tournament.value, ...result.data }
+      return true
+    })
+    if (needsRecovery) await loadTournament()
+  }
+
   async function saveDisplay(change: Partial<TvDisplayState>) {
     const base = endpoint.value
     if (!base || readOnly.value || !display.value || loadError.value || loading.value || loadingControls.value) return
@@ -311,6 +346,7 @@ export function useAdminLiveControl() {
   return {
     ...panel, tournament, readOnly, loading, failed, tournamentNotice, loadTournament,
     matches, groupNames, teamCount, display, selectedId, selectedMatch, actions,
-    loadingControls, loadError, saveError, advanceNotice, advanceWarning, loadControls, reloadMatches, saveMatch, saveDisplay,
+    loadingControls, loadError, saveError, advanceNotice, advanceWarning, loadControls, reloadMatches, saveMatch,
+    finishTournament, saveDisplay,
   }
 }

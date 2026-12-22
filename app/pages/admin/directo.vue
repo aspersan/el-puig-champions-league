@@ -13,7 +13,7 @@ import RefreshButton from '../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../components/ui/SectionHeader.vue'
 import { useAdminLiveControl } from '../../composables/useAdminLiveControl'
 import { defaultMatchId, matchStatusLabels, type MatchAction } from '../../utils/admin-live'
-import { tournamentStatusLabels } from '../../utils/admin-tournaments'
+import { canOfferTournamentClose, tournamentStatusLabels } from '../../utils/admin-tournaments'
 import { estimatedMatchTime, matchSideName, matchStageLabels } from '../../utils/match-display'
 import { formatGroupLabel, tournamentDate } from '../../utils/public-tournament'
 
@@ -26,12 +26,25 @@ useHead({
 const {
   tournament, readOnly, loading, failed, tournamentNotice, loadTournament, teamCount, groupNames, saveState, saving,
   matches, selectedId, selectedMatch, actions, display, loadingControls, loadError, saveError,
-  advanceNotice, advanceWarning, loadControls, reloadMatches, saveMatch, saveDisplay,
+  advanceNotice, advanceWarning, loadControls, reloadMatches, saveMatch, finishTournament, saveDisplay,
 } = useAdminLiveControl()
 
 const dialog = ref<'select' | Exclude<MatchAction, 'start'>>()
 const matchList = useTemplateRef<HTMLUListElement>('matchList')
-watch(() => tournament.value?.id, () => { dialog.value = undefined })
+const closePromptDismissed = ref(false)
+const closePromptVisible = computed(() =>
+  !!tournament.value
+  && !loading.value
+  && !loadingControls.value
+  && !failed.value
+  && !loadError.value
+  && !closePromptDismissed.value
+  && canOfferTournamentClose(tournament.value.status, matches.value),
+)
+watch(() => tournament.value?.id, () => {
+  dialog.value = undefined
+  closePromptDismissed.value = false
+})
 watch(dialog, async (kind) => {
   if (kind !== 'select') return
 
@@ -121,6 +134,10 @@ function confirmAction() {
   dialog.value = undefined
   void saveMatch({ action })
 }
+
+function confirmFinishTournament() {
+  void finishTournament()
+}
 </script>
 
 <template>
@@ -173,6 +190,18 @@ function confirmAction() {
         <NuxtLink :to="`/admin/eliminatorias/${tournament.id}`" class="font-semibold text-accent underline">Ir a Eliminatorias <AppIcon name="arrow-right" /></NuxtLink>
       </p>
       <p v-if="advanceNotice" role="status" class="rounded-panel border border-success/50 bg-surface px-4 py-3 text-sm text-success">{{ advanceNotice }}</p>
+
+      <section
+        v-if="closePromptVisible"
+        aria-labelledby="close-tournament-title"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-success/50 bg-surface p-4"
+      >
+        <p id="close-tournament-title" class="font-semibold wrap-anywhere">La final ha terminado. ¿Marcar el torneo como finalizado?</p>
+        <div class="flex flex-wrap gap-2">
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="closePromptDismissed = true">Ahora no</AppButton>
+          <AppButton icon="flag" :disabled="saving" @click="confirmFinishTournament">Finalizar torneo</AppButton>
+        </div>
+      </section>
 
       <LoadingState v-if="loading || loadingControls" />
       <ErrorState v-else-if="failed" message="No se pudo cargar el torneo." retryable @retry="loadTournament" />

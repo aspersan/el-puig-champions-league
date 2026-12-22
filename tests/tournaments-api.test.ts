@@ -902,6 +902,30 @@ describe('admin tournaments CRUD flow', () => {
     expect(updated.name).toBe('Torneo terminado corregido')
     expect(updated.status).toBe('finished')
   })
+
+  it('closes an in-progress tournament with the existing patch and keeps it listed publicly', async () => {
+    const running = seedTournament({
+      name: 'Torneo por cerrar',
+      status: 'in_progress',
+      date: '2026-12-18',
+    })
+
+    const patchResponse = await adminRequest(`/api/admin/tournaments/${running.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'finished' }),
+    })
+
+    expect(patchResponse.status).toBe(200)
+    expect(((await patchResponse.json()) as TournamentBody).status).toBe('finished')
+
+    const publicResponse = await request('/api/tournaments', { origin: null })
+    expect(publicResponse.status).toBe(200)
+    const publicList = (await publicResponse.json()) as TournamentListBody
+    expect(publicList.current).toBe(running.id)
+    expect(
+      publicList.tournaments.find((tournament) => tournament.id === running.id)?.status,
+    ).toBe('finished')
+  })
 })
 
 describe('knockout configuration guard', () => {

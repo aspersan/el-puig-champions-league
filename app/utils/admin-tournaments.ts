@@ -185,6 +185,13 @@ export function tournamentCloseBlock(matches: readonly Pick<MatchDto, 'stage' | 
   return ''
 }
 
+export function canOfferTournamentClose(
+  status: TournamentDto['status'],
+  matches: readonly Pick<MatchDto, 'stage' | 'status'>[],
+): boolean {
+  return status === 'in_progress' && tournamentCloseBlock(matches) === ''
+}
+
 export function tournamentResult(
   tournament: Pick<TournamentDto, 'championName' | 'runnerUpName'>,
   matches: readonly MatchDto[],
