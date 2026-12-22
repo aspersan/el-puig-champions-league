@@ -10,6 +10,7 @@ type TournamentChange =
   | { action: 'create'; name: string }
   | { action: 'settings'; body: TournamentUpdateInput }
   | { action: 'finish' }
+  | { action: 'reopen' }
   | { action: 'delete'; id: number; confirmName: string }
   | { action: 'setActive'; tournamentId: number | null }
 
@@ -99,6 +100,7 @@ export function useAdminTournaments(tournamentId?: string, config: {
       case 'create': return api<TournamentDto>(base, { ...options, method: 'POST', body: { name: change.name } })
       case 'settings': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: change.body })
       case 'finish': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: { status: 'finished' } })
+      case 'reopen': return api<TournamentDto>(detail, { ...options, method: 'PATCH', body: { status: 'in_progress' } })
       case 'delete': return api<{ ok: true }>(`${base}/${change.id}`, { ...options, method: 'DELETE', body: { confirmName: change.confirmName } })
       case 'setActive': return api<{ activeTournamentId: number | null }>(`${base}/active`, {
         ...options, method: 'PUT', body: { tournamentId: change.tournamentId },
@@ -109,7 +111,7 @@ export function useAdminTournaments(tournamentId?: string, config: {
   async function save(change: TournamentChange) {
     if (loading.value || loadError.value) return
     if ((change.action === 'create' || change.action === 'setActive') && !list.value) return
-    if ((change.action === 'settings' || change.action === 'finish') && !tournament.value) return
+    if ((change.action === 'settings' || change.action === 'finish' || change.action === 'reopen') && !tournament.value) return
     if (change.action === 'delete' && tournament.value?.id !== change.id &&
         !tournaments.value?.some(edition => edition.id === change.id)) return
 

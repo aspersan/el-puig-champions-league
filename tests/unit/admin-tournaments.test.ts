@@ -98,6 +98,7 @@ describe('admin tournament form', () => {
     expect(describeTournamentIssues([{ path: 'name', code: 'unrecognized_keys' }]).fields).toEqual({})
     expect(describeTournamentError({ error: 'name_mismatch' }, 'delete')).toBe('El nombre no coincide con el del torneo.')
     expect(describeTournamentError({ error: 'knockout_matches_exist' }, 'settings')).toBe(knockoutSettingsLockedMessage)
+    expect(describeTournamentError({ error: 'invalid_request' }, 'reopen')).toBe('No se pudo validar el estado del torneo.')
   })
 })
 

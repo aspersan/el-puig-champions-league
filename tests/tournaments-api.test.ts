@@ -903,7 +903,7 @@ describe('admin tournaments CRUD flow', () => {
     expect(updated.status).toBe('finished')
   })
 
-  it('closes an in-progress tournament with the existing patch and keeps it listed publicly', async () => {
+  it('closes and reopens an in-progress tournament with the existing patch and keeps it listed publicly', async () => {
     const running = seedTournament({
       name: 'Torneo por cerrar',
       status: 'in_progress',
@@ -917,6 +917,7 @@ describe('admin tournaments CRUD flow', () => {
 
     expect(patchResponse.status).toBe(200)
     expect(((await patchResponse.json()) as TournamentBody).status).toBe('finished')
+    expect(readTournamentRow(running.id)?.status).toBe('finished')
 
     const publicResponse = await request('/api/tournaments', { origin: null })
     expect(publicResponse.status).toBe(200)
@@ -925,6 +926,23 @@ describe('admin tournaments CRUD flow', () => {
     expect(
       publicList.tournaments.find((tournament) => tournament.id === running.id)?.status,
     ).toBe('finished')
+
+    const reopenResponse = await adminRequest(`/api/admin/tournaments/${running.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'in_progress' }),
+    })
+
+    expect(reopenResponse.status).toBe(200)
+    expect(((await reopenResponse.json()) as TournamentBody).status).toBe('in_progress')
+    expect(readTournamentRow(running.id)?.status).toBe('in_progress')
+
+    const afterReopenResponse = await request('/api/tournaments', { origin: null })
+    expect(afterReopenResponse.status).toBe(200)
+    const afterReopen = (await afterReopenResponse.json()) as TournamentListBody
+    expect(afterReopen.current).toBe(running.id)
+    expect(
+      afterReopen.tournaments.find((tournament) => tournament.id === running.id)?.status,
+    ).toBe('in_progress')
   })
 })
 

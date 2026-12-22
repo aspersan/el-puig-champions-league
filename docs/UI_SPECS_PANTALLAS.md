@@ -125,6 +125,12 @@ Aviso de desempate (previsto para el bloque 5b; ver la regla de UI_DESIGN.md): c
 - La estrella marca o desmarca el torneo activo; «Volver a selección automática» también quita la selección explícita. Se confirma el cambio y se vuelve a consultar la lista cuando se guarda. Las acciones de estrella, engranaje y papelera tienen ayudas emergentes y nombres accesibles.
 - La papelera abre el mismo diálogo que «Eliminar torneo» en la configuración: describe qué datos se perderán y pide escribir el nombre. Si falla, muestra el error en el diálogo; al eliminar desde la lista, esta se vuelve a consultar.
 
+## Admin · Configuración del torneo
+
+- `/admin/torneos/[tournamentId]` muestra la sección de estado («Estado: Borrador», «En curso» o «Finalizado»), los textos para borrador y finalizado y, si existe resultado, campeón y subcampeón.
+- **Finalizar torneo:** visible en `in_progress`. El botón y la confirmación del diálogo se deshabilitan si falta la final, la final no está finalizada, queda algún partido pendiente o hay cambios sin guardar; se muestra el motivo. El diálogo pregunta "¿Finalizar el torneo? La edición seguirá visible en la web pública y se podrá corregir." y guarda el estado `finished`.
+- **Reabrir torneo:** visible en `finished`. Abre un diálogo de confirmación: "¿Reabrir el torneo? Volverá a estar «En curso» y podrás finalizarlo de nuevo." Confirmar guarda el estado `in_progress` y recarga. Es un deshacer manual; no es requisito previo para corregir datos, porque una edición finalizada y sus partidos siguen siendo editables.
+
 ## Admin · Entrada y cambio de edición
 
 - `/admin/login`: la foto decorativa del estadio queda bajo el mismo degradado oscuro que en TV, detrás de la tarjeta opaca de acceso. El formulario, el foco por teclado y los mensajes de acceso se mantienen.

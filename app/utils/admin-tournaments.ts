@@ -63,7 +63,7 @@ export type TournamentForm = ReturnType<typeof tournamentForm>
 type Field = keyof TournamentForm
 type FieldErrors = Partial<Record<Field, string>>
 type FieldIssue = Pick<ApiIssue, 'code'> & { path: string | readonly PropertyKey[] }
-export type TournamentAction = 'create' | 'settings' | 'finish' | 'delete' | 'setActive'
+export type TournamentAction = 'create' | 'settings' | 'finish' | 'reopen' | 'delete' | 'setActive'
 
 const durationMessage = 'Introduce una duración de entre 1 y 240 minutos.'
 const pointsMessage = 'Introduce un número entero entre 0 y 20.'
@@ -162,7 +162,7 @@ export function describeTournamentError(error: ApiErrorBody, action: TournamentA
     case 'knockout_matches_exist': return knockoutSettingsLockedMessage
     case 'forbidden_origin': return 'No se pudo completar la solicitud. Recarga el panel e inténtalo de nuevo.'
     case 'invalid_request':
-      if (action === 'finish') return 'No se pudo validar el estado del torneo.'
+      if (action === 'finish' || action === 'reopen') return 'No se pudo validar el estado del torneo.'
       if (action === 'delete') return 'Escribe el nombre del torneo para confirmar.'
       return describeTournamentIssues(error.issues).message
     default:
