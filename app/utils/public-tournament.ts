@@ -2,6 +2,7 @@ import type { MatchDto, MatchStage } from '../../server/services/calendar'
 import type { GroupDto } from '../../server/services/groups'
 import type { PublicTournamentDto } from '../../server/services/tournaments'
 import type { TeamSummaryDto } from '../../server/services/teams'
+import { normalizeSearchText } from './text-search'
 
 const phases: readonly { stage: MatchStage; label: string }[] = [
   { stage: 'group', label: 'Fase de grupos' },
@@ -123,4 +124,28 @@ export function homeChampion(matches: readonly MatchDto[] | undefined, recordedC
   if (!final) return recordedChampion
   if (!final.homeTeam || !final.awayTeam || final.homeGoals === final.awayGoals) return null
   return tournamentChampion(final, null)
+}
+
+export function filterPublicTeams<T extends { id: number; name: string; cycle: string | null; groupId: number | null }>(
+  teams: readonly T[],
+  query: string,
+  { groups, playerNames }: {
+    groups?: readonly Pick<GroupDto, 'id' | 'name'>[]
+    playerNames?: ReadonlyMap<number, string>
+  } = {},
+): T[] {
+  const needle = normalizeSearchText(query)
+  if (!needle) return [...teams]
+
+  const groupLabels = new Map(groups?.map(({ id, name }) => [id, formatGroupLabel(name)]))
+  return teams.filter(team => {
+    const parts = [
+      team.name,
+      team.cycle,
+      team.groupId === null ? undefined : groupLabels.get(team.groupId),
+      playerNames?.get(team.id),
+    ]
+    const haystack = normalizeSearchText(parts.filter(part => part != null && part !== '').join(' '))
+    return haystack.includes(needle)
+  })
 }

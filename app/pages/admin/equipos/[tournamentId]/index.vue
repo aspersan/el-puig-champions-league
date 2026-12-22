@@ -97,7 +97,7 @@ async function create() {
       <EmptyState v-if="teams && !teams.length" message="Todavía no hay equipos en este torneo." />
       <template v-if="teams?.length">
         <div class="max-w-sm space-y-1">
-          <label for="team-search" class="block text-sm font-semibold">Buscar por nombre</label>
+          <label for="team-search" class="block text-sm font-semibold">Buscar por equipo o ciclo</label>
           <input id="team-search" v-model="query" type="search" class="min-h-11 w-full rounded-panel border border-border bg-bg px-3 py-2">
         </div>
         <EmptyState v-if="!filtered.length" message="No hay equipos que coincidan con la búsqueda." />
@@ -105,7 +105,8 @@ async function create() {
           <li v-for="item in filtered" :key="item.id" class="min-w-0">
             <NuxtLink
               :to="`/admin/equipos/${tournamentId}/${item.id}`"
-              :aria-label="`Gestionar ${item.name}`"
+              :aria-label="`Gestionar equipo ${item.name}`"
+              :title="`Gestionar equipo ${item.name}`"
               class="group flex h-full flex-col gap-4 rounded-panel border border-border bg-linear-to-b from-card to-surface p-4 hover:border-accent focus-visible:border-accent"
             >
               <span class="flex items-start gap-3">
@@ -123,9 +124,7 @@ async function create() {
                   <AppIcon name="users" :size="16" />
                   {{ item.playerCount }} {{ item.playerCount === 1 ? 'jugador' : 'jugadores' }}
                 </span>
-                <span class="inline-flex items-center gap-1.5 font-semibold text-accent group-hover:text-fg">
-                  Gestionar <AppIcon name="arrow-right" :size="16" />
-                </span>
+                <AppIcon name="settings" :size="16" class="text-muted group-hover:text-accent group-focus-visible:text-accent" />
               </span>
             </NuxtLink>
           </li>

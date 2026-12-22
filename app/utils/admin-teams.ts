@@ -1,6 +1,7 @@
 import type { TeamDto, TeamPlayerDto } from '../../server/services/teams'
 import type { ApiErrorBody, ApiIssue } from '../../server/utils/http-errors'
 import { rosterSchema, teamCreateSchema, type RosterInput, type TeamCreateInput, type TeamCreateWithRosterInput, type TeamUpdateInput } from '../../server/validation/team'
+import { normalizeSearchText } from './text-search'
 
 export type TeamForm = Record<keyof TeamCreateInput, string>
 export type TeamFieldErrors = Partial<Record<keyof TeamForm, string>>
@@ -158,9 +159,11 @@ export function describeTeamError(
   }
 }
 
-export function filterTeams<T extends { name: string }>(teams: readonly T[], query: string): T[] {
-  const search = query.trim().toLowerCase()
-  return teams.filter(team => team.name.toLowerCase().includes(search))
+export function filterTeams<T extends { name: string; cycle?: string | null }>(teams: readonly T[], query: string): T[] {
+  const needle = normalizeSearchText(query)
+  if (!needle) return [...teams]
+
+  return teams.filter(team => normalizeSearchText([team.name, team.cycle ?? ''].join(' ')).includes(needle))
 }
 
 export function isTeamRouteId(id: string): boolean {

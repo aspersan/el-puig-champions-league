@@ -93,15 +93,27 @@ describe('admin team messages', () => {
 })
 
 describe('admin team navigation and filtering', () => {
-  it('filters only on name, ignoring case and surrounding query spaces, in server order', () => {
+  it('filters by name or cycle, ignoring case, accents and extra spaces, in server order', () => {
     const teams = [
       { name: 'Cometa Azul', cycle: null },
       { name: 'Nebulosa', cycle: 'Cometa' },
       { name: 'Singularidad Cometa', cycle: null },
     ]
-    expect(filterTeams(teams, ' cOmEtA  ')).toEqual([teams[0], teams[2]])
+    expect(filterTeams(teams, ' cOmEtA  ')).toEqual([teams[0], teams[1], teams[2]])
+    expect(filterTeams(teams, '  cometa    azul ')).toEqual([teams[0]])
+    expect(filterTeams(teams, '')).toEqual(teams)
     expect(filterTeams(teams, '   ')).toEqual(teams)
-    expect(filterTeams(teams, 'Órbita')).toEqual([])
+    expect(filterTeams(teams, 'órbita')).toEqual([])
+  })
+
+  it('matches accents and case in team names and cycles', () => {
+    const teams = [
+      { name: 'Ópalo', cycle: null },
+      { name: 'Prisma', cycle: 'Atlético' },
+      { name: 'Nebulosa', cycle: null },
+    ]
+    expect(filterTeams(teams, 'opalo')).toEqual([teams[0]])
+    expect(filterTeams(teams, 'ATLETICO')).toEqual([teams[1]])
   })
 
   it('rejects invalid IDs before interpolating API paths', () => {
