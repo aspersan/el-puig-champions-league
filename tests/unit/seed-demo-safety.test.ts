@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { assertDevelopment, assertSafeDemoTarget, parseDemoStage } from '../../scripts/seed-demo'
+import { assertDevelopment, assertSafeDemoTarget, parseDemoOptions, parseDemoStage } from '../../scripts/seed-demo'
 
 let directory: string
 let target: string
@@ -28,6 +28,15 @@ describe('demo database safety', () => {
   it('rejects unknown stages and extra arguments', () => {
     expect(() => parseDemoStage(['--stage=otro'])).toThrow('Fase no válida')
     expect(() => parseDemoStage(['--stage=final', '--stage=campeon'])).toThrow('Fase no válida')
+  })
+
+  it('combines the stage with the optional editions flag', () => {
+    expect(parseDemoOptions([])).toEqual({ stage: 'directo', editions: 1 })
+    expect(parseDemoOptions(['--editions=2'])).toEqual({ stage: 'directo', editions: 2 })
+    expect(parseDemoOptions(['--editions=2', '--stage=final'])).toEqual({ stage: 'final', editions: 2 })
+    expect(parseDemoOptions(['--editions=1'])).toEqual({ stage: 'directo', editions: 1 })
+    expect(() => parseDemoOptions(['--editions=3'])).toThrow('Ediciones no válidas')
+    expect(() => parseDemoOptions(['--editions=2', '--editions=2'])).toThrow('Ediciones no válidas')
   })
 
   it('refuses production in either environment source', () => {

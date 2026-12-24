@@ -55,6 +55,10 @@ Los archivos SQL y la carpeta `meta/` (journal y snapshot) se commitean. Nunca s
 
 **Despliegue en la VM:** sigue la [guía de despliegue](DEPLOYMENT.md) para systemd, Apache, copias y migraciones. Verifica que `DATABASE_PATH` señala al archivo persistente de la VM y aplica solo migraciones versionadas después de hacer una copia coherente. No ejecutes `db:generate` en la VM. La migración de P2 deja la selección en modo automático: antes del evento, marca explícitamente la edición real como activa y comprueba que es la edición publicada que devuelve `GET /api/tournaments` en `current`.
 
+### Datos de demostración
+
+`npm run db:seed:demo` recrea `data/demo.sqlite` (nunca la base habitual). Sin opciones prepara un partido de grupo en directo; acepta `--stage=semifinales`, `--stage=final` o `--stage=campeon` para dejar el cuadro en ese punto. Añade `--editions=2` (por ejemplo `npm run db:seed:demo -- --editions=2` o combinado con `--stage=final`) para crear además una edición anterior `finished` ya publicada, con cuatro equipos, un grupo, su calendario jugado y una final, y probar el selector público con `/?torneo=<id>`. La edición en curso sigue siendo la actual.
+
 ### Importar equipos y plantillas desde Google Forms
 
 Guarda el CSV fuera del repositorio y expórtalo con comas, en UTF-8 (con o sin BOM). La vía habitual es **Administración → Equipos → torneo → Importar CSV**. Selecciona el archivo (máximo 256 KiB y 100 equipos), revisa los errores y avisos y, si usas «Solo el primer nombre», comprueba los cambios mostrados. Corrige los errores en el CSV y vuelve a seleccionarlo. Con una vista previa válida, confirma el torneo y los recuentos, y vuelve al listado para comprobar el resultado.

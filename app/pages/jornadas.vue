@@ -4,11 +4,11 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import ErrorState from '../components/ui/ErrorState.vue'
 import LoadingState from '../components/ui/LoadingState.vue'
 import SectionHeader from '../components/ui/SectionHeader.vue'
-import { useCurrentTournament } from '../composables/useCurrentTournament'
+import { usePublicTournament } from '../composables/usePublicTournament'
 
 definePageMeta({ layout: false })
 useHead({ title: 'Jornadas · El Puig Champions League' })
-const { tournament, loading, failed, loadTournament } = useCurrentTournament()
+const { tournament, loading, failed, loadTournament } = usePublicTournament()
 </script>
 
 <template>

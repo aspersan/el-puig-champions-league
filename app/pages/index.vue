@@ -3,14 +3,14 @@ import PublicHomeHero from '../components/public/PublicHomeHero.vue'
 import PublicTournamentStats from '../components/public/PublicTournamentStats.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import ErrorState from '../components/ui/ErrorState.vue'
-import { useCurrentTournament } from '../composables/useCurrentTournament'
+import { usePublicTournament } from '../composables/usePublicTournament'
 import { usePublicHome } from '../composables/usePublicHome'
 import { formatGroupLabel, homeChampion, homePlayerCount } from '../utils/public-tournament'
 
 definePageMeta({ layout: false })
 useHead({ title: 'El Puig Champions League' })
 
-const { tournament, loading, failed, loadTournament } = useCurrentTournament()
+const { tournament, loading, failed, loadTournament } = usePublicTournament()
 const { teams, groups, matches, live, liveFailed, disconnected } = usePublicHome(() => tournament.value?.id)
 const liveStale = computed(() => liveFailed.value || disconnected.value)
 const liveGroup = computed(() => {

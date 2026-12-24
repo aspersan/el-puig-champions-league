@@ -3,7 +3,7 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { GroupListDto } from '../../server/services/groups'
 import type { TeamSummaryDto } from '../../server/services/teams'
 import { useApi } from './useApi'
-import { useCurrentTournament } from './useCurrentTournament'
+import { usePublicTournament } from './usePublicTournament'
 
 interface DirectoryResponses {
   groups: GroupListDto
@@ -19,7 +19,7 @@ const relatedEndpoints = { groups: 'matches', teams: 'groups' } as const
 
 export function usePublicDirectory<Section extends keyof DirectoryResponses>(section: Section) {
   const api = useApi()
-  const current = useCurrentTournament()
+  const current = usePublicTournament()
   const tournamentId = computed(() => current.tournament.value?.id)
   const data = shallowRef<DirectoryResponses[Section]>()
   const related = shallowRef<RelatedResponses[Section]>()

@@ -29,6 +29,7 @@ const groups = [
 ]
 type Result = readonly [homeGoals: number, awayGoals: number, homeFouls: number, awayFouls: number]
 type DemoStage = 'directo' | 'semifinales' | 'final' | 'campeon'
+export type DemoEditions = 1 | 2
 
 export function parseDemoStage(args: readonly string[]): DemoStage {
   if (args.length === 0) return 'directo'
@@ -40,6 +41,19 @@ export function parseDemoStage(args: readonly string[]): DemoStage {
     }
   }
   throw new Error('Fase no válida. Usa --stage=semifinales, --stage=final o --stage=campeon. Omite la opción para el partido en directo.')
+}
+
+export function parseDemoOptions(args: readonly string[]): { stage: DemoStage; editions: DemoEditions } {
+  let editions: DemoEditions | undefined
+  const stageArgs = args.filter((arg) => {
+    if (!arg.startsWith('--editions=')) return true
+    if (editions !== undefined || (arg !== '--editions=1' && arg !== '--editions=2')) {
+      throw new Error('Ediciones no válidas. Usa --editions=1 o --editions=2.')
+    }
+    editions = arg === '--editions=2' ? 2 : 1
+    return false
+  })
+  return { stage: parseDemoStage(stageArgs), editions: editions ?? 1 }
 }
 
 const finishedResults: readonly Result[] = [
@@ -213,6 +227,43 @@ function seedKnockoutStage(db: Database, tournamentId: number, matches: MatchDto
   recordResult(db, final, [3, 2, 3, 2], true)
 }
 
+function seedOldEdition(db: Database): void {
+  const tournament = createTournament(db, tournamentCreateSchema.parse({
+    name: 'El Puig Champions League VIII', editionLabel: 'VIII', date: '2025-12-19', year: 2025,
+    status: 'finished', location: 'Institut Puig Castellar · Santa Coloma de Gramenet', startTime: '09:00',
+    durationGroupMin: 8, durationSemifinalMin: 12, durationFinalMin: 15, breakBetweenMin: 2, qualifiersPerGroup: 4,
+  }))
+  const group = createGroup(db, tournament.id, groupCreateSchema.parse({ name: 'Grupo A' }))
+  if (group.status !== 'created') throw new Error('No se pudo crear el grupo de la edición anterior.')
+  for (const name of ['Cumbres de Sal', 'Faros de Poniente', 'Ruedas de Plata', 'Ecos del Norte']) {
+    const team = createTeam(db, tournament.id, teamCreateSchema.parse({ name }))
+    if (team.status !== 'created') throw new Error(`No se pudo crear el equipo ${name} de la edición anterior.`)
+    const assignment = assignTeamToGroup(db, tournament.id, team.team.id, group.group.id)
+    if (assignment.status !== 'assigned') throw new Error(`No se pudo asignar el equipo ${name} de la edición anterior.`)
+  }
+  if (generateGroupCalendar(db, tournament.id).status !== 'generated') {
+    throw new Error('No se pudo generar el calendario de la edición anterior.')
+  }
+  const groupResults: readonly Result[] = [
+    [2, 0, 1, 2], [3, 1, 2, 0], [2, 1, 3, 1], [3, 0, 0, 2], [2, 0, 1, 3], [4, 1, 2, 1],
+  ]
+  for (const [index, match] of listMatches(db, tournament.id).entries()) {
+    recordResult(db, match, groupResults[index] ?? [1, 0, 0, 0], true)
+  }
+  if (generateKnockoutBracket(db, tournament.id).status !== 'generated') throw new Error('No se pudo generar el cuadro de la edición anterior.')
+  if (applyKnockoutPairings(db, tournament.id, { mode: 'classification' }).status !== 'applied') {
+    throw new Error('No se pudieron asignar los cruces de la edición anterior.')
+  }
+  const semifinals = listMatches(db, tournament.id).filter(match => match.stage === 'semifinal')
+  if (semifinals.length !== 2) throw new Error('El cuadro de la edición anterior no tiene dos semifinales.')
+  recordResult(db, semifinals[0]!, [2, 0, 1, 2], true)
+  recordResult(db, semifinals[1]!, [1, 3, 2, 1], true)
+  if (advanceKnockoutBracket(db, tournament.id).status !== 'advanced') throw new Error('No se pudo completar la final de la edición anterior.')
+  const final = listMatches(db, tournament.id).find(match => match.stage === 'final')
+  if (!final) throw new Error('No se encontró la final de la edición anterior.')
+  recordResult(db, final, [3, 2, 2, 1], true)
+}
+
 function seedTournament(db: Database, stage: DemoStage): void {
   const tournament = createTournament(db, tournamentCreateSchema.parse({
     name: 'El Puig Champions League IX',
@@ -256,7 +307,7 @@ function seedTournament(db: Database, stage: DemoStage): void {
   }
 }
 
-function seedDemo(stage: DemoStage): string {
+function seedDemo(stage: DemoStage, editions: DemoEditions = 1): string {
   assertDevelopment(process.env.NODE_ENV)
   const dotenv = loadDotEnv()
   assertDevelopment(dotenv.NODE_ENV)
@@ -278,6 +329,7 @@ function seedDemo(stage: DemoStage): string {
       client.pragma('foreign_keys = ON')
       migrate(db, { migrationsFolder: join(ROOT, 'server/database/migrations') })
       process.env.TOURNAMENT_TIMEZONE ??= dotenv.TOURNAMENT_TIMEZONE ?? 'Europe/Madrid'
+      if (editions === 2) seedOldEdition(db)
       seedTournament(db, stage)
       client.pragma(`application_id = ${DEMO_APPLICATION_ID}`)
     } finally {
@@ -299,9 +351,10 @@ function seedDemo(stage: DemoStage): string {
 
 if (import.meta.main) {
   try {
-    const stage = parseDemoStage(process.argv.slice(2))
-    const target = seedDemo(stage)
+    const { stage, editions } = parseDemoOptions(process.argv.slice(2))
+    const target = seedDemo(stage, editions)
     console.log(`Fase de demostración: ${stage}`)
+    console.log(`Ediciones de demostración: ${editions}`)
     console.log(`Base de datos de demostración creada: ${target}`)
     console.log('Para abrirla en PowerShell:')
     console.log(`  $env:DATABASE_PATH="${DEMO_PATH}"; npm run dev`)
