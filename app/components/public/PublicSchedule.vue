@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { MatchStage } from '../../../server/services/calendar'
 import type { PublicTournamentDto } from '../../../server/services/tournaments'
+import type { TeamLinkBuilder } from '../../utils/team-links'
 import { useLivePolling } from '../../composables/useLivePolling'
+import { usePublicTeamLink } from '../../composables/usePublicTeamLink'
 import { useRevisionMatches } from '../../composables/useRevisionMatches'
 import { useRevisionStandings } from '../../composables/useRevisionStandings'
 import { formatGroupLabel, groupSchedule, tournamentChampion, tournamentDate } from '../../utils/public-tournament'
@@ -16,6 +18,8 @@ const props = defineProps<{ tournament: PublicTournamentDto }>()
 const { data: live, offline } = useLivePolling(props.tournament.id, 12000)
 const { matches, offline: matchesOffline } = useRevisionMatches(props.tournament.id, () => live.value?.revision)
 const { standings, offline: standingsOffline } = useRevisionStandings(props.tournament.id, live)
+const teamLink = usePublicTeamLink()
+const teamLinkBuilder: TeamLinkBuilder = team => teamLink(team.id)
 
 const selectedStage = ref<MatchStage>('group')
 const selectedRound = ref<number | null>()
@@ -76,14 +80,14 @@ function groupLabel(groupId: number | null): string | undefined {
 
       <template v-if="activeStage === 'group'">
         <div v-if="roundMatches.length" class="grid gap-4 min-[900px]:grid-cols-2">
-          <MatchCard v-for="match in roundMatches" :key="match.id" :match="match" :group-name="groupLabel(match.groupId)" />
+          <MatchCard v-for="match in roundMatches" :key="match.id" :match="match" :group-name="groupLabel(match.groupId)" :team-link="teamLinkBuilder" />
         </div>
         <EmptyState v-else message="No hay partidos de grupo programados." />
       </template>
-      <TournamentFinal v-else-if="activeStage === 'final' && final" :match="final" :tournament="tournament" :champion="champion" />
+      <TournamentFinal v-else-if="activeStage === 'final' && final" :match="final" :tournament="tournament" :champion="champion" :team-link="teamLinkBuilder" />
       <div v-else-if="selectedPhase" class="space-y-4">
         <section v-for="(match, index) in selectedPhase.matches" :key="match.id" class="space-y-2">
-          <MatchCard :match="match" large />
+          <MatchCard :match="match" large :team-link="teamLinkBuilder" />
           <p v-if="activeStage === 'semifinal' && (match.homeLabel || match.awayLabel)" class="text-sm font-semibold text-muted">
             <span class="uppercase">Semifinal {{ index + 1 }}</span>
             · <span class="uppercase">{{ match.homeLabel }}</span>

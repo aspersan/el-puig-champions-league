@@ -8,6 +8,7 @@ import SectionHeader from '../components/ui/SectionHeader.vue'
 import { usePublicDirectory } from '../composables/usePublicDirectory'
 import { usePublicTeamRosters } from '../composables/usePublicTeamRosters'
 import { filterPublicTeams, groupNamesById } from '../utils/public-tournament'
+import { parseTeamHash } from '../utils/team-links'
 
 definePageMeta({ layout: false })
 useHead({ title: 'Jugadores · El Puig Champions League' })
@@ -36,7 +37,8 @@ let highlightTimer: ReturnType<typeof setTimeout> | undefined
 watch([() => route.hash, teams], ([hash, currentTeams]) => {
   clearTimeout(highlightTimer)
   highlightedTeamId.value = undefined
-  const team = currentTeams?.find(team => hash === `#equipo-${team.id}`)
+  const teamId = parseTeamHash(hash)
+  const team = teamId === null ? undefined : currentTeams?.find(team => team.id === teamId)
   if (!team) return
 
   const target = document.getElementById(`equipo-${team.id}`)

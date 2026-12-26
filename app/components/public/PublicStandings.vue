@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { PublicTournamentDto } from '../../../server/services/tournaments'
+import type { TeamLinkBuilder } from '../../utils/team-links'
 import { useLivePolling } from '../../composables/useLivePolling'
+import { usePublicTeamLink } from '../../composables/usePublicTeamLink'
 import { useRevisionStandings } from '../../composables/useRevisionStandings'
 import { formatGroupLabel, standingsSubtitle } from '../../utils/public-tournament'
 import EmptyState from '../ui/EmptyState.vue'
@@ -12,6 +14,8 @@ import StandingsTable from '../ui/StandingsTable.vue'
 const props = defineProps<{ tournament: PublicTournamentDto }>()
 const { data: live, offline } = useLivePolling(props.tournament.id, 12000)
 const { standings, offline: standingsOffline } = useRevisionStandings(props.tournament.id, live)
+const teamLink = usePublicTeamLink()
+const teamLinkBuilder: TeamLinkBuilder = team => teamLink(team.id)
 const groups = computed(() => standings.value?.data.groups)
 const liveGroupId = computed(() => live.value?.liveMatch?.stage === 'group' ? live.value.liveMatch.groupId : null)
 const provisional = computed(() => !!live.value?.liveMatch && standings.value?.provisionalMatchId === live.value.liveMatch.id)
@@ -44,7 +48,7 @@ const subtitle = computed(() => standingsSubtitle(
           <h2 :id="`grupo-${group.id}-title`" class="font-display text-3xl leading-none font-bold uppercase">{{ formatGroupLabel(group.name) }}</h2>
           <LiveBadge v-if="group.id === liveGroupId" />
         </header>
-        <StandingsTable :rows="group.rows" :caption="`Clasificación: ${formatGroupLabel(group.name)}`" />
+        <StandingsTable :rows="group.rows" :caption="`Clasificación: ${formatGroupLabel(group.name)}`" :team-link="teamLinkBuilder" />
       </section>
     </div>
   </div>

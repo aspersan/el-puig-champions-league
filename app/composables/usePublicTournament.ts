@@ -12,8 +12,10 @@ import {
 } from '../utils/public-tournament-selection'
 import { useCurrentTournament } from './useCurrentTournament'
 
-// Shared so the page and the public layout stay in sync when one of them selects an edition.
+// Shared so the page, layout and team links stay in sync when one of them selects an edition.
 const storedId = shallowRef<number | null>(null)
+const requestedId = shallowRef<number | null>(null)
+const selectionQuery = shallowRef<PublicTournamentQuery>({})
 
 const fallbackValues = new Map<string, string>()
 const fallbackStorage: StorageLike = {
@@ -30,12 +32,17 @@ function resolveStorage(): StorageLike {
   }
 }
 
+// Lightweight reader for team links: it reads the shared selection without creating another list instance.
+export function useSharedPublicTournamentQuery() {
+  return selectionQuery
+}
+
 export function usePublicTournament() {
   const current = useCurrentTournament()
   const route = useRoute()
   const router = useRouter()
 
-  const requestedId = shallowRef<number | null>(parsePublicTournamentId(route.query.torneo))
+  requestedId.value = parsePublicTournamentId(route.query.torneo)
   let storage: StorageLike = fallbackStorage
   let pendingNavigations = 0
 
@@ -53,6 +60,12 @@ export function usePublicTournament() {
     if (id === undefined || id === current.currentId.value) return {}
     return publicTournamentQuery(id)
   })
+
+  // Only publish the shared query once this instance has its tournament list, so a
+  // fresh page does not momentarily clear the selection for links already on screen.
+  watch([query, current.loading], ([value, loading]) => {
+    if (!loading) selectionQuery.value = value
+  }, { immediate: true, flush: 'sync' })
 
   onMounted(() => {
     storage = resolveStorage()
