@@ -20,12 +20,14 @@ import {
 import { tournamentResult } from '../../../../utils/admin-tournaments'
 import { groupTiebreaks, nextTiebreakChoice, tiebreakBracketWarning } from '../../../../utils/admin-tiebreak'
 import { formatGroupLabel, tournamentDate } from '../../../../utils/public-tournament'
+import { adminTeamPath, type TeamLinkBuilder } from '../../../../utils/team-links'
 
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Eliminatorias · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
 
 const tournamentId = String(useRoute().params.tournamentId)
 const settingsPath = `/admin/torneos/${tournamentId}`
+const teamLinkBuilder: TeamLinkBuilder = team => adminTeamPath(tournamentId, team.id)
 const {
   tournament, matches, standings, readiness, loading, missing, tournamentUnavailable, loadError, sessionExpired,
   saveState, saving, saveError, saveErrorCode, saveNotice, savingAction, load, save, clearSaveFeedback,
@@ -311,7 +313,7 @@ async function clearTiebreak() {
             <div class="grid min-w-0 gap-3 xl:grid-cols-2">
               <div v-for="(match, index) in round.matches" :key="match.id" class="min-w-0 space-y-1">
                 <h3 v-if="round.matches.length > 1" class="text-sm font-semibold text-muted">{{ knockoutMatchTitle(round.stage, index + 1) }}</h3>
-                <MatchCard :match="match" />
+                <MatchCard :match="match" :team-link="teamLinkBuilder" />
               </div>
             </div>
             <dl
