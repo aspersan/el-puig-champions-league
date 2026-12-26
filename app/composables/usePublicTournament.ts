@@ -12,6 +12,9 @@ import {
 } from '../utils/public-tournament-selection'
 import { useCurrentTournament } from './useCurrentTournament'
 
+// Shared so the page and the public layout stay in sync when one of them selects an edition.
+const storedId = shallowRef<number | null>(null)
+
 const fallbackValues = new Map<string, string>()
 const fallbackStorage: StorageLike = {
   getItem: key => fallbackValues.get(key) ?? null,
@@ -33,7 +36,6 @@ export function usePublicTournament() {
   const router = useRouter()
 
   const requestedId = shallowRef<number | null>(parsePublicTournamentId(route.query.torneo))
-  const storedId = shallowRef<number | null>(null)
   let storage: StorageLike = fallbackStorage
   let pendingNavigations = 0
 

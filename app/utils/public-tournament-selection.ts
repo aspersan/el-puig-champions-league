@@ -13,6 +13,13 @@ export interface PublicTournamentQuery {
   torneo?: string
 }
 
+export interface PublicTournamentLink {
+  path: string
+  query: Record<string, string>
+}
+
+export type PublicTournamentOption = Pick<PublicTournamentDto, 'id' | 'name' | 'year'>
+
 export interface PublicTournamentChoice {
   storedId: number | null
   query: PublicTournamentQuery
@@ -84,8 +91,14 @@ export function planPublicTournamentSelection(
   return { storedId: selectedId, query: publicTournamentQuery(selectedId) }
 }
 
+export function publicTournamentLink(path: string, selection: PublicTournamentQuery): PublicTournamentLink {
+  const query: Record<string, string> = {}
+  if (path !== '/directo' && selection.torneo !== undefined) query.torneo = selection.torneo
+  return { path, query }
+}
+
 export function publicTournamentOptionLabel(
-  tournament: Pick<PublicTournamentDto, 'id' | 'name' | 'year'>,
+  tournament: PublicTournamentOption,
   tournaments: readonly Pick<PublicTournamentDto, 'id' | 'name'>[],
 ): string {
   const duplicateName = tournaments.some(

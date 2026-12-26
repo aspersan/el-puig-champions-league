@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import AppIcon from '../components/ui/AppIcon.vue'
 import AppLogo from '../components/ui/AppLogo.vue'
+import { usePublicTournament } from '../composables/usePublicTournament'
 import type { AppIconName } from '../utils/app-icons'
+import { publicTournamentLink } from '../utils/public-tournament-selection'
 
 defineProps<{ year?: number; fullBleed?: boolean; stickyHeader?: boolean }>()
 
@@ -14,6 +16,14 @@ const links = [
   { to: '/clasificacion', label: 'Clasificación', icon: 'list-ordered' },
   { to: '/directo', label: 'En directo', icon: 'radio' },
 ] satisfies { to: string; label: string; icon: AppIconName }[]
+
+const { usePublicTournamentQuery } = usePublicTournament()
+const selectionQuery = usePublicTournamentQuery()
+const menuLinks = computed(() => links.map(link => ({
+  ...link,
+  path: link.to,
+  to: publicTournamentLink(link.to, selectionQuery.value),
+})))
 
 const menuOpen = ref(false)
 const menuButton = ref<HTMLButtonElement>()
@@ -52,12 +62,12 @@ function dismissMenu() {
         </NuxtLink>
         <nav aria-label="Navegación principal" class="ml-auto hidden items-center gap-1 xl:flex">
           <NuxtLink
-            v-for="link in links"
-            :key="link.to"
+            v-for="link in menuLinks"
+            :key="link.path"
             :to="link.to"
             exact-active-class="nav-current"
             class="nav-link flex min-h-11 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold whitespace-nowrap"
-            :class="{ 'text-success': link.to === '/directo' }"
+            :class="{ 'text-success': link.path === '/directo' }"
           >
             <AppIcon :name="link.icon" :size="16" /> {{ link.label }}
           </NuxtLink>
@@ -71,12 +81,12 @@ function dismissMenu() {
       >
         <div class="mx-auto grid max-w-shell gap-1 px-gutter py-4 lg:px-gutter-wide">
           <NuxtLink
-            v-for="link in links"
-            :key="link.to"
+            v-for="link in menuLinks"
+            :key="link.path"
             :to="link.to"
             exact-active-class="nav-current"
             class="nav-link flex min-h-11 items-center gap-2 border-l-2 px-3 font-semibold"
-            :class="{ 'text-success': link.to === '/directo' }"
+            :class="{ 'text-success': link.path === '/directo' }"
             @click="menuOpen = false"
           >
             <AppIcon :name="link.icon" :size="18" /> {{ link.label }}

@@ -4,6 +4,7 @@ import {
   clearStoredPublicTournamentId,
   parsePublicTournamentId,
   planPublicTournamentSelection,
+  publicTournamentLink,
   publicTournamentOptionLabel,
   publicTournamentQuery,
   readStoredPublicTournamentId,
@@ -104,6 +105,17 @@ describe('selection helpers', () => {
     expect(planPublicTournamentSelection(7, 7)).toEqual({ storedId: null, query: {} })
     expect(planPublicTournamentSelection(4, 7)).toEqual({ storedId: 4, query: { torneo: '4' } })
     expect(planPublicTournamentSelection(4, null)).toEqual({ storedId: 4, query: { torneo: '4' } })
+  })
+
+  it('carries the selection query on public links and keeps clean links clean', () => {
+    expect(publicTournamentLink('/jornadas', { torneo: '4' }))
+      .toEqual({ path: '/jornadas', query: { torneo: '4' } })
+    expect(publicTournamentLink('/equipos', {})).toEqual({ path: '/equipos', query: {} })
+  })
+
+  it('never carries the selection query on the live link', () => {
+    expect(publicTournamentLink('/directo', { torneo: '4' }))
+      .toEqual({ path: '/directo', query: {} })
   })
 
   it('appends the year only when two options share the same name', () => {
