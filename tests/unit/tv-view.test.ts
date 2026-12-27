@@ -3,7 +3,7 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { LiveStateDto } from '../../server/services/match-live'
 import {
   includesLiveGroupResult,
-  selectTvGroup,
+  orderTvGroups,
   selectTvUpcomingMatches,
   selectTvView,
   tvQualificationNote,
@@ -92,20 +92,58 @@ describe('TV upcoming matches', () => {
   })
 })
 
+describe('TV group order', () => {
+  const groups = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]
+
+  it('moves the live group first and keeps the other groups in their original order', () => {
+    expect(orderTvGroups(groups, 3).map(group => group.id)).toEqual([3, 1, 2, 4])
+  })
+
+  it('keeps the order when the live group is already first', () => {
+    const ordered = orderTvGroups(groups, 1)
+    expect(ordered.map(group => group.id)).toEqual([1, 2, 3, 4])
+    expect(ordered).not.toBe(groups)
+  })
+
+  it('returns an unchanged copy for a null or unknown live group', () => {
+    const noLive = orderTvGroups(groups, null)
+    expect(noLive.map(group => group.id)).toEqual([1, 2, 3, 4])
+    expect(noLive).not.toBe(groups)
+
+    const unknown = orderTvGroups(groups, 99)
+    expect(unknown.map(group => group.id)).toEqual([1, 2, 3, 4])
+    expect(unknown).not.toBe(groups)
+  })
+
+  it('handles empty, single and six-group lists', () => {
+    const empty: { id: number }[] = []
+    const emptyOrdered = orderTvGroups(empty, 1)
+    expect(emptyOrdered).toEqual([])
+    expect(emptyOrdered).not.toBe(empty)
+
+    const single = [{ id: 1 }]
+    expect(orderTvGroups(single, 1)).toEqual(single)
+    expect(orderTvGroups(single, null)).toEqual(single)
+
+    const six = Array.from({ length: 6 }, (_, index) => ({ id: index + 1 }))
+    expect(orderTvGroups(six, 4).map(group => group.id)).toEqual([4, 1, 2, 3, 5, 6])
+    expect(orderTvGroups(six, 6).map(group => group.id)).toEqual([6, 1, 2, 3, 4, 5])
+  })
+
+  it('does not mutate the input array', () => {
+    const input = [{ id: 1 }, { id: 2 }, { id: 3 }]
+    const ordered = orderTvGroups(input, 3)
+    expect(input.map(group => group.id)).toEqual([1, 2, 3])
+    expect(ordered.map(group => group.id)).toEqual([3, 1, 2])
+  })
+})
+
 describe('TV standings presentation', () => {
   it('requests provisional standings only for a live group-stage match with a group', () => {
     expect(includesLiveGroupResult(match)).toBe(true)
     expect(includesLiveGroupResult({ ...match, groupId: null })).toBe(false)
     expect(includesLiveGroupResult({ ...match, stage: 'semifinal' })).toBe(false)
     expect(includesLiveGroupResult(null)).toBe(false)
-  })
-
-  it('uses a valid manual selection, then the live group, then the first group', () => {
-    const groups = [{ id: 1 }, { id: 2 }, { id: 3 }]
-    expect(selectTvGroup(groups, 3, 2)).toBe(3)
-    expect(selectTvGroup(groups, 4, 2)).toBe(2)
-    expect(selectTvGroup(groups, null, null)).toBe(1)
-    expect(selectTvGroup([], null, 2)).toBeNull()
   })
 
   it('uses the configured starting round and number of qualifying places', () => {

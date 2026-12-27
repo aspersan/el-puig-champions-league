@@ -17,8 +17,6 @@ const props = defineProps<{ tournament: PublicTournamentDto }>()
 const { data: live, offline } = useLivePolling(props.tournament.id)
 const { matches, offline: matchesOffline } = useRevisionMatches(props.tournament.id, () => live.value?.revision)
 const { standings, offline: standingsOffline } = useRevisionStandings(props.tournament.id, live)
-const manualGroup = ref<number | null>(null)
-watch(() => live.value?.liveMatch?.id, () => { manualGroup.value = null })
 
 const view = computed(() => live.value ? selectTvView(live.value) : null)
 const split = computed(() => view.value === 'standings' || view.value === 'upcoming')
@@ -72,8 +70,6 @@ function groupLabel(groupId: number | null): string | undefined {
             :live-match="live.liveMatch"
             :provisional="provisional"
             :qualification-note="qualificationNote"
-            :manual-group="manualGroup"
-            @update:manual-group="manualGroup = $event"
           />
           <section v-else class="flex min-h-0 flex-1 flex-col gap-4 lg:gap-5">
             <h2 class="shrink-0 font-display text-4xl leading-none font-bold uppercase lg:text-5xl">Próximos partidos</h2>

@@ -25,14 +25,16 @@ export function includesLiveGroupResult(match: MatchDto | null): boolean {
   return match?.stage === 'group' && match.groupId !== null
 }
 
-export function selectTvGroup(
-  groups: readonly { id: number }[],
-  manuallySelected: number | null,
-  liveGroup: number | null,
-): number | null {
-  if (groups.some(group => group.id === manuallySelected)) return manuallySelected
-  if (groups.some(group => group.id === liveGroup)) return liveGroup
-  return groups[0]?.id ?? null
+export function orderTvGroups<T extends { id: number }>(
+  groups: readonly T[],
+  liveGroupId: number | null,
+): T[] {
+  if (liveGroupId === null) return [...groups]
+
+  const liveGroup = groups.find(group => group.id === liveGroupId)
+  if (!liveGroup) return [...groups]
+
+  return [liveGroup, ...groups.filter(group => group.id !== liveGroupId)]
 }
 
 type TvGroupOrder = {
