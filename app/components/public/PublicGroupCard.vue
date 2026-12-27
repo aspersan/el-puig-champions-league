@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { GroupDto } from '../../../server/services/groups'
+import { usePublicTeamLink } from '../../composables/usePublicTeamLink'
 import { formatGroupLabel, groupDisplayName } from '../../utils/public-tournament'
 import TeamBadge from '../ui/TeamBadge.vue'
+import TeamLink from '../ui/TeamLink.vue'
 
 defineProps<{ group: GroupDto; fixtureCount?: number }>()
+const teamLink = usePublicTeamLink()
 </script>
 
 <template>
@@ -22,8 +25,14 @@ defineProps<{ group: GroupDto; fixtureCount?: number }>()
     </header>
     <ul v-if="group.teams.length" class="divide-y divide-border/60 px-4 sm:px-5">
       <li v-for="team in group.teams" :key="team.id" class="flex items-center gap-3 py-2.5">
-        <TeamBadge :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" size="medium-large" decorative lazy />
-        <span class="min-w-0 font-display text-xl leading-tight font-bold wrap-anywhere uppercase">{{ team.name }}</span>
+        <TeamLink
+          :to="teamLink(team.id)"
+          :name="team.name"
+          class="flex min-w-0 items-center gap-3"
+          name-class="min-w-0 font-display text-xl leading-tight font-bold wrap-anywhere uppercase"
+        >
+          <TeamBadge :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" size="medium-large" decorative lazy />
+        </TeamLink>
       </li>
     </ul>
     <p v-else class="px-4 py-5 text-sm text-muted sm:px-5">Todavía no hay equipos en este grupo.</p>

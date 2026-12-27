@@ -8,6 +8,7 @@ import {
   homeChampion,
   homePlayerCount,
   homeTitleLines,
+  filterPublicTeams,
   standingsSubtitle,
   tournamentChampion,
   tournamentDate,
@@ -147,5 +148,39 @@ describe('public home', () => {
     expect(homeChampion([{ ...final, status: 'scheduled' }], 'Anterior')).toBeNull()
     expect(homeChampion([{ ...final, homeTeam: null }], 'Anterior')).toBeNull()
     expect(homeChampion([final], 'Anterior')).toBe('Cometas de Ópalo')
+  })
+})
+
+describe('public team filter', () => {
+  const teams = [
+    { id: 1, name: 'Cometas de Ópalo', cycle: 'DAW 2', groupId: 2, playerCount: 7 },
+    { id: 2, name: 'Aurora Norte', cycle: 'CFGS', groupId: 3, playerCount: 5 },
+    { id: 3, name: 'Prisma', cycle: null, groupId: null, playerCount: 0 },
+  ]
+  const groups = [{ id: 2, name: 'Grupo B' }, { id: 3, name: 'C' }]
+
+  it('keeps the original order for a blank query and returns nothing when there is no match', () => {
+    expect(filterPublicTeams(teams, '')).toEqual(teams)
+    expect(filterPublicTeams(teams, '   ')).toEqual(teams)
+    expect(filterPublicTeams(teams, 'inexistente')).toEqual([])
+  })
+
+  it('matches team names ignoring case, accents and extra whitespace', () => {
+    expect(filterPublicTeams(teams, 'opalo')).toEqual([teams[0]])
+    expect(filterPublicTeams(teams, '  COMETAS   de ópalo ')).toEqual([teams[0]])
+    expect(filterPublicTeams(teams, 'óPALO')).toEqual([teams[0]])
+  })
+
+  it('matches cycle, group label and player names only when they are supplied', () => {
+    expect(filterPublicTeams(teams, 'daw', { groups })).toEqual([teams[0]])
+    expect(filterPublicTeams(teams, 'grupo b', { groups })).toEqual([teams[0]])
+    expect(filterPublicTeams(teams, 'b', { groups })).toEqual([teams[0]])
+    expect(filterPublicTeams(teams, 'grupo c', { groups })).toEqual([teams[1]])
+    expect(filterPublicTeams(teams, 'b')).toEqual([])
+
+    const playerNames = new Map([[2, 'Nerea Solís']])
+    expect(filterPublicTeams(teams, 'nerea', { groups, playerNames })).toEqual([teams[1]])
+    expect(filterPublicTeams(teams, 'solís', { groups, playerNames })).toEqual([teams[1]])
+    expect(filterPublicTeams(teams, 'nerea', { groups })).toEqual([])
   })
 })

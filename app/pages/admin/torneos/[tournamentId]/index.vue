@@ -29,7 +29,7 @@ const {
 const form = ref<ReturnType<typeof tournamentForm>>()
 const baseline = shallowRef<TournamentDto>()
 const validation = ref<ReturnType<typeof describeTournamentIssues>>()
-const dialog = ref<'delete' | 'finish'>()
+const dialog = ref<'delete' | 'finish' | 'reopen'>()
 const dirty = computed(() => !!form.value && !!baseline.value && tournamentFormChanged(form.value, baseline.value))
 const disabled = computed(() => !tournament.value || loading.value || saving.value || !!loadError.value)
 const knockoutLocked = computed(() => matches.value?.some(match => match.stage !== 'group') ?? false)
@@ -112,6 +112,15 @@ async function finish() {
   cancelDialog()
   await load()
 }
+
+async function reopen() {
+  if (disabled.value || tournament.value?.status !== 'finished' || dialog.value !== 'reopen') return
+  const edition = await save({ action: 'reopen' })
+  if (!edition || !('id' in edition)) return
+
+  cancelDialog()
+  await load()
+}
 </script>
 
 <template>
@@ -154,6 +163,12 @@ async function finish() {
               aria-haspopup="dialog" @click="openDialog('finish')"
             >Finalizar torneo</AppButton>
           </template>
+          <template v-else-if="tournament.status === 'finished'">
+            <AppButton
+              variant="secondary" icon="rotate-ccw" :disabled="disabled"
+              aria-haspopup="dialog" @click="openDialog('reopen')"
+            >Reabrir torneo</AppButton>
+          </template>
         </section>
 
         <AdminTournamentForm
@@ -183,6 +198,16 @@ async function finish() {
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" icon="x" :disabled="saving" @click="cancelDialog">Cancelar</AppButton>
           <AppButton icon="flag" :disabled="disabled || !!closeBlock || dirty" @click="finish">{{ saving ? 'Guardando…' : 'Finalizar torneo' }}</AppButton>
+        </div>
+      </div>
+    </AdminDialog>
+    <AdminDialog v-else-if="dialog === 'reopen'" title="Reabrir torneo" :busy="saving" @cancel="cancelDialog">
+      <div class="space-y-4">
+        <p>¿Reabrir el torneo? Volverá a estar «En curso» y podrás finalizarlo de nuevo.</p>
+        <p v-if="saveAction === 'reopen' && saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="cancelDialog">Cancelar</AppButton>
+          <AppButton variant="secondary" icon="rotate-ccw" :disabled="disabled" @click="reopen">{{ saving ? 'Guardando…' : 'Reabrir torneo' }}</AppButton>
         </div>
       </div>
     </AdminDialog>

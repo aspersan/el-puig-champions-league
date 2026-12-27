@@ -3,16 +3,32 @@ import type { MatchDto } from '../../../server/services/calendar'
 import type { PublicTournamentDto } from '../../../server/services/tournaments'
 import { inicio } from '../../content/inicio'
 import { homeTitleLines, tournamentDate } from '../../utils/public-tournament'
+import {
+  publicTournamentLink,
+  type PublicTournamentOption,
+  type PublicTournamentQuery,
+} from '../../utils/public-tournament-selection'
 import AppIcon from '../ui/AppIcon.vue'
 import PublicHomeLive from './PublicHomeLive.vue'
 import PublicHomeMedia from './PublicHomeMedia.vue'
+import PublicTournamentSelector from './PublicTournamentSelector.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   tournament?: PublicTournamentDto
   liveMatch?: MatchDto | null
   group?: string
   liveStale: boolean
-}>()
+  tournaments?: readonly PublicTournamentOption[]
+  selectedTournamentId?: number | null
+  selectionQuery?: PublicTournamentQuery
+}>(), {
+  tournaments: () => [],
+  selectionQuery: () => ({}),
+})
+const emit = defineEmits<{ selectTournament: [id: number] }>()
+const showSelector = computed(() =>
+  props.tournaments.length > 1 && props.selectedTournamentId !== undefined && props.selectedTournamentId !== null,
+)
 const imageSettled = ref(false)
 const imageFailed = ref(false)
 const title = computed(() => homeTitleLines(props.tournament?.name || inicio.fallbackTitle))
@@ -54,8 +70,15 @@ const showPlace = computed(() => location.value?.toLocaleLowerCase('es-ES') !== 
             <span v-if="location" class="min-w-0">{{ location }}</span>
           </p>
         </div>
-        <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <NuxtLink to="/jornadas" class="action-surface inline-flex min-h-12 items-center justify-center gap-2 rounded-panel border border-transparent bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary/85">
+        <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <PublicTournamentSelector
+            v-if="showSelector"
+            :tournaments="props.tournaments"
+            :model-value="props.selectedTournamentId ?? 0"
+            class="w-full min-w-0 sm:w-auto sm:max-w-xs"
+            @update:model-value="emit('selectTournament', $event)"
+          />
+          <NuxtLink :to="publicTournamentLink('/jornadas', props.selectionQuery)" class="action-surface inline-flex min-h-12 items-center justify-center gap-2 rounded-panel border border-transparent bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary/85">
             Ver jornadas <AppIcon name="arrow-right" :size="18" />
           </NuxtLink>
           <NuxtLink

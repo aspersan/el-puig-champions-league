@@ -3,14 +3,15 @@ import PublicHomeHero from '../components/public/PublicHomeHero.vue'
 import PublicTournamentStats from '../components/public/PublicTournamentStats.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import ErrorState from '../components/ui/ErrorState.vue'
-import { useCurrentTournament } from '../composables/useCurrentTournament'
+import { usePublicTournament } from '../composables/usePublicTournament'
 import { usePublicHome } from '../composables/usePublicHome'
 import { formatGroupLabel, homeChampion, homePlayerCount } from '../utils/public-tournament'
 
 definePageMeta({ layout: false })
 useHead({ title: 'El Puig Champions League' })
 
-const { tournament, loading, failed, loadTournament } = useCurrentTournament()
+const { tournament, tournaments, selectedId, select, loading, failed, loadTournament, usePublicTournamentQuery } = usePublicTournament()
+const selectionQuery = usePublicTournamentQuery()
 const { teams, groups, matches, live, liveFailed, disconnected } = usePublicHome(() => tournament.value?.id)
 const liveStale = computed(() => liveFailed.value || disconnected.value)
 const liveGroup = computed(() => {
@@ -32,7 +33,16 @@ function refreshStats() {
 
 <template>
   <NuxtLayout name="public" :year="tournament?.year ?? undefined" full-bleed>
-    <PublicHomeHero :tournament="tournament" :live-match="live?.liveMatch" :group="liveGroup" :live-stale="liveStale" />
+    <PublicHomeHero
+      :tournament="tournament"
+      :tournaments="tournaments"
+      :selected-tournament-id="selectedId"
+      :selection-query="selectionQuery"
+      :live-match="live?.liveMatch"
+      :group="liveGroup"
+      :live-stale="liveStale"
+      @select-tournament="select"
+    />
     <div class="mx-auto max-w-shell space-y-4 px-gutter pt-4 pb-8 lg:px-gutter-wide lg:pb-12">
       <p v-if="(tournament && (liveStale || partialFailure)) || disconnected" role="status" class="text-sm text-muted">
         Sin conexión · reintentando

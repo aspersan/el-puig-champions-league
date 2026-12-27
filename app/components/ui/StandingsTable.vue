@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import type { StandingsRowDto } from '../../../server/services/tournament-standings'
+import type { TeamLinkBuilder } from '../../utils/team-links'
 import TeamBadge from './TeamBadge.vue'
+import TeamLink from './TeamLink.vue'
 
 defineProps<{
   rows: readonly StandingsRowDto[]
   caption?: string
+  teamLink?: TeamLinkBuilder
 }>()
 
 const columns = [
@@ -56,13 +59,15 @@ const columns = [
           </td>
           <th scope="row" class="sticky left-10 z-10 border-r border-r-border bg-(--row-bg) px-2 py-2 text-left">
             <span class="flex items-center gap-2">
-              <TeamBadge :name="row.team.name" :src="row.team.badgePath" :shirt-color="row.team.shirtColor" size="small" decorative />
-              <span class="min-w-0">
-                <span class="line-clamp-3 font-display text-base leading-tight font-bold wrap-anywhere uppercase sm:line-clamp-none">
-                  {{ row.team.name }}
-                </span>
-                <span v-if="row.qualifies" class="sr-only"> (puesto de clasificación)</span>
-              </span>
+              <TeamLink
+                :to="teamLink?.(row.team)"
+                :name="row.team.name"
+                class="flex min-w-0 items-center gap-2"
+                name-class="min-w-0 line-clamp-3 font-display text-base leading-tight font-bold wrap-anywhere uppercase sm:line-clamp-none"
+              >
+                <TeamBadge :name="row.team.name" :src="row.team.badgePath" :shirt-color="row.team.shirtColor" size="small" decorative />
+              </TeamLink>
+              <span v-if="row.qualifies" class="sr-only"> (puesto de clasificación)</span>
             </span>
           </th>
           <td

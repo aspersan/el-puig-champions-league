@@ -2,12 +2,19 @@
 import AppIcon from '../ui/AppIcon.vue'
 import type { MatchDto } from '../../../server/services/calendar'
 import type { PublicTournamentDto } from '../../../server/services/tournaments'
+import type { TeamLinkBuilder } from '../../utils/team-links'
 import { estimatedMatchTime, matchSideName } from '../../utils/match-display'
 import { tournamentDate } from '../../utils/public-tournament'
 import LiveBadge from '../ui/LiveBadge.vue'
 import TeamBadge from '../ui/TeamBadge.vue'
+import TeamLink from '../ui/TeamLink.vue'
 
-const props = defineProps<{ match: MatchDto; tournament: PublicTournamentDto; champion: string | null }>()
+const props = defineProps<{
+  match: MatchDto
+  tournament: PublicTournamentDto
+  champion: string | null
+  teamLink?: TeamLinkBuilder
+}>()
 const scheduled = computed(() => props.match.status === 'scheduled')
 const time = computed(() => props.match.status !== 'finished'
   ? estimatedMatchTime(props.match.scheduledAt, 'Europe/Madrid')
@@ -40,21 +47,22 @@ const sides = computed(() => [
           :class="index === 0 ? 'md:order-1' : 'md:order-3'"
         >
           <span class="sr-only">{{ side }}:</span>
-          <TeamBadge
-            v-if="team"
-            :name="team.name"
-            :src="team.badgePath"
-            :shirt-color="team.shirtColor"
-            size="large"
-            class="sm:size-24 sm:text-4xl lg:size-32"
-            decorative
-          />
-          <p
-            class="font-display text-2xl leading-tight font-bold wrap-anywhere uppercase sm:text-4xl"
-            :class="{ 'text-muted': !team }"
+          <TeamLink
+            :to="team ? teamLink?.(team) : undefined"
+            :name="matchSideName(team, label)"
+            class="flex min-w-0 flex-col items-center gap-3"
+            :name-class="['font-display text-2xl leading-tight font-bold wrap-anywhere uppercase sm:text-4xl', { 'text-muted': !team }]"
           >
-            {{ matchSideName(team, label) }}
-          </p>
+            <TeamBadge
+              v-if="team"
+              :name="team.name"
+              :src="team.badgePath"
+              :shirt-color="team.shirtColor"
+              size="large"
+              class="sm:size-24 sm:text-4xl lg:size-32"
+              decorative
+            />
+          </TeamLink>
         </div>
         <div class="col-span-2 space-y-3 md:order-2 md:col-span-1">
           <p class="font-display text-6xl leading-none font-bold whitespace-nowrap tabular-nums sm:text-8xl lg:text-9xl">

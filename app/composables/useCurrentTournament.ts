@@ -1,26 +1,32 @@
-import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import type { PublicTournamentDto } from '../../server/services/tournaments'
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import type { PublicTournamentListDto } from '../../server/services/tournaments'
 import { useApi } from './useApi'
 
 export function useCurrentTournament() {
   const api = useApi()
-  const tournament = shallowRef<PublicTournamentDto>()
+  const list = shallowRef<PublicTournamentListDto>()
   const loading = ref(true)
   const failed = ref(false)
   const request = new AbortController()
 
+  const tournaments = computed(() => list.value?.tournaments ?? [])
+  const currentId = computed(() => list.value?.current ?? null)
+  const tournament = computed(() => {
+    const id = currentId.value
+    return id === null ? undefined : tournaments.value.find(item => item.id === id)
+  })
+
   async function loadTournament() {
     loading.value = true
     failed.value = false
-    const result = await api<{ current: number | null; tournaments: PublicTournamentDto[] }>('/api/tournaments', {
+    const result = await api<PublicTournamentListDto>('/api/tournaments', {
       signal: request.signal,
       timeout: 10000,
     })
     if (request.signal.aborted) return
 
     if (result.ok) {
-      const { current, tournaments } = result.data
-      tournament.value = tournaments.find(item => item.id === current)
+      list.value = result.data
     } else {
       failed.value = true
     }
@@ -30,5 +36,5 @@ export function useCurrentTournament() {
   onMounted(loadTournament)
   onUnmounted(() => request.abort())
 
-  return { tournament, loading, failed, loadTournament }
+  return { tournament, tournaments, currentId, loading, failed, loadTournament }
 }

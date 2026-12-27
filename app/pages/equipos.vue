@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PublicSearchField from '../components/public/PublicSearchField.vue'
 import PublicTeamCard from '../components/public/PublicTeamCard.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
@@ -7,12 +8,14 @@ import LoadingState from '../components/ui/LoadingState.vue'
 import SectionHeader from '../components/ui/SectionHeader.vue'
 import { usePublicDirectory } from '../composables/usePublicDirectory'
 import { usePublicTeamRosters } from '../composables/usePublicTeamRosters'
-import { groupNamesById } from '../utils/public-tournament'
+import { filterPublicTeams, groupNamesById } from '../utils/public-tournament'
 
 definePageMeta({ layout: false })
 useHead({ title: 'Equipos · El Puig Champions League' })
 const { tournament, tournamentId, data, related, loading, failed, retry } = usePublicDirectory('teams')
 const groupNames = computed(() => groupNamesById(related.value?.groups))
+const query = ref('')
+const filtered = computed(() => filterPublicTeams(data.value?.teams ?? [], query.value, { groups: related.value?.groups }))
 const subtitle = computed(() => {
   const count = data.value?.teams.length
   if (!count) return 'Conoce a los equipos de esta edición.'
@@ -82,12 +85,14 @@ function selectView(nextView: TeamView) {
           </button>
         </div>
       </div>
+      <PublicSearchField v-if="data?.teams.length" v-model="query" label="Buscar por equipo, grupo o ciclo" class="max-w-sm" />
       <LoadingState v-if="loading" message="Cargando los equipos…" />
       <ErrorState v-else-if="failed" message="No se han podido cargar los equipos." retryable @retry="retry" />
       <EmptyState v-else-if="!tournament" message="No hay ningún torneo publicado." />
       <EmptyState v-else-if="!data?.teams.length" message="Todavía no hay equipos publicados." />
+      <EmptyState v-else-if="!filtered.length" message="No hay equipos que coincidan con la búsqueda." />
       <ul v-else class="grid items-stretch" :class="view === 'grid' ? 'gap-4 sm:grid-cols-2 xl:grid-cols-4' : 'gap-2.5'">
-        <li v-for="team in data.teams" :key="team.id" class="min-w-0">
+        <li v-for="team in filtered" :key="team.id" class="min-w-0">
           <PublicTeamCard
             :team="team"
             :group-name="team.groupId === null ? undefined : groupNames.get(team.groupId)"

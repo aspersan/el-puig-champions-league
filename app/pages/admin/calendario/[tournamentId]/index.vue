@@ -12,6 +12,7 @@ import ErrorState from '../../../../components/ui/ErrorState.vue'
 import LoadingState from '../../../../components/ui/LoadingState.vue'
 import SectionHeader from '../../../../components/ui/SectionHeader.vue'
 import TeamBadge from '../../../../components/ui/TeamBadge.vue'
+import TeamLink from '../../../../components/ui/TeamLink.vue'
 import { useAdminCalendar } from '../../../../composables/useAdminCalendar'
 import { confirmDiscardTeamChanges, useTeamDraftGuard } from '../../../../composables/useAdminTeams'
 import {
@@ -21,6 +22,7 @@ import {
 } from '../../../../utils/admin-calendar'
 import { matchSideName } from '../../../../utils/match-display'
 import { formatGroupLabel } from '../../../../utils/public-tournament'
+import { adminTeamPath } from '../../../../utils/team-links'
 
 definePageMeta({ layout: false, key: route => route.path })
 useHead({ title: 'Calendario · El Puig Champions League', meta: [{ name: 'robots', content: 'noindex' }] })
@@ -296,16 +298,19 @@ async function saveTime() {
                   <p v-else class="text-muted">{{ kickoffLabel(match.scheduledAt, tournament.date) }}</p>
                 </div>
                 <div class="grid min-w-0 gap-2 sm:grid-cols-2">
-                  <div
+                  <TeamLink
                     v-for="{ team, label, side } in [
                       { team: match.homeTeam, label: match.homeLabel, side: 'home' },
                       { team: match.awayTeam, label: match.awayLabel, side: 'away' },
                     ]"
-                    :key="side" class="flex min-w-0 items-center gap-2"
+                    :key="side"
+                    :to="team ? adminTeamPath(tournamentId, team.id) : undefined"
+                    :name="matchSideName(team, label)"
+                    class="flex min-w-0 items-center gap-2"
+                    :name-class="['min-w-0 font-semibold wrap-anywhere', { uppercase: team !== null }]"
                   >
                     <TeamBadge v-if="team" :name="team.name" :src="team.badgePath" :shirt-color="team.shirtColor" size="small" decorative />
-                    <span class="min-w-0 font-semibold wrap-anywhere" :class="{ uppercase: team }">{{ matchSideName(team, label) }}</span>
-                  </div>
+                  </TeamLink>
                 </div>
                 <div class="space-y-1">
                   <p class="text-sm font-semibold" :class="match.status === 'live' ? 'text-success' : 'text-muted'">{{ statusLabels[match.status] }}</p>
