@@ -5,7 +5,7 @@ import type { PublicTournamentDto } from '../../server/services/tournaments'
 
 export function selectTvView(state: Pick<LiveStateDto, 'display' | 'liveMatch'>) {
   if (!state.liveMatch) return 'waiting'
-  if (state.display.mode === 'full') return 'full'
+  if (state.display.mode === 'full' || state.display.mode === 'champion') return 'full'
   return state.display.panel
 }
 
