@@ -3,7 +3,12 @@ import type { TvDisplayState } from '../../../server/validation/tv-display'
 import { useApi } from '../../composables/useApi'
 import AppButton from '../ui/AppButton.vue'
 
-const props = defineProps<{ tournamentId: number; revision: number; display: TvDisplayState }>()
+const props = defineProps<{
+  tournamentId: number
+  revision: number
+  display: TvDisplayState
+  championAvailable: boolean
+}>()
 
 type SavedDisplay = { display: TvDisplayState; revision: number }
 const api = useApi()
@@ -103,19 +108,27 @@ onUnmounted(() => {
           :aria-disabled="saving || undefined"
           @click="save({ mode: 'split' })"
         />
+        <AppButton
+          v-if="championAvailable || displayedControls.mode === 'champion'"
+          icon-only icon="trophy" aria-label="Mostrar el campeón" title="Mostrar el campeón"
+          :variant="displayedControls.mode === 'champion' ? 'primary' : 'secondary'"
+          :aria-pressed="displayedControls.mode === 'champion'"
+          :aria-disabled="saving || undefined"
+          @click="save({ mode: 'champion' })"
+        />
       </div>
       <div role="group" aria-label="Panel de pantalla" class="flex flex-wrap gap-1">
         <AppButton
           icon-only icon="list-ordered" aria-label="Clasificación" title="Clasificación"
-          :variant="displayedControls.panel === 'standings' ? 'primary' : 'secondary'"
-          :aria-pressed="displayedControls.panel === 'standings'"
+          :variant="displayedControls.panel === 'standings' && displayedControls.mode !== 'champion' ? 'primary' : 'secondary'"
+          :aria-pressed="displayedControls.panel === 'standings' && displayedControls.mode !== 'champion'"
           :aria-disabled="saving || undefined"
           @click="save({ panel: 'standings' })"
         />
         <AppButton
           icon-only icon="calendar-clock" aria-label="Próximos partidos" title="Próximos partidos"
-          :variant="displayedControls.panel === 'upcoming' ? 'primary' : 'secondary'"
-          :aria-pressed="displayedControls.panel === 'upcoming'"
+          :variant="displayedControls.panel === 'upcoming' && displayedControls.mode !== 'champion' ? 'primary' : 'secondary'"
+          :aria-pressed="displayedControls.panel === 'upcoming' && displayedControls.mode !== 'champion'"
           :aria-disabled="saving || undefined"
           @click="save({ panel: 'upcoming' })"
         />

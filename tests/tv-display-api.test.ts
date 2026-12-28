@@ -43,6 +43,12 @@ const UPDATED_DISPLAY = {
   showNextMatchPopup: true,
 }
 
+const CHAMPION_DISPLAY = {
+  mode: 'champion',
+  panel: 'standings',
+  showNextMatchPopup: false,
+}
+
 const originalEnv = {
   ADMIN_PASSWORD_HASH: process.env.ADMIN_PASSWORD_HASH,
   SESSION_SECRET: process.env.SESSION_SECRET,
@@ -315,23 +321,25 @@ describe('display admin guard', () => {
       401,
       'unauthorized',
     )
-    await expectApiError(
-      await request(displayPath(tournamentId), {
-        method: 'PUT',
-        body: JSON.stringify(UPDATED_DISPLAY),
-      }),
-      401,
-      'unauthorized',
-    )
-    await expectApiError(
-      await adminRequest(displayPath(tournamentId), {
-        method: 'PUT',
-        body: JSON.stringify(UPDATED_DISPLAY),
-        origin: FOREIGN_ORIGIN,
-      }),
-      403,
-      'forbidden_origin',
-    )
+    for (const display of [UPDATED_DISPLAY, CHAMPION_DISPLAY]) {
+      await expectApiError(
+        await request(displayPath(tournamentId), {
+          method: 'PUT',
+          body: JSON.stringify(display),
+        }),
+        401,
+        'unauthorized',
+      )
+      await expectApiError(
+        await adminRequest(displayPath(tournamentId), {
+          method: 'PUT',
+          body: JSON.stringify(display),
+          origin: FOREIGN_ORIGIN,
+        }),
+        403,
+        'forbidden_origin',
+      )
+    }
 
     expect(databaseSnapshot(tournamentId)).toBe(before)
 
@@ -402,6 +410,23 @@ describe('PUT admin display', () => {
     expect(row.updatedAt).not.toBe(OLD_UPDATED_AT)
   })
 
+  it('accepts and returns a champion display', async () => {
+    const tournamentId = insertTournament({ revision: 0, updatedAt: OLD_UPDATED_AT })
+    const response = await putDisplay(tournamentId, CHAMPION_DISPLAY)
+
+    expect(response.status).toBe(200)
+    expectNoStore(response)
+    expect(await response.json()).toEqual({
+      display: CHAMPION_DISPLAY,
+      revision: 1,
+    })
+
+    const row = requireTournamentRow(tournamentId)
+
+    expect(row.tvDisplayState).toBe(JSON.stringify(CHAMPION_DISPLAY))
+    expect(row.revision).toBe(1)
+  })
+
   it('keeps the revision and updatedAt when the state is identical', async () => {
     const tournamentId = insertTournament({
       revision: 6,
@@ -445,6 +470,22 @@ describe('PUT admin display', () => {
       {
         body: { mode: 'full', panel: 'standings' },
         paths: ['showNextMatchPopup'],
+      },
+      {
+        body: { mode: 'champion', showNextMatchPopup: false },
+        paths: ['panel'],
+      },
+      {
+        body: { mode: 'champion', panel: 'standings' },
+        paths: ['showNextMatchPopup'],
+      },
+      {
+        body: {
+          mode: 'podium',
+          panel: 'standings',
+          showNextMatchPopup: false,
+        },
+        paths: ['mode'],
       },
       {
         body: {
@@ -594,6 +635,26 @@ describe('public live display', () => {
     expect(currentResponse.status).toBe(200)
     expectNoStore(currentResponse)
     expect(await currentResponse.json()).toEqual({ changed: false })
+  })
+
+  it('exposes a champion display through the public live endpoint', async () => {
+    const tournamentId = insertTournament({
+      status: 'in_progress',
+      revision: 4,
+    })
+
+    const putResponse = await putDisplay(tournamentId, CHAMPION_DISPLAY)
+    expect(putResponse.status).toBe(200)
+
+    const response = await request(`/api/tournaments/${tournamentId}/live`)
+    expect(response.status).toBe(200)
+    expectNoStore(response)
+
+    const body = (await response.json()) as LiveStateBody
+
+    expect(body.display).toEqual(CHAMPION_DISPLAY)
+    expect(body.display.mode).toBe('champion')
+    expect(body.revision).toBe(5)
   })
 
   it('hides draft tournaments with the same 404 as a missing tournament', async () => {

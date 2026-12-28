@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const tvDisplayStateSchema = z.strictObject({
-  mode: z.enum(['full', 'split']),
+  mode: z.enum(['full', 'split', 'champion']),
   panel: z.enum(['standings', 'upcoming']),
   showNextMatchPopup: z.boolean(),
 })

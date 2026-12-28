@@ -4,10 +4,16 @@ import { useLivePolling } from '../../composables/useLivePolling'
 import { useRevisionMatches } from '../../composables/useRevisionMatches'
 import { useRevisionStandings } from '../../composables/useRevisionStandings'
 import { formatGroupLabel } from '../../utils/public-tournament'
-import { selectTvUpcomingMatches, selectTvView, tvQualificationNote } from '../../utils/tv-view'
+import {
+  deriveTvChampion,
+  selectTvUpcomingMatches,
+  selectTvView,
+  tvQualificationNote,
+} from '../../utils/tv-view'
 import EmptyState from '../ui/EmptyState.vue'
 import LoadingState from '../ui/LoadingState.vue'
 import MatchCard from '../ui/MatchCard.vue'
+import TvChampion from './TvChampion.vue'
 import TvDisplayControls from './TvDisplayControls.vue'
 import TvNextMatch from './TvNextMatch.vue'
 import TvScoreboard from './TvScoreboard.vue'
@@ -18,7 +24,8 @@ const { data: live, offline } = useLivePolling(props.tournament.id)
 const { matches, offline: matchesOffline } = useRevisionMatches(props.tournament.id, () => live.value?.revision)
 const { standings, offline: standingsOffline } = useRevisionStandings(props.tournament.id, live)
 
-const view = computed(() => live.value ? selectTvView(live.value) : null)
+const champion = computed(() => deriveTvChampion(matches.value))
+const view = computed(() => live.value ? selectTvView(live.value, champion.value) : null)
 const split = computed(() => view.value === 'standings' || view.value === 'upcoming')
 const upcomingMatches = computed(() => selectTvUpcomingMatches(matches.value, live.value?.liveMatch?.id))
 const groups = computed(() => standings.value?.data.groups)
@@ -45,8 +52,14 @@ function groupLabel(groupId: number | null): string | undefined {
         :tournament-id="tournament.id"
         :revision="live.revision"
         :display="live.display"
+        :champion-available="champion !== null"
+      />
+      <TvChampion
+        v-if="view === 'champion' && champion"
+        :champion="champion"
       />
       <div
+        v-else
         :class="split
           ? 'grid min-h-0 flex-1 gap-y-6 min-[900px]:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] min-[900px]:grid-rows-[minmax(0,1fr)_auto] min-[900px]:gap-y-0 min-[900px]:overflow-hidden'
           : 'flex min-h-0 flex-1 flex-col min-[900px]:overflow-y-auto'"

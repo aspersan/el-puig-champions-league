@@ -13,7 +13,10 @@ import {
 } from '../server/services/tv-display'
 import { updateTournament } from '../server/services/tournaments'
 import { tournamentUpdateSchema } from '../server/validation/tournament'
-import type { TvDisplayState } from '../server/validation/tv-display'
+import {
+  tvDisplayStateSchema,
+  type TvDisplayState,
+} from '../server/validation/tv-display'
 import {
   createTestDatabase,
   destroyTestDatabase,
@@ -28,6 +31,12 @@ const SPLIT_DISPLAY: TvDisplayState = {
   mode: 'split',
   panel: 'upcoming',
   showNextMatchPopup: true,
+}
+
+const CHAMPION_DISPLAY: TvDisplayState = {
+  mode: 'champion',
+  panel: 'standings',
+  showNextMatchPopup: false,
 }
 
 let testDatabase: TestDatabase
@@ -121,12 +130,32 @@ describe('getTvDisplayState', () => {
   })
 
   it.each([
+    [DEFAULT_DISPLAY_JSON, DEFAULT_TV_DISPLAY_STATE],
+    [
+      '{"mode":"split","panel":"upcoming","showNextMatchPopup":true}',
+      SPLIT_DISPLAY,
+    ],
+  ])(
+    'still parses a previously stored full or split state (%s)',
+    (storedValue, expectedDisplay) => {
+      const tournamentId = insertTournament({ revision: 2 })
+      setStoredDisplay(tournamentId, storedValue)
+
+      expect(getTvDisplayState(db, tournamentId)).toEqual({
+        display: expectedDisplay,
+        revision: 2,
+      })
+    },
+  )
+
+  it.each([
     'not-json',
     'null',
     '[]',
     '{}',
     '{"mode":"full","panel":"standings"}',
     '{"mode":"wide","panel":"standings","showNextMatchPopup":false}',
+    '{"mode":"podium","panel":"standings","showNextMatchPopup":false}',
     '{"mode":"full","panel":"none","showNextMatchPopup":false}',
     '{"mode":"full","panel":"standings","showNextMatchPopup":"true"}',
     '{"mode":"full","panel":"standings","showNextMatchPopup":false,"extra":true}',
@@ -199,6 +228,45 @@ describe('updateTvDisplayState', () => {
     },
   )
 
+  it('persists a champion state and bumps the revision exactly once', () => {
+    const tournamentId = insertTournament({
+      revision: 3,
+      updatedAt: OLD_UPDATED_AT,
+    })
+
+    const result = expectUpdated(
+      updateTvDisplayState(db, tournamentId, CHAMPION_DISPLAY),
+    )
+
+    expect(result).toEqual({ display: CHAMPION_DISPLAY, revision: 4 })
+
+    const row = requireTournamentRow(tournamentId)
+
+    expect(row.tvDisplayState).toBe(JSON.stringify(CHAMPION_DISPLAY))
+    expect(row.revision).toBe(4)
+    expect(row.updatedAt).not.toBe(OLD_UPDATED_AT)
+    expect(getTvDisplayState(db, tournamentId)).toEqual({
+      display: CHAMPION_DISPLAY,
+      revision: 4,
+    })
+  })
+
+  it('treats saving the identical champion state as a no-op', () => {
+    const tournamentId = insertTournament({
+      revision: 4,
+      updatedAt: OLD_UPDATED_AT,
+      tvDisplayState: JSON.stringify(CHAMPION_DISPLAY),
+    })
+    const before = requireTournamentRow(tournamentId)
+
+    const result = expectUnchanged(
+      updateTvDisplayState(db, tournamentId, CHAMPION_DISPLAY),
+    )
+
+    expect(result).toEqual({ display: CHAMPION_DISPLAY, revision: 4 })
+    expect(requireTournamentRow(tournamentId)).toEqual(before)
+  })
+
   it('returns tournament_not_found and changes nothing', () => {
     const tournamentId = insertTournament({ revision: 2 })
     const before = requireTournamentRow(tournamentId)
@@ -247,5 +315,18 @@ describe('updateTvDisplayState', () => {
       display: SPLIT_DISPLAY,
       revision: 3,
     })
+  })
+})
+
+describe('tvDisplayStateSchema', () => {
+  it('accepts the new champion mode and rejects an unknown mode', () => {
+    expect(tvDisplayStateSchema.safeParse(CHAMPION_DISPLAY).success).toBe(true)
+    expect(
+      tvDisplayStateSchema.safeParse({
+        mode: 'podium',
+        panel: 'standings',
+        showNextMatchPopup: false,
+      }).success,
+    ).toBe(false)
   })
 })

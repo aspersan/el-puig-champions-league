@@ -12,10 +12,11 @@ import LoadingState from '../../components/ui/LoadingState.vue'
 import RefreshButton from '../../components/ui/RefreshButton.vue'
 import SectionHeader from '../../components/ui/SectionHeader.vue'
 import { useAdminLiveControl } from '../../composables/useAdminLiveControl'
-import { defaultMatchId, matchStatusLabels, type MatchAction } from '../../utils/admin-live'
+import { defaultMatchId, matchStatusLabels, shouldOfferChampionScreen, type MatchAction } from '../../utils/admin-live'
 import { canOfferTournamentClose, tournamentStatusLabels } from '../../utils/admin-tournaments'
 import { estimatedMatchTime, matchSideName, matchStageLabels } from '../../utils/match-display'
 import { formatGroupLabel, tournamentDate } from '../../utils/public-tournament'
+import { deriveTvChampion } from '../../utils/tv-view'
 
 definePageMeta({ layout: false })
 useHead({
@@ -41,9 +42,26 @@ const closePromptVisible = computed(() =>
   && !closePromptDismissed.value
   && canOfferTournamentClose(tournament.value.status, matches.value),
 )
+const champion = computed(() => deriveTvChampion(matches.value))
+const championPromptDismissed = ref(false)
+const championPromptVisible = computed(() =>
+  !!tournament.value
+  && !readOnly.value
+  && !loading.value
+  && !loadingControls.value
+  && !failed.value
+  && !loadError.value
+  && shouldOfferChampionScreen({
+    champion: champion.value !== null,
+    hasLiveMatch: matches.value.some(match => match.status === 'live'),
+    displayMode: display.value?.mode,
+    dismissed: championPromptDismissed.value,
+  }),
+)
 watch(() => tournament.value?.id, () => {
   dialog.value = undefined
   closePromptDismissed.value = false
+  championPromptDismissed.value = false
 })
 watch(dialog, async (kind) => {
   if (kind !== 'select') return
@@ -203,6 +221,18 @@ function confirmFinishTournament() {
         </div>
       </section>
 
+      <section
+        v-if="championPromptVisible"
+        aria-labelledby="champion-screen-title"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-success/50 bg-surface p-4"
+      >
+        <p id="champion-screen-title" class="font-semibold wrap-anywhere">El campeón ya está decidido.</p>
+        <div class="flex flex-wrap gap-2">
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="championPromptDismissed = true">Ahora no</AppButton>
+          <AppButton icon="trophy" :disabled="saving" @click="saveDisplay({ mode: 'champion' })">Mostrar el campeón en la TV</AppButton>
+        </div>
+      </section>
+
       <LoadingState v-if="loading || loadingControls" />
       <ErrorState v-else-if="failed" message="No se pudo cargar el torneo." retryable @retry="loadTournament" />
       <EmptyState v-else-if="!tournament" message="Todavía no hay torneos disponibles." />
@@ -279,7 +309,13 @@ function confirmFinishTournament() {
           :message="matches.length ? (readOnly ? 'Selecciona un partido para consultar el resultado.' : 'Selecciona un partido para consultar o corregir el resultado.') : 'Todavía no hay partidos en el calendario.'"
         />
 
-        <AdminTvControls v-if="display && !readOnly" :display="display" :disabled="saving" @change="saveDisplay" />
+        <AdminTvControls
+          v-if="display && !readOnly"
+          :display="display"
+          :champion-available="champion !== null"
+          :disabled="saving"
+          @change="saveDisplay"
+        />
       </template>
 
       <AdminDialog v-if="dialog === 'select'" title="Seleccionar partido" :busy="saving" @cancel="dialog = undefined">

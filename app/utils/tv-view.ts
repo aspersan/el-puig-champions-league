@@ -1,12 +1,50 @@
-import type { MatchDto } from '../../server/services/calendar'
+import type { MatchDto, MatchTeamDto } from '../../server/services/calendar'
 import type { LiveStateDto } from '../../server/services/match-live'
 import type { StandingsRowDto } from '../../server/services/tournament-standings'
 import type { PublicTournamentDto } from '../../server/services/tournaments'
 
-export function selectTvView(state: Pick<LiveStateDto, 'display' | 'liveMatch'>) {
-  if (!state.liveMatch) return 'waiting'
-  if (state.display.mode === 'full') return 'full'
-  return state.display.panel
+export type TvView = 'waiting' | 'full' | 'standings' | 'upcoming' | 'champion'
+
+export interface TvChampionResult {
+  champion: MatchTeamDto
+}
+
+export function selectTvView(
+  state: Pick<LiveStateDto, 'display' | 'liveMatch'>,
+  champion: TvChampionResult | null = null,
+): TvView {
+  if (state.liveMatch) {
+    if (state.display.mode === 'full' || state.display.mode === 'champion') return 'full'
+    return state.display.panel
+  }
+
+  if (state.display.mode === 'champion' && champion !== null) return 'champion'
+  return 'waiting'
+}
+
+/**
+ * Derives the TV champion from the single final match only. It ignores manual
+ * champion fields and returns null whenever the final is not decisive.
+ */
+export function deriveTvChampion(
+  matches: readonly MatchDto[] | null | undefined,
+): TvChampionResult | null {
+  if (!matches) return null
+
+  const finals = matches.filter(match => match.stage === 'final')
+  if (finals.length !== 1) return null
+
+  const final = finals[0]
+  if (final === undefined) return null
+  if (final.status !== 'finished') return null
+  if (final.homeTeam === null || final.awayTeam === null) return null
+  if (final.homeGoals === final.awayGoals) return null
+
+  const homeWon = final.homeGoals > final.awayGoals
+
+  return {
+    champion: homeWon ? final.homeTeam : final.awayTeam,
+  }
 }
 
 /**

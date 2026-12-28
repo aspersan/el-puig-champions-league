@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { MatchDto } from '../../server/services/calendar'
 import type { LiveStateDto } from '../../server/services/match-live'
 import {
+  deriveTvChampion,
   includesLiveGroupResult,
   orderTvGroups,
   selectTvUpcomingMatches,
   selectTvView,
   tvQualificationNote,
   tvStandingsChange,
+  type TvChampionResult,
 } from '../../app/utils/tv-view'
 
 const match: MatchDto = {
@@ -20,6 +22,41 @@ const live: LiveStateDto = {
   upcomingMatches: [],
   display: { mode: 'split', panel: 'standings', showNextMatchPopup: false },
   revision: 6,
+}
+
+const homeTeam = {
+  id: 11,
+  name: 'Equipo Local',
+  shirtColor: '#123456',
+  badgePath: '/crests/local.webp',
+}
+const awayTeam = {
+  id: 12,
+  name: 'Equipo Visitante',
+  shirtColor: '#654321',
+  badgePath: '/crests/away.webp',
+}
+const finalMatch: MatchDto = {
+  ...match,
+  id: 10,
+  stage: 'final',
+  groupId: null,
+  roundNumber: null,
+  matchOrder: 9,
+  homeTeam,
+  awayTeam,
+  homeLabel: null,
+  awayLabel: null,
+  status: 'finished',
+  homeGoals: 4,
+  awayGoals: 2,
+  homeFouls: 1,
+  awayFouls: 1,
+}
+const championData: TvChampionResult = { champion: homeTeam }
+const championState: Pick<LiveStateDto, 'display' | 'liveMatch'> = {
+  liveMatch: null,
+  display: { ...live.display, mode: 'champion' },
 }
 
 describe('TV view selection', () => {
@@ -35,6 +72,91 @@ describe('TV view selection', () => {
   it('selects the configured panel in split mode', () => {
     expect(selectTvView(live)).toBe('standings')
     expect(selectTvView({ liveMatch: match, display: { ...live.display, panel: 'upcoming' } })).toBe('upcoming')
+  })
+
+  it('selects the champion view when champion data is available and there is no live match', () => {
+    expect(selectTvView(championState, championData)).toBe('champion')
+  })
+
+  it('falls back to waiting when champion mode has no champion data', () => {
+    expect(selectTvView(championState)).toBe('waiting')
+    expect(selectTvView(championState, null)).toBe('waiting')
+  })
+
+  it('lets a live match win in champion mode and renders it like full', () => {
+    expect(
+      selectTvView(
+        { liveMatch: match, display: { ...live.display, mode: 'champion' } },
+        championData,
+      ),
+    ).toBe('full')
+    expect(
+      selectTvView({ liveMatch: match, display: { ...live.display, mode: 'champion' } }),
+    ).toBe('full')
+  })
+})
+
+describe('TV champion derivation', () => {
+  it('returns the home winner as champion', () => {
+    expect(deriveTvChampion([finalMatch])).toEqual({
+      champion: homeTeam,
+    })
+  })
+
+  it('returns the away winner as champion', () => {
+    expect(
+      deriveTvChampion([{ ...finalMatch, homeGoals: 1, awayGoals: 3 }]),
+    ).toEqual({ champion: awayTeam })
+  })
+
+  it('carries the crest and shirt data for the champion', () => {
+    const result = deriveTvChampion([finalMatch])
+
+    expect(result?.champion).toMatchObject({
+      name: 'Equipo Local',
+      badgePath: '/crests/local.webp',
+      shirtColor: '#123456',
+    })
+  })
+
+  it('returns null when the final is a draw', () => {
+    expect(
+      deriveTvChampion([{ ...finalMatch, homeGoals: 2, awayGoals: 2 }]),
+    ).toBeNull()
+  })
+
+  it('returns null when there is no final or matches have not loaded', () => {
+    expect(deriveTvChampion([])).toBeNull()
+    expect(deriveTvChampion(undefined)).toBeNull()
+    expect(deriveTvChampion(null)).toBeNull()
+    expect(
+      deriveTvChampion([
+        { ...match, id: 20, stage: 'semifinal', status: 'finished' },
+        { ...finalMatch, stage: 'third_place' },
+      ]),
+    ).toBeNull()
+  })
+
+  it('returns null when there is more than one final', () => {
+    expect(
+      deriveTvChampion([finalMatch, { ...finalMatch, id: 11 }]),
+    ).toBeNull()
+  })
+
+  it.each(['scheduled', 'live'] as const)(
+    'returns null when the final is %s',
+    (status) => {
+      expect(deriveTvChampion([{ ...finalMatch, status }])).toBeNull()
+    },
+  )
+
+  it('returns null when either final team is missing', () => {
+    expect(
+      deriveTvChampion([{ ...finalMatch, homeTeam: null }]),
+    ).toBeNull()
+    expect(
+      deriveTvChampion([{ ...finalMatch, awayTeam: null }]),
+    ).toBeNull()
   })
 })
 

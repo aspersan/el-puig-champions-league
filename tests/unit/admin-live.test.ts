@@ -8,6 +8,7 @@ import {
   describeAdvanceFailure,
   matchActions,
   mergeServerDisplay,
+  shouldOfferChampionScreen,
   type AdminDisplayResponse,
 } from '../../app/utils/admin-live'
 
@@ -105,6 +106,28 @@ describe('admin TV display updates', () => {
       showNextMatchPopup: true,
     })
   })
+
+  it('sets the champion mode while preserving the panel and the legacy next-match flag', () => {
+    const current = {
+      display: { mode: 'split' as const, panel: 'upcoming' as const, showNextMatchPopup: true },
+      revision: 12,
+    }
+    const payload = buildDisplayUpdate(current, { mode: 'champion' })
+
+    expect(payload).toEqual({ mode: 'champion', panel: 'upcoming', showNextMatchPopup: true })
+    expect(tvDisplayStateSchema.safeParse(payload).success).toBe(true)
+  })
+
+  it('preserves the champion mode and the legacy next-match flag while changing the panel', () => {
+    const current = {
+      display: { mode: 'champion' as const, panel: 'upcoming' as const, showNextMatchPopup: true },
+      revision: 12,
+    }
+    const payload = buildDisplayUpdate(current, { panel: 'standings' })
+
+    expect(payload).toEqual({ mode: 'champion', panel: 'standings', showNextMatchPopup: true })
+    expect(tvDisplayStateSchema.safeParse(payload).success).toBe(true)
+  })
 })
 
 describe('admin TV display sync', () => {
@@ -144,6 +167,77 @@ describe('admin TV display sync', () => {
 
   it('initialises the state with the first server response', () => {
     expect(mergeServerDisplay(undefined, current, false)).toBe(current)
+  })
+
+  it('accepts a newer champion mode while preserving the legacy next-match flag and ignores older ones', () => {
+    const champion: AdminDisplayResponse = {
+      display: { mode: 'champion', panel: 'standings', showNextMatchPopup: false },
+      revision: 10,
+    }
+    const older = { ...champion, revision: 8 }
+
+    expect(mergeServerDisplay(current, champion, false)).toBe(champion)
+    expect(mergeServerDisplay(current, older, false)).toBe(current)
+  })
+
+  it('keeps the current champion display object when only the revision changes', () => {
+    const champion: AdminDisplayResponse = {
+      display: { mode: 'champion', panel: 'standings', showNextMatchPopup: true },
+      revision: 12,
+    }
+    const bumped = { ...champion, revision: 13 }
+
+    expect(mergeServerDisplay(champion, bumped, false)).toEqual(bumped)
+    expect(mergeServerDisplay(champion, bumped, false)?.display).toBe(champion.display)
+  })
+
+  it('treats a changed mode or legacy flag as a new server state in champion mode', () => {
+    const sameRevision = { ...current, revision: 12 }
+    const toChampion = {
+      display: { mode: 'champion' as const, panel: 'standings' as const, showNextMatchPopup: false },
+      revision: 12,
+    }
+    const legacyChanged = {
+      display: { mode: 'champion' as const, panel: 'standings' as const, showNextMatchPopup: true },
+      revision: 12,
+    }
+
+    expect(mergeServerDisplay(sameRevision, toChampion, false)).toBe(toChampion)
+    expect(mergeServerDisplay(toChampion, legacyChanged, false)).toBe(legacyChanged)
+  })
+})
+
+describe('champion screen prompt', () => {
+  const offer = {
+    champion: true,
+    hasLiveMatch: false,
+    displayMode: 'full' as const,
+    dismissed: false,
+  }
+
+  it('offers the champion screen when a champion is decided, nothing is live, the display is not in champion mode and it was not dismissed', () => {
+    expect(shouldOfferChampionScreen(offer)).toBe(true)
+    expect(shouldOfferChampionScreen({ ...offer, displayMode: 'split' })).toBe(true)
+  })
+
+  it('does not offer it when no champion can be derived', () => {
+    expect(shouldOfferChampionScreen({ ...offer, champion: false })).toBe(false)
+  })
+
+  it('does not offer it while a match is live', () => {
+    expect(shouldOfferChampionScreen({ ...offer, hasLiveMatch: true })).toBe(false)
+  })
+
+  it('does not offer it when the display is already showing the champion', () => {
+    expect(shouldOfferChampionScreen({ ...offer, displayMode: 'champion' })).toBe(false)
+  })
+
+  it('does not offer it when it was dismissed for this visit', () => {
+    expect(shouldOfferChampionScreen({ ...offer, dismissed: true })).toBe(false)
+  })
+
+  it('does not offer it before the display state is loaded', () => {
+    expect(shouldOfferChampionScreen({ ...offer, displayMode: undefined })).toBe(false)
   })
 })
 
