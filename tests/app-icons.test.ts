@@ -4,7 +4,7 @@ import { appIcons } from '../app/utils/app-icons'
 describe('app icon map', () => {
   it('includes the common interface icons', () => {
     expect(Object.keys(appIcons)).toEqual(expect.arrayContaining([
-      'refresh', 'trash', 'settings', 'plus', 'pencil', 'check', 'x', 'chevrons', 'search',
+      'refresh', 'trash', 'settings', 'plus', 'copy', 'pencil', 'check', 'x', 'chevrons', 'search',
       'calendar', 'clock', 'play', 'pause', 'volume-on', 'volume-off', 'star',
       'users', 'shield', 'shirt', 'external-link', 'arrow-right', 'menu', 'lock', 'alert', 'info',
     ]))

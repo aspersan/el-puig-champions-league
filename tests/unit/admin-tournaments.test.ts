@@ -3,10 +3,10 @@ import type { MatchDto } from '../../server/services/calendar'
 import type { TournamentDto } from '../../server/services/tournaments'
 import { tournamentCreateSchema } from '../../server/validation/tournament'
 import {
-  adminTournamentPath, buildTournamentCreate, buildTournamentPatch, canOfferTournamentClose,
-  describeTournamentError, describeTournamentIssues, knockoutSettingsLockedMessage,
-  tournamentCloseBlock, tournamentForm, tournamentFormChanged, recoveredTournamentId,
-  tournamentResult, tournamentSelectionBadge, tournamentStatusLabels,
+  adminTournamentPath, buildTournamentCreate, buildTournamentDuplicate, buildTournamentPatch,
+  canOfferTournamentClose, defaultDuplicateName, describeTournamentError, describeTournamentIssues,
+  knockoutSettingsLockedMessage, tournamentCloseBlock, tournamentForm, tournamentFormChanged,
+  recoveredTournamentId, tournamentResult, tournamentSelectionBadge, tournamentStatusLabels,
 } from '../../app/utils/admin-tournaments'
 
 const saved: TournamentDto = {
@@ -99,6 +99,63 @@ describe('admin tournament form', () => {
     expect(describeTournamentError({ error: 'name_mismatch' }, 'delete')).toBe('El nombre no coincide con el del torneo.')
     expect(describeTournamentError({ error: 'knockout_matches_exist' }, 'settings')).toBe(knockoutSettingsLockedMessage)
     expect(describeTournamentError({ error: 'invalid_request' }, 'reopen')).toBe('No se pudo validar el estado del torneo.')
+  })
+})
+
+describe('admin tournament duplication', () => {
+  it('builds a default copy name and truncates it to fit 100 characters', () => {
+    expect(defaultDuplicateName('Edición sintética')).toBe('Edición sintética (copia)')
+    expect(defaultDuplicateName('A'.repeat(92))).toBe(`${'A'.repeat(92)} (copia)`)
+    expect(defaultDuplicateName('A'.repeat(92))).toHaveLength(100)
+    expect(defaultDuplicateName('A'.repeat(120))).toBe(`${'A'.repeat(92)} (copia)`)
+    expect(defaultDuplicateName('A'.repeat(120))).toHaveLength(100)
+    const withEmoji = defaultDuplicateName(`${'A'.repeat(91)}😀${'B'.repeat(20)}`)
+    expect(withEmoji).toBe(`${'A'.repeat(91)} (copia)`)
+    expect(withEmoji.length).toBeLessThanOrEqual(100)
+  })
+
+  it('builds a strict duplicate body with a trimmed name and an empty date as null', () => {
+    expect(buildTournamentDuplicate('  Nueva edición  ', '')).toEqual({
+      success: true, data: { name: 'Nueva edición', date: null },
+    })
+    expect(buildTournamentDuplicate('Nueva edición', '   ')).toEqual({
+      success: true, data: { name: 'Nueva edición', date: null },
+    })
+    expect(buildTournamentDuplicate('Nueva edición', ' 2024-02-29 ')).toEqual({
+      success: true, data: { name: 'Nueva edición', date: '2024-02-29' },
+    })
+  })
+
+  it('rejects invalid names and dates and maps their issues to Spanish', () => {
+    expect(buildTournamentDuplicate('   ', '').success).toBe(false)
+    expect(buildTournamentDuplicate('x'.repeat(101), '').success).toBe(false)
+    for (const date of ['2026-02-30', '2026-02-29', '18/12/2026', '2026-12-18T00:00:00.000Z']) {
+      expect(buildTournamentDuplicate('Nueva edición', date).success, date).toBe(false)
+    }
+    const parsed = buildTournamentDuplicate('', '2026-02-30')
+    if (parsed.success) throw new Error('Expected invalid duplicate input')
+    expect(describeTournamentIssues(parsed.error.issues)).toEqual({
+      message: 'Revisa los campos indicados.',
+      fields: {
+        name: 'Introduce un nombre de entre 1 y 100 caracteres.',
+        date: 'Introduce una fecha válida.',
+      },
+    })
+  })
+
+  it('maps duplicate errors to Spanish', () => {
+    const issue = { path: 'name', code: 'too_small', message: 'Too small' }
+    expect(describeTournamentError({ error: 'invalid_request', issues: [issue] }, 'duplicate'))
+      .toBe('Revisa los campos indicados.')
+    expect(describeTournamentError({ error: 'invalid_request' }, 'duplicate'))
+      .toBe('Revisa los datos del formulario.')
+    expect(describeTournamentError({ error: 'invalid_id' }, 'duplicate')).toBe('El enlace no es válido.')
+    expect(describeTournamentError({ error: 'not_found' }, 'duplicate')).toBe('El torneo ya no está disponible.')
+    expect(describeTournamentError({ error: 'unauthorized' }, 'duplicate')).toBe('La sesión ha caducado. Vuelve a iniciar sesión.')
+    expect(describeTournamentError({ error: 'forbidden_origin' }, 'duplicate'))
+      .toBe('No se pudo completar la solicitud. Recarga el panel e inténtalo de nuevo.')
+    expect(describeTournamentError({ error: 'request_failed' }, 'duplicate'))
+      .toBe('No se pudo duplicar el torneo. Inténtalo de nuevo.')
   })
 })
 

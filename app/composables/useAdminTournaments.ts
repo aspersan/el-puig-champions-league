@@ -1,6 +1,6 @@
 import type { MatchDto } from '../../server/services/calendar'
 import type { AdminTournamentListDto, TournamentDto } from '../../server/services/tournaments'
-import type { TournamentUpdateInput } from '../../server/validation/tournament'
+import type { TournamentDuplicateInput, TournamentUpdateInput } from '../../server/validation/tournament'
 import { isTeamRouteId } from '../utils/admin-teams'
 import { describeTournamentError, describeTournamentIssues } from '../utils/admin-tournaments'
 import { useAdminSaveState } from './useAdminPanel'
@@ -13,6 +13,7 @@ type TournamentChange =
   | { action: 'reopen' }
   | { action: 'delete'; id: number; confirmName: string }
   | { action: 'setActive'; tournamentId: number | null }
+  | { action: 'duplicate'; id: number; body: TournamentDuplicateInput }
 
 export function useAdminTournaments(tournamentId?: string, config: {
   immediate?: boolean
@@ -105,6 +106,9 @@ export function useAdminTournaments(tournamentId?: string, config: {
       case 'setActive': return api<{ activeTournamentId: number | null }>(`${base}/active`, {
         ...options, method: 'PUT', body: { tournamentId: change.tournamentId },
       })
+      case 'duplicate': return api<TournamentDto>(`${base}/${change.id}/duplicate`, {
+        ...options, method: 'POST', body: change.body,
+      })
     }
   }
 
@@ -114,6 +118,7 @@ export function useAdminTournaments(tournamentId?: string, config: {
     if ((change.action === 'settings' || change.action === 'finish' || change.action === 'reopen') && !tournament.value) return
     if (change.action === 'delete' && tournament.value?.id !== change.id &&
         !tournaments.value?.some(edition => edition.id === change.id)) return
+    if (change.action === 'duplicate' && !tournaments.value?.some(edition => edition.id === change.id)) return
 
     let updated: TournamentDto | { ok: true } | { activeTournamentId: number | null } | undefined
     await panel.runSave(async () => {
@@ -123,7 +128,7 @@ export function useAdminTournaments(tournamentId?: string, config: {
       if (request.signal.aborted) return false
       if (result.ok) {
         updated = result.data
-        if (change.action !== 'create' && 'id' in updated) tournament.value = updated
+        if (change.action !== 'create' && change.action !== 'duplicate' && 'id' in updated) tournament.value = updated
         if (change.action === 'delete' && list.value) {
           list.value = {
             ...list.value,

@@ -59,6 +59,8 @@ const articleUrlSchema = z
   )
   .transform((value) => (value === '' ? null : value))
 
+const nameSchema = z.string().trim().min(1).max(100)
+
 const statusSchema = z.enum(['draft', 'in_progress', 'finished'])
 const completenessSchema = z.enum(['complete', 'partial', 'basic'])
 const knockoutStartSchema = z.enum(['quarterfinal', 'semifinal'])
@@ -88,7 +90,7 @@ export const tournamentTiebreakerInputSchema = tiebreakerListSchema.refine(
 )
 
 export const tournamentCreateSchema = z.strictObject({
-  name: z.string().trim().min(1).max(100),
+  name: nameSchema,
   editionLabel: nullableText(100).default(null),
   year: z.number().int().min(1900).max(2200).nullable().optional().default(null),
   date: dateSchema.default(null),
@@ -119,7 +121,7 @@ export const tournamentCreateSchema = z.strictObject({
 
 export const tournamentUpdateSchema = z
   .strictObject({
-    name: z.string().trim().min(1).max(100).optional(),
+    name: nameSchema.optional(),
     editionLabel: nullableText(100),
     year: z.number().int().min(1900).max(2200).nullable().optional(),
     date: dateSchema,
@@ -157,6 +159,12 @@ export const tournamentActiveSchema = z.strictObject({
   tournamentId: z.int('Selecciona un torneo válido.').positive('Selecciona un torneo válido.').nullable(),
 })
 
+export const tournamentDuplicateSchema = z.strictObject({
+  name: nameSchema,
+  date: dateSchema.default(null),
+})
+
 export type TournamentCreateInput = z.infer<typeof tournamentCreateSchema>
 export type TournamentUpdateInput = z.infer<typeof tournamentUpdateSchema>
 export type TournamentDeleteInput = z.infer<typeof tournamentDeleteSchema>
+export type TournamentDuplicateInput = z.infer<typeof tournamentDuplicateSchema>

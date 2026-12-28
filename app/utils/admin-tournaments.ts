@@ -1,7 +1,7 @@
 import type { MatchDto } from '../../server/services/calendar'
 import type { AdminTournamentListDto, TournamentDto } from '../../server/services/tournaments'
 import type { ApiErrorBody, ApiIssue } from '../../server/utils/http-errors'
-import { tournamentCreateSchema, tournamentUpdateSchema } from '../../server/validation/tournament'
+import { tournamentCreateSchema, tournamentDuplicateSchema, tournamentUpdateSchema } from '../../server/validation/tournament'
 
 export const tournamentStatusLabels = {
   draft: 'Borrador',
@@ -63,7 +63,8 @@ export type TournamentForm = ReturnType<typeof tournamentForm>
 type Field = keyof TournamentForm
 type FieldErrors = Partial<Record<Field, string>>
 type FieldIssue = Pick<ApiIssue, 'code'> & { path: string | readonly PropertyKey[] }
-export type TournamentAction = 'create' | 'settings' | 'finish' | 'reopen' | 'delete' | 'setActive'
+export type TournamentAction = 'create' | 'settings' | 'finish' | 'reopen' | 'delete' | 'setActive' | 'duplicate'
+const duplicateNameSuffix = ' (copia)'
 
 const durationMessage = 'Introduce una duración de entre 1 y 240 minutos.'
 const pointsMessage = 'Introduce un número entero entre 0 y 20.'
@@ -102,6 +103,22 @@ function optionalNumber(value: string) {
 export function buildTournamentCreate(name: string) {
   // Use the server's name validation without expanding its defaults into the request.
   return tournamentCreateSchema.pick({ name: true }).safeParse({ name })
+}
+
+export function defaultDuplicateName(name: string) {
+  const base = name.trim()
+  let truncated = base.slice(0, 100 - duplicateNameSuffix.length)
+  const lastCode = truncated.charCodeAt(truncated.length - 1)
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) truncated = truncated.slice(0, -1)
+  return `${truncated.trimEnd()}${duplicateNameSuffix}`
+}
+
+export function buildTournamentDuplicate(name: string, date: string) {
+  const trimmedDate = date.trim()
+  return tournamentDuplicateSchema.safeParse({
+    name: name.trim(),
+    date: trimmedDate === '' ? null : trimmedDate,
+  })
 }
 
 export function buildTournamentPatch(form: TournamentForm, saved: TournamentDto) {
@@ -152,6 +169,17 @@ export function describeTournamentError(error: ApiErrorBody, action: TournamentA
       case 'not_found': return 'El torneo ya no está disponible. Actualiza la lista.'
       case 'unauthorized': return 'La sesión ha caducado. Vuelve a iniciar sesión.'
       default: return 'No se pudo confirmar el cambio. Actualiza la lista antes de volver a intentarlo.'
+    }
+  }
+
+  if (action === 'duplicate') {
+    switch (error.error) {
+      case 'invalid_id': return 'El enlace no es válido.'
+      case 'not_found': return 'El torneo ya no está disponible.'
+      case 'invalid_request': return describeTournamentIssues(error.issues).message
+      case 'unauthorized': return 'La sesión ha caducado. Vuelve a iniciar sesión.'
+      case 'forbidden_origin': return 'No se pudo completar la solicitud. Recarga el panel e inténtalo de nuevo.'
+      default: return 'No se pudo duplicar el torneo. Inténtalo de nuevo.'
     }
   }
 

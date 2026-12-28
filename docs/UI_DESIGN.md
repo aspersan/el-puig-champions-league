@@ -90,7 +90,7 @@ La plantilla inicial es opcional, está plegada al abrir el alta y se guarda con
 
 **Pantallas que faltan en el Figma y se añaden:**
 
-1. Rejilla de tarjetas de torneos, con degradados por estado, insignias, fecha y recuentos. Solo en Torneos se puede marcar o desmarcar una edición con la estrella, volver a selección automática, configurar con el engranaje y eliminar con la papelera. La lista y la configuración comparten el diálogo de confirmación escribiendo el nombre.
+1. Rejilla de tarjetas de torneos, con degradados por estado, insignias, fecha y recuentos. Solo en Torneos se puede marcar o desmarcar una edición con la estrella, duplicar con el icono de copiar, volver a selección automática, configurar con el engranaje y eliminar con la papelera. Las cuatro acciones de la tarjeta son de solo icono, con nombre accesible, ayuda emergente, área de al menos 44 × 44 px y foco visible; la de duplicar abre el diálogo «Duplicar torneo». La lista y la configuración comparten el diálogo de confirmación escribiendo el nombre.
 2. Configuración del torneo (puntos, criterios de desempate, clasificados por grupo, inicio de eliminatorias, tercer puesto, duraciones, pausa, hora de inicio).
 3. Sorteo de grupos (manual y aleatorio con vista previa).
 4. Calendario: generar, regenerar, recalcular las horas de los partidos programados, borrar y editar la fecha/hora de un partido de grupo programado. La edición de orden y equipos queda fuera del bloque 7. En las filas de partido (grupos y eliminatorias), el escudo y el nombre de cada equipo real abren su ficha en `/admin/equipos/<torneo>/<equipo>`, también en ediciones finalizadas; las etiquetas provisionales no enlazan y «Editar hora» queda fuera del enlace.
@@ -137,7 +137,7 @@ Acciones y avisos:
 | "Pista principal del Puig Castellar" | No hay campo de pista en la base de datos. Se muestra solo `location` del torneo. |
 | Fechas incoherentes entre pantallas | Todas las fechas salen de `tournament.date`. |
 | Cifras fijas (4 grupos, 16 equipos, 112 jugadores) | Siempre calculadas desde los datos. |
-| Una jornada por hora (09:00, 09:10…) | Horas calculadas por el calendario, editables (ver `BUSINESS_RULES.md` §8). |
+| Una jornada por hora (09:00, 09:10…) | Horas calculadas por el calendario, editables (ver `BUSINESS_RULES.md` §7). |
 
 ## 8. Decisiones del propietario (2026-12-05)
 
