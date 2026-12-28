@@ -55,7 +55,7 @@ Fechas y horas: texto ISO 8601. `tournaments.date` (`YYYY-MM-DD`) y `tournaments
 | `duration_group_min`, `duration_quarterfinal_min`, `duration_semifinal_min`, `duration_third_place_min`, `duration_final_min` | INTEGER | minutos orientativos; las de cuartos y tercer puesto solo se usan si esas fases existen |
 | `break_between_min` | INTEGER NOT NULL | pausa entre partidos, por defecto 0 |
 | `revision` | INTEGER NOT NULL | contador de invalidación del polling; solo sube en las escrituras de §6 |
-| `tv_display_state` | TEXT NOT NULL | JSON del estado de la pantalla de TV; por defecto `{"mode":"full","panel":"standings","showNextMatchPopup":false}`; se valida con Zod al leerlo |
+| `tv_display_state` | TEXT NOT NULL | JSON del estado de la pantalla de TV; por defecto `{"mode":"full","panel":"standings","showNextMatchPopup":false}`; se valida con Zod al leerlo; acepta el modo `champion` mediante validación de la aplicación, sin cambio de esquema ni `CHECK` (ADR-029) |
 | `created_at`, `updated_at` | TEXT NOT NULL | |
 
 ### 3.2 `groups`

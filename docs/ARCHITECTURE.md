@@ -97,7 +97,7 @@ docs/
 | `POST /api/admin/tournaments/:id/groups/:groupId/tiebreak` | Cuerpo `{ teamId }`; elige el ganador de un empate sin resolver de un grupo completo con `manual` como último criterio | `200 { ok: true, tiebreakOverride, revision }`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `404 group_not_found`, `404 team_not_found`, `409 team_not_in_group`, `409 group_not_complete`, `409 no_unresolved_tie`, `409 manual_tiebreak_not_configured` |
 | `DELETE /api/admin/tournaments/:id/groups/:groupId/tiebreak` | Sin cuerpo; borra las decisiones manuales de ese grupo | `200 { ok: true, count, revision }`, `400 invalid_id`, `404 not_found`, `404 group_not_found` |
 | `GET /api/admin/tournaments/:id/display` | Estado actual de la pantalla de TV | `200 { display, revision }`, `400 invalid_id`, `404 not_found` |
-| `PUT /api/admin/tournaments/:id/display` | Cuerpo `{ mode, panel, showNextMatchPopup }`; reemplazo completo; un `PUT` idéntico no sube la revisión | `200 { display, revision }`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
+| `PUT /api/admin/tournaments/:id/display` | Cuerpo `{ mode, panel, showNextMatchPopup }` con `mode` `full` \| `split` \| `champion`; reemplazo completo; no hay endpoint nuevo; el servidor solo valida el esquema (no exige que exista un campeón); un `PUT` idéntico no sube la revisión | `200 { display, revision }`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 
 Los equipos, las plantillas, los grupos, el sorteo, el listado de partidos, la generación, borrado y recálculo de horas del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate, el estado de la pantalla de TV y las eliminatorias (generación, cruces por clasificación o manuales, avance y borrado) también están implementados en el servidor. Quedan pendientes la subida de escudos y el sorteo aleatorio de eliminatorias. Los endpoints de autenticación se describen en §4.
 
@@ -318,7 +318,7 @@ Se añaden `server/validation/match-live.ts`, `server/validation/tiebreak.ts`, `
 
 - Contadores (`matchCounterAdjustmentSchema`): `counter` es `goals` o `fouls`, `side` es `home` o `away` y `delta` es exactamente `1` o `-1`.
 - Decisión manual (`tiebreakDecisionSchema`): `teamId` es un entero positivo.
-- Pantalla de TV (`tvDisplayStateSchema`): objeto estricto con `mode` (`full` o `split`), `panel` (`standings` o `upcoming`) y `showNextMatchPopup` (booleano). Los tres campos son obligatorios porque el `PUT` es un reemplazo completo.
+- Pantalla de TV (`tvDisplayStateSchema`): objeto estricto con `mode` (`full`, `split` o `champion`), `panel` (`standings` o `upcoming`) y `showNextMatchPopup` (booleano). Los tres campos son obligatorios porque el `PUT` es un reemplazo completo. El servidor no comprueba que exista un campeón derivable al aceptar `champion`.
 - Query de `GET /api/tournaments/:id/live`: `since` opcional, cadena de dígitos sin signo ni ceros a la izquierda que quepa en un entero seguro (se convierte a número). Ausente, menor o mayor que la revisión devuelve el estado completo; igual devuelve `{ changed: false }`; un valor inválido o repetido (`?since=1&since=2`) responde `400 invalid_request`.
 - Query de `GET .../standings` (pública y de administración): `provisional` opcional, exactamente `true` o `false`; ausente equivale a `false`. Cualquier otro valor responde `400 invalid_request`.
 
@@ -376,10 +376,12 @@ Reglas del DTO:
 ### Estado de la pantalla de TV
 
 - Se guarda en `tournaments.tv_display_state` (TEXT NOT NULL) como JSON y se valida al leer con `tvDisplayStateSchema`.
-- Forma: `{ mode: 'full' | 'split', panel: 'standings' | 'upcoming', showNextMatchPopup: boolean }`. Por defecto: `{ "mode": "full", "panel": "standings", "showNextMatchPopup": false }`.
+- Forma: `{ mode: 'full' | 'split' | 'champion', panel: 'standings' | 'upcoming', showNextMatchPopup: boolean }`. Por defecto: `{ "mode": "full", "panel": "standings", "showNextMatchPopup": false }`. El modo `champion` se acepta mediante la validación de la aplicación (ADR-029), sin migración, sin `CHECK` en la base de datos y sin cambiar el valor por defecto.
 - `GET /api/admin/tournaments/:id/display` devuelve `{ display, revision }`.
-- `PUT /api/admin/tournaments/:id/display` reemplaza el estado completo (los tres campos son obligatorios) y devuelve `{ display, revision }`. Si el estado enviado es idéntico al guardado no escribe ni sube la revisión; la respuesta sigue siendo `200` con la revisión actual.
+- `PUT /api/admin/tournaments/:id/display` reemplaza el estado completo (los tres campos son obligatorios, con `mode` en el enum de arriba) y devuelve `{ display, revision }`. No hay endpoint nuevo: el cuerpo solo se valida con `tvDisplayStateSchema` y no se comprueba en el servidor que exista un campeón derivable. Si el estado enviado es idéntico al guardado no escribe ni sube la revisión; la respuesta sigue siendo `200` con la revisión actual. Las reglas de revisión no cambian con `champion`: solo un cambio real del estado sube `tournaments.revision`.
 - El estado es único por torneo y lo comparten todas las pestañas de TV y el panel de administración. La respuesta pública `GET /api/tournaments/:id/live` lo expone como `display`, así que un cambio llega a todas las pantallas por el polling normal.
+- La selección de vista vive en `app/utils/tv-view.ts` (`selectTvView`): si hay un partido `live`, ese partido siempre tiene prioridad y con modo `champion` se muestra como `full`; sin partido en directo y con modo `champion` y un campeón derivable, se muestra la vista `champion`; sin campeón derivable (o con otro modo) se cae a la vista de espera o al próximo partido, nunca a una pantalla en blanco.
+- El campeón de la TV se deriva solo de la única final (`stage = 'final'`, `finished`, ambos equipos presentes y marcador no empatado) con `deriveTvChampion`, con independencia de `tournaments.status` y de los campos manuales `championName`/`runnerUpName`, consistente con ADR-027 y ADR-029. Reabrir la final oculta la pantalla; finalizarla de nuevo la recupera mientras el modo siga en `champion`.
 
 ### Revisión del torneo
 
