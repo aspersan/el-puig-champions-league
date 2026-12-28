@@ -53,7 +53,7 @@ const finalMatch: MatchDto = {
   homeFouls: 1,
   awayFouls: 1,
 }
-const championData: TvChampionResult = { champion: homeTeam, runnerUp: awayTeam }
+const championData: TvChampionResult = { champion: homeTeam }
 const championState: Pick<LiveStateDto, 'display' | 'liveMatch'> = {
   liveMatch: null,
   display: { ...live.display, mode: 'champion' },
@@ -97,31 +97,25 @@ describe('TV view selection', () => {
 })
 
 describe('TV champion derivation', () => {
-  it('returns the home winner as champion and the away team as runner-up', () => {
+  it('returns the home winner as champion', () => {
     expect(deriveTvChampion([finalMatch])).toEqual({
       champion: homeTeam,
-      runnerUp: awayTeam,
     })
   })
 
-  it('returns the away winner as champion and the home team as runner-up', () => {
+  it('returns the away winner as champion', () => {
     expect(
       deriveTvChampion([{ ...finalMatch, homeGoals: 1, awayGoals: 3 }]),
-    ).toEqual({ champion: awayTeam, runnerUp: homeTeam })
+    ).toEqual({ champion: awayTeam })
   })
 
-  it('carries the crest and shirt data for both sides', () => {
+  it('carries the crest and shirt data for the champion', () => {
     const result = deriveTvChampion([finalMatch])
 
     expect(result?.champion).toMatchObject({
       name: 'Equipo Local',
       badgePath: '/crests/local.webp',
       shirtColor: '#123456',
-    })
-    expect(result?.runnerUp).toMatchObject({
-      name: 'Equipo Visitante',
-      badgePath: '/crests/away.webp',
-      shirtColor: '#654321',
     })
   })
 

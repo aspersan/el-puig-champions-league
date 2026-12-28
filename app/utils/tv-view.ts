@@ -7,7 +7,6 @@ export type TvView = 'waiting' | 'full' | 'standings' | 'upcoming' | 'champion'
 
 export interface TvChampionResult {
   champion: MatchTeamDto
-  runnerUp: MatchTeamDto
 }
 
 export function selectTvView(
@@ -45,7 +44,6 @@ export function deriveTvChampion(
 
   return {
     champion: homeWon ? final.homeTeam : final.awayTeam,
-    runnerUp: homeWon ? final.awayTeam : final.homeTeam,
   }
 }
 
