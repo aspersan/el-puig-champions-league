@@ -98,7 +98,3 @@ Precisiones de implementación:
 - La duplicación nunca lee ni modifica la selección explícita de torneo activo (`tournament_settings`). Como la nueva edición es un borrador, no aparece en la web pública ni cambia el torneo actual público; sí aparece en la lista de administración.
 - La fecha es opcional (`YYYY-MM-DD` real o nula). El `year` de la nueva edición se deriva de esa fecha cuando se indica y es nulo si no hay fecha; este es el único lugar de la aplicación que deriva el año a partir de la fecha.
 - La operación es atómica: si falla la inserción de la nueva edición o de alguno de sus grupos, no queda ningún dato parcial. La edición original y todos sus datos hijos no se modifican.
-
-## 9. Pendiente de confirmar
-
-- Si las jornadas deben empezar a horas fijas (el Figma muestra una por hora) o seguidas.
