@@ -31,6 +31,24 @@ export function displayStatesEqual(
     && current.showNextMatchPopup === next.showNextMatchPopup
 }
 
+export function shouldOfferChampionScreen({
+  champion,
+  hasLiveMatch,
+  displayMode,
+  dismissed,
+}: {
+  champion: boolean
+  hasLiveMatch: boolean
+  displayMode: TvDisplayState['mode'] | undefined
+  dismissed: boolean
+}): boolean {
+  return champion
+    && !hasLiveMatch
+    && displayMode !== undefined
+    && displayMode !== 'champion'
+    && !dismissed
+}
+
 /**
  * Merges a polled server display into the admin state. A save in progress
  * always wins, and older revisions are ignored so a request that started

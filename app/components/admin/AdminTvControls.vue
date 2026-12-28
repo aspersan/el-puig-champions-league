@@ -2,7 +2,7 @@
 import type { TvDisplayState } from '../../../server/validation/tv-display'
 import AppButton from '../ui/AppButton.vue'
 
-defineProps<{ display: TvDisplayState; disabled: boolean }>()
+defineProps<{ display: TvDisplayState; disabled: boolean; championAvailable: boolean }>()
 const emit = defineEmits<{ change: [change: Partial<TvDisplayState>] }>()
 const titleId = useId()
 const modes = [
@@ -31,6 +31,16 @@ const panels = [
             :disabled="disabled"
             @click="emit('change', { mode: mode.value })"
           >{{ mode.label }}</AppButton>
+          <AppButton
+            v-if="championAvailable || display.mode === 'champion'"
+            icon="trophy"
+            aria-label="Mostrar el campeón"
+            title="Mostrar el campeón"
+            :variant="display.mode === 'champion' ? 'primary' : 'secondary'"
+            :aria-pressed="display.mode === 'champion'"
+            :disabled="disabled"
+            @click="emit('change', { mode: 'champion' })"
+          >Campeón</AppButton>
         </div>
       </fieldset>
       <fieldset>
@@ -40,8 +50,8 @@ const panels = [
             v-for="panel in panels"
             :key="panel.value"
             :icon="panel.icon"
-            :variant="display.panel === panel.value ? 'primary' : 'secondary'"
-            :aria-pressed="display.panel === panel.value"
+            :variant="display.panel === panel.value && display.mode !== 'champion' ? 'primary' : 'secondary'"
+            :aria-pressed="display.panel === panel.value && display.mode !== 'champion'"
             :disabled="disabled"
             @click="emit('change', { panel: panel.value })"
           >{{ panel.label }}</AppButton>

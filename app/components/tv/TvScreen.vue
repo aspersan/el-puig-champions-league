@@ -52,6 +52,7 @@ function groupLabel(groupId: number | null): string | undefined {
         :tournament-id="tournament.id"
         :revision="live.revision"
         :display="live.display"
+        :champion-available="champion !== null"
       />
       <TvChampion
         v-if="view === 'champion' && champion"
