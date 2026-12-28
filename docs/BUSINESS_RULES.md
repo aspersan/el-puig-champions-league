@@ -90,6 +90,15 @@ Precisiones de implementación:
 - Caso límite aceptado: si un partido ya iniciado tiene una hora retrasada, el ancla de las eliminatorias se calcula desde el máximo de las horas efectivas y puede dejar a un partido `scheduled` con una hora anterior a la de ese partido ya iniciado. Recalcular no reordena ni mueve los partidos iniciados.
 - El administrador puede editar a mano horas, orden y equipos mientras el partido esté `scheduled` (la corrección de un retraso del día se hace con la operación de desplazamiento), y la corrección de un partido `live` o `finished` se hace con las herramientas de partido en directo de la fase 9.
 
-## 8. Pendiente de confirmar
+## 8. Duplicar un torneo como plantilla
+
+- El administrador puede crear una edición nueva a partir de otra existente, sea cual sea su estado (`draft`, `in_progress` o `finished`). La nueva edición siempre nace en borrador (`draft`).
+- Solo se copia la configuración: hora de inicio, lugar, puntuación (victoria, empate y derrota), criterios de desempate en su orden almacenado (incluidas listas antiguas sin `manual`), clasificados por grupo, partido por el tercer puesto, primera ronda de eliminatorias, duraciones de todas las fases y pausa entre partidos. También se copian los nombres y el `sort_order` de los grupos (incluidos los huecos), siempre como grupos vacíos con ids nuevos y sin equipos asignados.
+- No se copia nunca nada de la edición anterior: ni equipos, ni jugadores, ni partidos, ni resultados, ni calendario generado, ni decisiones manuales de desempate, ni campeón o subcampeón, ni carátula, ni URL de noticia, ni estado de la pantalla de TV. El nombre y la fecha se indican al duplicar; el resto de campos de edición (etiqueta de edición, notas, carátula, noticia y campeón/subcampeón) queda vacío, con `completeness` y pantalla de TV por defecto y revisión 0.
+- La duplicación nunca lee ni modifica la selección explícita de torneo activo (`tournament_settings`). Como la nueva edición es un borrador, no aparece en la web pública ni cambia el torneo actual público; sí aparece en la lista de administración.
+- La fecha es opcional (`YYYY-MM-DD` real o nula). El `year` de la nueva edición se deriva de esa fecha cuando se indica y es nulo si no hay fecha; este es el único lugar de la aplicación que deriva el año a partir de la fecha.
+- La operación es atómica: si falla la inserción de la nueva edición o de alguno de sus grupos, no queda ningún dato parcial. La edición original y todos sus datos hijos no se modifican.
+
+## 9. Pendiente de confirmar
 
 - Si las jornadas deben empezar a horas fijas (el Figma muestra una por hora) o seguidas.

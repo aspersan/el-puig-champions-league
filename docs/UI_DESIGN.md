@@ -137,7 +137,7 @@ Acciones y avisos:
 | "Pista principal del Puig Castellar" | No hay campo de pista en la base de datos. Se muestra solo `location` del torneo. |
 | Fechas incoherentes entre pantallas | Todas las fechas salen de `tournament.date`. |
 | Cifras fijas (4 grupos, 16 equipos, 112 jugadores) | Siempre calculadas desde los datos. |
-| Una jornada por hora (09:00, 09:10…) | Horas calculadas por el calendario, editables (ver `BUSINESS_RULES.md` §8). |
+| Una jornada por hora (09:00, 09:10…) | Horas calculadas por el calendario, editables (ver `BUSINESS_RULES.md` §9). |
 
 ## 8. Decisiones del propietario (2026-12-05)
 

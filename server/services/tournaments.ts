@@ -1,4 +1,4 @@
-import { count, desc, eq, inArray, sql } from 'drizzle-orm'
+import { asc, count, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { Database } from '../database'
 import {
   groups,
@@ -13,6 +13,7 @@ import type { TiebreakerCriterion } from './standings'
 import {
   tiebreakerListSchema,
   type TournamentCreateInput,
+  type TournamentDuplicateInput,
   type TournamentUpdateInput,
 } from '../validation/tournament'
 
@@ -45,6 +46,10 @@ export type DeleteTournamentResult =
   | { status: 'deleted' }
   | { status: 'not_found' }
   | { status: 'name_mismatch' }
+
+export type DuplicateTournamentResult =
+  | { status: 'duplicated'; tournament: TournamentDto }
+  | { status: 'not_found' }
 
 export interface ListTournamentsOptions {
   includeDrafts: boolean
@@ -292,6 +297,86 @@ export function createTournament(
   }
 
   return toTournamentDto(row)
+}
+
+/**
+ * Creates a new draft edition from an existing tournament's configuration and
+ * empty groups. This is the only place that derives a tournament's year from
+ * its date. The explicit active selection is never read or modified here.
+ */
+export function duplicateTournament(
+  db: Database,
+  sourceId: number,
+  input: TournamentDuplicateInput,
+): DuplicateTournamentResult {
+  return db.transaction((tx): DuplicateTournamentResult => {
+    const source = tx
+      .select()
+      .from(tournaments)
+      .where(eq(tournaments.id, sourceId))
+      .get()
+
+    if (source === undefined) {
+      return { status: 'not_found' }
+    }
+
+    const date = input.date ?? null
+    const inserted = tx
+      .insert(tournaments)
+      .values({
+        name: input.name,
+        date,
+        year: date === null ? null : Number(date.slice(0, 4)),
+        startTime: source.startTime,
+        location: source.location,
+        status: 'draft',
+        completeness: 'complete',
+        editionLabel: null,
+        notes: null,
+        coverImagePath: null,
+        articleUrl: null,
+        championName: null,
+        runnerUpName: null,
+        pointsWin: source.pointsWin,
+        pointsDraw: source.pointsDraw,
+        pointsLoss: source.pointsLoss,
+        tiebreakers: source.tiebreakers,
+        qualifiersPerGroup: source.qualifiersPerGroup,
+        thirdPlaceMatch: source.thirdPlaceMatch,
+        knockoutStart: source.knockoutStart,
+        durationGroupMin: source.durationGroupMin,
+        durationQuarterfinalMin: source.durationQuarterfinalMin,
+        durationSemifinalMin: source.durationSemifinalMin,
+        durationThirdPlaceMin: source.durationThirdPlaceMin,
+        durationFinalMin: source.durationFinalMin,
+        breakBetweenMin: source.breakBetweenMin,
+      })
+      .returning()
+      .get()
+
+    if (inserted === undefined) {
+      throw new Error('Failed to duplicate tournament')
+    }
+
+    const sourceGroups = tx
+      .select({ name: groups.name, sortOrder: groups.sortOrder })
+      .from(groups)
+      .where(eq(groups.tournamentId, sourceId))
+      .orderBy(asc(groups.sortOrder), asc(groups.id))
+      .all()
+
+    for (const group of sourceGroups) {
+      tx.insert(groups)
+        .values({
+          tournamentId: inserted.id,
+          name: group.name,
+          sortOrder: group.sortOrder,
+        })
+        .run()
+    }
+
+    return { status: 'duplicated', tournament: toTournamentDto(inserted) }
+  }, { behavior: 'immediate' })
 }
 
 function hasTiebreakerChange(

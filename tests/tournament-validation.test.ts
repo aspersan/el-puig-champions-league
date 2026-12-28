@@ -5,6 +5,7 @@ import { toTournamentDto } from '../server/services/tournaments'
 import {
   tournamentCreateSchema,
   tournamentDeleteSchema,
+  tournamentDuplicateSchema,
   tournamentUpdateSchema,
 } from '../server/validation/tournament'
 import {
@@ -290,6 +291,107 @@ describe('tournamentDeleteSchema', () => {
     expect(tournamentDeleteSchema.safeParse({ confirmName: 'Torneo' }).success).toBe(true)
     expect(tournamentDeleteSchema.safeParse({}).success).toBe(false)
     expect(tournamentDeleteSchema.safeParse({ confirmName: 1 }).success).toBe(false)
+  })
+})
+
+describe('tournamentDuplicateSchema', () => {
+  it('trims the name and defaults the date to null when omitted', () => {
+    expect(tournamentDuplicateSchema.parse({ name: '  X Edición  ' })).toEqual({
+      name: 'X Edición',
+      date: null,
+    })
+  })
+
+  it('accepts a null date or a real YYYY-MM-DD date', () => {
+    expect(
+      tournamentDuplicateSchema.parse({ name: 'Torneo', date: null }),
+    ).toEqual({ name: 'Torneo', date: null })
+    expect(
+      tournamentDuplicateSchema.parse({ name: 'Torneo', date: '2024-02-29' }),
+    ).toEqual({ name: 'Torneo', date: '2024-02-29' })
+    expect(
+      tournamentDuplicateSchema.safeParse({ name: 'Torneo', date: '2027-12-17' })
+        .success,
+    ).toBe(true)
+  })
+
+  it('rejects a missing, empty, whitespace-only or too long name', () => {
+    expect(tournamentDuplicateSchema.safeParse({}).success).toBe(false)
+    expect(tournamentDuplicateSchema.safeParse({ name: '' }).success).toBe(false)
+    expect(tournamentDuplicateSchema.safeParse({ name: '   ' }).success).toBe(false)
+    expect(
+      tournamentDuplicateSchema.safeParse({ name: 'a'.repeat(101) }).success,
+    ).toBe(false)
+    expect(
+      tournamentDuplicateSchema.safeParse({ name: 'a'.repeat(100) }).success,
+    ).toBe(true)
+  })
+
+  it('rejects invalid dates', () => {
+    for (const date of [
+      '2026-02-30',
+      '2026-02-29',
+      '2026-13-01',
+      '18/12/2026',
+      '2026-12-18T00:00:00.000Z',
+      20261218,
+    ]) {
+      expect(
+        tournamentDuplicateSchema.safeParse({ name: 'Torneo', date }).success,
+      ).toBe(false)
+    }
+  })
+
+  it('rejects unknown keys such as status, configuration, ids and group data', () => {
+    const unknownKeys: Record<string, unknown> = {
+      id: 1,
+      revision: 1,
+      status: 'in_progress',
+      completeness: 'partial',
+      editionLabel: 'IX Edición',
+      year: 2026,
+      startTime: '09:30',
+      location: 'Patio',
+      notes: 'Notas',
+      coverImagePath: 'covers/tournament.webp',
+      articleUrl: 'https://example.com/noticia',
+      championName: 'Campeón',
+      runnerUpName: 'Subcampeón',
+      pointsWin: 4,
+      pointsDraw: 2,
+      pointsLoss: 1,
+      tiebreakers: ['points', 'manual'],
+      qualifiersPerGroup: 2,
+      thirdPlaceMatch: true,
+      knockoutStart: 'quarterfinal',
+      durationGroupMin: 15,
+      breakBetweenMin: 5,
+      groups: [{ name: 'Grupo A', sortOrder: 1 }],
+      teams: [],
+      matches: [],
+      players: [],
+      sourceId: 1,
+    }
+
+    for (const [key, value] of Object.entries(unknownKeys)) {
+      const result = tournamentDuplicateSchema.safeParse({
+        name: 'Torneo',
+        [key]: value,
+      })
+
+      expect(result.success, key).toBe(false)
+
+      if (!result.success) {
+        expect(
+          result.error.issues.some(
+            (issue) =>
+              issue.code === 'unrecognized_keys'
+              && issue.keys.includes(key),
+          ),
+          key,
+        ).toBe(true)
+      }
+    }
   })
 })
 
