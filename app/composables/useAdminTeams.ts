@@ -1,6 +1,9 @@
 import type { TeamDto, TeamSummaryDto } from '../../server/services/teams'
 import type { TournamentDto } from '../../server/services/tournaments'
 import type { RosterInput, TeamCreateWithRosterInput, TeamUpdateInput } from '../../server/validation/team'
+import {
+  mapCrestErrorMessage, validateCrestFile, type CrestAction,
+} from '../utils/admin-team-crest'
 import { describeTeamError, isTeamRouteId, type RosterErrors, type TeamFieldErrors } from '../utils/admin-teams'
 import { tournamentDate } from '../utils/public-tournament'
 import { useAdminSaveState } from './useAdminPanel'
@@ -27,6 +30,11 @@ export function useAdminTeams(tournamentId: string, teamId?: string) {
   const loadError = ref('')
   const saveError = ref('')
   const saveMethod = ref<TeamChange['method']>()
+  const crestError = ref('')
+  const crestNotice = ref('')
+  const crestAction = ref<CrestAction>()
+  const crestBusy = computed(() => crestAction.value !== undefined)
+  let crestNoticeTimer: ReturnType<typeof setTimeout> | undefined
   const fieldErrors = ref<TeamFieldErrors>({})
   const rosterErrors = ref<RosterErrors>()
   const missing = ref(false)
@@ -49,6 +57,33 @@ export function useAdminTeams(tournamentId: string, teamId?: string) {
     rosterErrors.value = undefined
   }
 
+  function clearCrestNotice() {
+    if (crestNoticeTimer !== undefined) {
+      clearTimeout(crestNoticeTimer)
+      crestNoticeTimer = undefined
+    }
+    crestNotice.value = ''
+  }
+
+  function clearCrestFeedback() {
+    clearCrestNotice()
+    crestError.value = ''
+  }
+
+  function showCrestNotice(message: string) {
+    clearCrestNotice()
+    crestNotice.value = message
+    crestNoticeTimer = setTimeout(() => {
+      crestNotice.value = ''
+      crestNoticeTimer = undefined
+    }, 4000)
+  }
+
+  function crestErrorMessage(result: { error: { error: string }; status: number | null }, action: CrestAction) {
+    const codeOrStatus = result.error.error === 'request_failed' ? result.status : result.error.error
+    return mapCrestErrorMessage(codeOrStatus, action)
+  }
+
   async function redirectToLogin() {
     sessionExpired.value = true
     await panel.redirectToLogin()
@@ -57,6 +92,7 @@ export function useAdminTeams(tournamentId: string, teamId?: string) {
   async function load() {
     if (loading.value || panel.saving.value) return
 
+    clearCrestFeedback()
     loading.value = true
     loadError.value = ''
     const options = { ...requestOptions, signal: request.signal }
@@ -133,12 +169,92 @@ export function useAdminTeams(tournamentId: string, teamId?: string) {
     return updated
   }
 
+  async function uploadCrest(file: File): Promise<TeamDto | undefined> {
+    let updated: TeamDto | undefined
+    if (loading.value || missing.value || !tournament.value || panel.saving.value || crestAction.value !== undefined) return updated
+
+    clearCrestFeedback()
+    const check = validateCrestFile(file)
+    if (!check.ok) {
+      crestError.value = check.message
+      return updated
+    }
+
+    crestAction.value = 'upload'
+    try {
+      await panel.runSave(async () => {
+        const result = await api<TeamDto>(`${teamUrl}/crest`, {
+          ...requestOptions,
+          method: 'PUT',
+          body: file,
+          headers: { 'Content-Type': file.type },
+          signal: request.signal,
+        })
+        if (request.signal.aborted) return false
+        if (result.ok) {
+          updated = result.data
+          team.value = result.data
+          showCrestNotice('Escudo actualizado.')
+          return true
+        }
+        if (result.status === 401) {
+          await redirectToLogin()
+        } else {
+          crestError.value = crestErrorMessage(result, 'upload')
+          if (result.status === 404) missing.value = true
+        }
+        return false
+      })
+    } finally {
+      crestAction.value = undefined
+    }
+    return updated
+  }
+
+  async function removeCrest(): Promise<TeamDto | undefined> {
+    let updated: TeamDto | undefined
+    if (loading.value || missing.value || !tournament.value || panel.saving.value || crestAction.value !== undefined) return updated
+
+    clearCrestFeedback()
+    crestAction.value = 'remove'
+    try {
+      await panel.runSave(async () => {
+        const result = await api<TeamDto>(`${teamUrl}/crest`, {
+          ...requestOptions,
+          method: 'DELETE',
+          signal: request.signal,
+        })
+        if (request.signal.aborted) return false
+        if (result.ok) {
+          updated = result.data
+          team.value = result.data
+          showCrestNotice('Escudo quitado.')
+          return true
+        }
+        if (result.status === 401) {
+          await redirectToLogin()
+        } else {
+          crestError.value = crestErrorMessage(result, 'remove')
+          if (result.status === 404) missing.value = true
+        }
+        return false
+      })
+    } finally {
+      crestAction.value = undefined
+    }
+    return updated
+  }
+
   onMounted(load)
-  onUnmounted(() => request.abort())
+  onUnmounted(() => {
+    request.abort()
+    if (crestNoticeTimer !== undefined) clearTimeout(crestNoticeTimer)
+  })
 
   return {
     ...panel, tournament, teams, team, loading, loadError, saveError, saveMethod, fieldErrors, rosterErrors,
-    missing, tournamentUnavailable, sessionExpired, tournamentSummary, load, save, clearSaveErrors,
+    crestError, crestNotice, crestAction, crestBusy, missing, tournamentUnavailable, sessionExpired,
+    tournamentSummary, load, save, clearSaveErrors, clearCrestFeedback, uploadCrest, removeCrest,
   }
 }
 

@@ -2,6 +2,7 @@
 import type { TeamDto } from '../../../../../server/services/teams'
 import AdminDialog from '../../../../components/admin/AdminDialog.vue'
 import AdminRosterEditor from '../../../../components/admin/AdminRosterEditor.vue'
+import AdminTeamCrest from '../../../../components/admin/AdminTeamCrest.vue'
 import AdminTeamForm from '../../../../components/admin/AdminTeamForm.vue'
 import AppButton from '../../../../components/ui/AppButton.vue'
 import AppIcon from '../../../../components/ui/AppIcon.vue'
@@ -25,6 +26,7 @@ const teamId = String(route.params.teamId)
 const listPath = isTeamRouteId(tournamentId) ? `/admin/equipos/${tournamentId}` : '/admin/equipos'
 const {
   team, tournament, tournamentSummary, loading, loadError, saveState, saving, saveError, saveMethod, fieldErrors, rosterErrors,
+  crestError, crestNotice, crestAction, uploadCrest, removeCrest,
   missing, sessionExpired, load, save, clearSaveErrors,
 } = useAdminTeams(tournamentId, teamId)
 const original = shallowRef<TeamDto>()
@@ -34,11 +36,13 @@ const rosterValidation = ref<TeamValidationErrors>()
 const savedRoster = shallowRef<TeamDto['players']>([])
 const roster = ref<RosterRow[]>([])
 const deleting = ref(false)
+const removingCrest = ref(false)
 const dirty = computed(() => {
   const baseline = teamForm(original.value)
   return Object.entries(baseline).some(([field, value]) => form.value[field as keyof typeof baseline] !== value)
 })
 const canSave = computed(() => !!team.value && !missing.value && !loading.value && !saving.value)
+const canCrest = computed(() => !!team.value && !missing.value && !loading.value && !saving.value)
 const rosterDirty = computed(() => rosterChanged(roster.value, savedRoster.value))
 useTeamDraftGuard(() => dirty.value || rosterDirty.value, () => saving.value, () => sessionExpired.value)
 
@@ -95,6 +99,22 @@ async function updateRoster() {
   if (result && 'id' in result) resetRoster(result)
 }
 
+function openRemoveCrest() {
+  if (!canCrest.value) return
+  removingCrest.value = true
+}
+
+function closeRemoveCrest() {
+  if (saving.value) return
+  removingCrest.value = false
+}
+
+async function confirmRemoveCrest() {
+  if (!canCrest.value) return
+  await removeCrest()
+  removingCrest.value = false
+}
+
 function openDelete() {
   deleting.value = true
 }
@@ -132,6 +152,17 @@ async function remove() {
       <ErrorState v-if="loadError" :message="loadError" :retryable="!missing" @retry="load" />
       <LoadingState v-else-if="!team" message="Cargando equipo…" />
       <template v-if="team">
+        <AdminTeamCrest
+          :name="team.name"
+          :badge-path="team.badgePath"
+          :shirt-color="team.shirtColor"
+          :busy="crestAction"
+          :disabled="!canCrest"
+          :error="crestError"
+          :notice="crestNotice"
+          @upload="uploadCrest"
+          @remove="openRemoveCrest"
+        />
         <div class="space-y-2.5 rounded-panel border border-border bg-surface p-3 sm:p-4">
           <h2 class="font-display text-xl font-bold">Datos del equipo</h2>
           <form novalidate class="space-y-3" @submit.prevent="update">
@@ -161,6 +192,17 @@ async function remove() {
         <AppButton variant="danger" icon="trash" :disabled="!canSave" @click="openDelete">Eliminar equipo</AppButton>
       </template>
     </div>
+    <AdminDialog v-if="removingCrest && team" title="Quitar escudo" :busy="saving" @cancel="closeRemoveCrest">
+      <div class="space-y-5">
+        <p>¿Quitar el escudo propio de <strong class="wrap-anywhere">{{ team.name }}</strong>? Se perderá el escudo actual y se usará el escudo automático o las iniciales.</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="secondary" icon="x" :disabled="saving" @click="closeRemoveCrest">Cancelar</AppButton>
+          <AppButton variant="danger" icon="trash" :disabled="!canCrest" @click="confirmRemoveCrest">
+            {{ saving && crestAction === 'remove' ? 'Quitando…' : 'Quitar escudo' }}
+          </AppButton>
+        </div>
+      </div>
+    </AdminDialog>
     <AdminDialog v-if="deleting && team" title="Eliminar equipo" :busy="saving" @cancel="closeDelete">
       <div class="space-y-5">
         <p>¿Eliminar <strong class="wrap-anywhere">{{ team.name }}</strong>? También se eliminará permanentemente toda su plantilla.</p>
