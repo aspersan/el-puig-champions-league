@@ -257,7 +257,7 @@ Debe mostrar la versión de npm incluida en la descarga.
 | `/etc/el-puig/app.env` | Configuración de systemd: `root:champions`, modo `0640`. |
 | `/var/backups/el-puig` | Copias privadas de SQLite, propiedad de `champions`, fuera del clon. |
 
-Los pasos de creación son para un primer despliegue. Si alguna de estas rutas ya existe, inspecciona el propietario y el uso antes de modificarla. No reclones ni pises una base o configuración que esté en uso.
+Los pasos de creación son para un primer despliegue. Si alguna de estas rutas ya existe, inspecciona el propietario y el uso antes de modificarla. No reclones ni pises una base o configuración que esté en uso. Los escudos subidos se guardan en la propia base SQLite (`team_crests`, ADR-030): no hay directorio de subidas que crear, servir con Apache ni copiar aparte, y las copias de `/var/lib/el-puig/puig.sqlite` los incluyen.
 
 ```bash
 sudo install -d -o champions -g champions -m 0750 /opt/el-puig /var/lib/el-puig
@@ -460,6 +460,12 @@ ls -lh .output/server/index.mjs .output/public/brand/portada-lateral.mp4
 ```
 
 Comprueba que existen la entrada de Nitro y el vídeo copiado en la salida.
+
+```bash
+ls -d .output/server/node_modules/sharp .output/server/node_modules/@img/sharp-linux-x64
+```
+
+La compilación debe incluir `sharp` y su binario nativo de Linux (`@img/sharp-linux-x64`); si faltan, las subidas de escudos responderán `503 crest_processing_unavailable` aunque la aplicación arranque. Si faltan, revisa `npm ci` y la compilación; no copies `node_modules` desde Windows ni instales solo el binario de Windows. Tras el primer arranque con una base de ensayo, haz una subida sintética desde el bloque «Escudo» de un equipo ficticio (un PNG o JPEG pequeño): debe responder `200` con `badgePath` `/api/tournaments/<id>/crests/<equipo>-<huella>.webp`, y esa URL debe servirse como `image/webp` con `Cache-Control: public, max-age=31536000, immutable`. Prueba también a cambiarlo y quitarlo. Si la subida devuelve `503`, detente y revisa los módulos anteriores.
 
 ```bash
 umask 077
@@ -774,7 +780,7 @@ Si falla, detente y revisa la divergencia antes de desplegar. Si termina correct
 bash deploy/deploy.sh
 ```
 
-El [script](../deploy/deploy.sh) detiene el servicio, hace y comprueba una copia previa, anota el commit anterior, ejecuta `git pull --ff-only`, `npm ci --include=dev`, compila y ejecuta `npm run db:migrate`. Reinicia y consulta `/api/health` y `/api/tournaments` por bucle local. Anota el **par commit anterior + copia previa** y la ruta de la compilación anterior guardada en `.cache/el-puig-anterior.*/.output`. Hay una interrupción durante el build, pero la compilación anterior sigue disponible para recuperarla. Comprueba después el acceso HTTPS (§8). Los cambios de las plantillas de Apache y systemd se revisan y aplican por separado.
+El [script](../deploy/deploy.sh) detiene el servicio, hace y comprueba una copia previa, anota el commit anterior, ejecuta `git pull --ff-only`, `npm ci --include=dev`, compila y ejecuta `npm run db:migrate`. Reinicia y consulta `/api/health` y `/api/tournaments` por bucle local. Anota el **par commit anterior + copia previa** y la ruta de la compilación anterior guardada en `.cache/el-puig-anterior.*/.output`. Hay una interrupción durante el build, pero la compilación anterior sigue disponible para recuperarla. Comprueba después el acceso HTTPS (§8). Los cambios de las plantillas de Apache y systemd se revisan y aplican por separado. En el primer despliegue con la subida de escudos (migración `0003`), confirma que `.output/server/node_modules` contiene `sharp` y `@img/sharp-linux-x64` y repite la subida sintética de §4 antes de dar el despliegue por bueno; la migración se aplica después de la copia `before-migrate` y no modifica tablas existentes.
 
 ### Reversión
 
@@ -838,11 +844,13 @@ exec 9>&-
 
 Libera el bloqueo. Mantén el commit anterior hasta que haya una corrección lista. Cuando vuelvas a la rama aprobada, conserva por separado el identificador de la versión realmente activa y su copia si el checkout cambia antes del siguiente despliegue.
 
+**Vuelta atrás tras la subida de escudos (ADR-030):** si el código anterior se despliega sin restaurar la base, la tabla `team_crests` y la migración `0003` quedan sin usar y no impiden arrancar. Los equipos con escudo subido conservan en `badge_path` una URL `/api/tournaments/...` que el código anterior no sabe servir, así que la insignia cae a las iniciales; los escudos heredados de `/escudos/` siguen funcionando. Para una vuelta atrás completa (recuperar también los escudos anteriores y limpiar las URLs subidas) restaura la copia previa de SQLite como indica §7, sin ejecutar las migraciones de la versión retirada.
+
 ## 7. Copias y restauración
 
 ### Copia diaria y antes de cada migración
 
-La [plantilla de copia](../deploy/backup-db.sh) usa `sqlite3 <base> ".backup <archivo>"` con la API de copia de SQLite, que incluye escrituras confirmadas en WAL. No copies el `.sqlite` en caliente con `cp`. La copia se comprueba y luego se mueve a su nombre definitivo. La retención elimina solo copias con nombre del script de 14 días o más, después de que una copia nueva se haya escrito correctamente.
+La [plantilla de copia](../deploy/backup-db.sh) usa `sqlite3 <base> ".backup <archivo>"` con la API de copia de SQLite, que incluye escrituras confirmadas en WAL y los escudos subidos (`team_crests`). No copies el `.sqlite` en caliente con `cp` y no hace falta copiar ningún directorio de subidas. La copia se comprueba y luego se mueve a su nombre definitivo. La retención elimina solo copias con nombre del script de 14 días o más, después de que una copia nueva se haya escrito correctamente.
 
 ```bash
 sudo install -o root -g champions -m 0640 /opt/el-puig/deploy/backup-db.sh /usr/local/sbin/el-puig-backup-db
@@ -1019,6 +1027,7 @@ Libera el bloqueo de copias en esa misma terminal.
 - [ ] El dominio público carga por HTTPS con certificado válido; no hay alertas de navegador.
 - [ ] Abre `/`, `/clasificacion`, `/jornadas`, `/grupos`, `/equipos`, `/jugadores` y `/directo`. Comprueba navegación, escudos, portada y que la TV muestra el estado esperado.
 - [ ] Abre `/admin/login` **por HTTPS**, entra y comprueba que se conserva la sesión al recargar. En ensayo, guarda un cambio en el torneo ficticio (por ejemplo, un equipo), recarga y verifica que se lee el mismo valor.
+- [ ] En ensayo, en la ficha de un equipo ficticio, sube un escudo PNG/JPEG, comprueba que se ve en la ficha, en el listado y en la web pública o TV, y que la URL `/api/tournaments/.../crests/...webp` responde con caché inmutable. Cámbialo por otro y quítalo: debe volver el escudo automático o las iniciales y no debe quedar ningún archivo de subida en disco. Prueba un archivo no admitido o de más de 2 MiB y comprueba el aviso.
 - [ ] En una ventana acordada, reinicia la VM después de respaldar y avisa de que se cortará la sesión SSH:
 
   ```bash
@@ -1048,13 +1057,13 @@ Libera el bloqueo de copias en esa misma terminal.
 ## 9. Viernes 18 de diciembre de 2026
 
 - [ ] En `/admin/torneos`, crea la edición real con fecha `2026-12-18`; márcala **explícitamente activa** con la estrella. Publica desde Calendario con los partidos de grupo programados y con hora. Verifica que `GET /api/tournaments` devuelve su id en `current`. La estrella no publica un borrador por sí sola.
-- [ ] Comprueba `TOURNAMENT_TIMEZONE=Europe/Madrid`, las horas del calendario, los escudos en `public/escudos` y que el vídeo autorizado está en la compilación. Si quieres comprobar archivos de escudos desde el clon de la VM:
+- [ ] Comprueba `TOURNAMENT_TIMEZONE=Europe/Madrid`, las horas del calendario, los escudos heredados en `public/escudos` y que el vídeo autorizado está en la compilación. Los escudos subidos viven en SQLite (`team_crests`) y se comprueban desde la ficha del equipo y la web pública; no hay directorio de subidas. Si quieres comprobar los archivos heredados desde el clon de la VM:
 
   ```bash
   node --import tsx scripts/check-team-crests.ts --tournament '<ID-DEL-TORNEO>'
   ```
 
-  Usa el id público actual; el script consulta Nitro por bucle local y avisa de archivos ausentes o repetidos.
+  Usa el id público actual; el script consulta Nitro por bucle local, omite los equipos con escudo subido y avisa de archivos heredados ausentes o repetidos.
 
 - [ ] Haz una copia fresca fuera del clon:
 

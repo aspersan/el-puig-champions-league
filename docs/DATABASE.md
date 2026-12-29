@@ -78,7 +78,7 @@ Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)` (nec
 | `name` | TEXT NOT NULL | |
 | `shirt_color` | TEXT | hexadecimal `#RRGGBB` de la lista cerrada de 14 colores de §9, guardado en mayúsculas |
 | `cycle` | TEXT | ciclo formativo al que pertenece |
-| `badge_path` | TEXT | ruta relativa del escudo |
+| `badge_path` | TEXT | escudo mostrado: `NULL` (respaldo automático por nombre o iniciales), ruta heredada `/escudos/<slug>.webp` o URL inmutable subida `/api/tournaments/<tournamentId>/crests/<teamId>-<hash>.webp` (ADR-030); solo lo modifican los endpoints de escudo |
 | `captain_email` | TEXT | **nunca** se expone en la API pública |
 | `group_id` | INTEGER NULL | NULL = sin grupo asignado |
 | `tiebreak_override` | INTEGER NULL | secuencia de decisión manual (1, 2, 3…); solo se usa como último criterio (ver §5) |
@@ -129,10 +129,22 @@ Restricciones:
 
 La ausencia de fila y una referencia nula equivalen a selección automática. La selección explícita se cambia en una transacción `IMMEDIATE`, sin modificar las filas de `tournaments`, sus revisiones ni sus fechas de modificación. La edición predeterminada y el torneo actual público se resuelven al leer (ver `BUSINESS_RULES.md` §1).
 
+### 3.7 `team_crests`
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `team_id` | INTEGER PK | un solo escudo vigente por equipo; FK compuesta `(tournament_id, team_id)` → `teams (tournament_id, id)` **ON DELETE CASCADE** |
+| `tournament_id` | INTEGER NOT NULL | torneo del equipo; índice por esta columna |
+| `content_hash` | TEXT NOT NULL | primeros 16 caracteres hexadecimales del SHA-256 de los bytes WebP almacenados |
+| `data` | BLOB NOT NULL | imagen WebP procesada por el servidor (máximo 768 × 768) |
+| `updated_at` | TEXT NOT NULL | instante UTC de la última sustitución |
+
+Cada equipo tiene como máximo un escudo subido, siempre de su propio torneo (ADR-030). No hay escudos compartidos entre ediciones y duplicar un torneo no copia escudos. Los escudos heredados de `public/escudos` no se guardan aquí: `teams.badge_path` los sigue referenciando directamente. Las copias de SQLite incluyen esta tabla y sus BLOB.
+
 ## 4. Comportamiento de borrado
 
-- Borrar un **torneo** borra en cascada grupos, equipos, jugadores y partidos. Si era el activo, SQLite pone la referencia a `NULL` y se vuelve a la selección automática. La interfaz exige escribir el nombre del torneo para confirmar.
-- Borrar un **equipo** con partidos asociados se rechaza hasta eliminar o reasignar esos partidos. Esas claves foráneas usan `NO ACTION` (no `RESTRICT`) para que el borrado en cascada de un torneo completo no falle por el orden de borrado.
+- Borrar un **torneo** borra en cascada grupos, equipos, jugadores, partidos y escudos subidos (`team_crests`). Si era el activo, SQLite pone la referencia a `NULL` y se vuelve a la selección automática. La interfaz exige escribir el nombre del torneo para confirmar.
+- Borrar un **equipo** con partidos asociados se rechaza hasta eliminar o reasignar esos partidos. Esas claves foráneas usan `NO ACTION` (no `RESTRICT`) para que el borrado en cascada de un torneo completo no falle por el orden de borrado. Si el equipo se borra, su escudo subido cae también en cascada.
 - Borrar un **grupo**: la aplicación desasigna primero sus equipos (`group_id = NULL`) dentro de una transacción. Se rechaza si hay partidos de ese grupo.
 - Borrar un **jugador** no afecta a nada más.
 
@@ -174,6 +186,7 @@ El servidor no calcula ni guarda un campo de campeón: `champion_name` y `runner
 - Reordenar exige el conjunto completo de ids de los partidos del torneo y mantiene en su `match_order` los partidos no `scheduled`; los `scheduled` se renumeran 1..N de forma atómica.
 - Desplazar horas suma un delta entero de minutos a los partidos `scheduled` con hora no nula desde un partido pivote (incluido), omitiendo los partidos ya iniciados y los que no tienen hora.
 - Si ningún partido está `live`, la pantalla de TV muestra el próximo partido programado. Cuando hay un partido siguiente, un botón o imagen revela un overlay con ese partido al pasar el ratón por encima, y se oculta al retirarlo (en pantallas táctiles, al tocar). Se detallará en `UI_DESIGN.md`.
+- Los escudos subidos se validan y procesan en el servidor (PNG, JPEG o WebP reales, hasta 2 MiB y 4096 px por lado, sin animación; salida WebP de hasta 768 × 768). Una subida o sustitución real guarda la fila de `team_crests`, fija `teams.badge_path` a la URL inmutable con huella y sube `tournaments.revision` una vez; quitar un escudo subido borra la fila y solo pone `badge_path` a `NULL` si era una URL subida, sin tocar un valor heredado. Se detalla en `BUSINESS_RULES.md` §9.
 
 ### Cuadro de eliminatorias
 
@@ -207,6 +220,7 @@ El servidor no calcula ni guarda un campo de campeón: `champion_name` y `runner
 | Edición manual de partidos de la fase 8 | Sí, siempre, aunque el resultado sea idéntico (diferencia deliberada) |
 | `PATCH` del torneo | Solo si cambia de forma efectiva `pointsWin`, `pointsDraw`, `pointsLoss`, `tiebreakers` o `qualifiersPerGroup`; los tiebreakers se comparan como listas parseadas. Si hay cuadro, un cambio efectivo de `knockoutStart`, `thirdPlaceMatch` o `qualifiersPerGroup` se rechaza con `knockout_matches_exist` y no sube la revisión |
 | Equipos, jugadores, grupos, asignaciones y sorteo | No |
+| Escudos de equipo: subir o sustituir un escudo, o quitar uno subido | Sí, una vez en la misma transacción; una resubida idéntica y un borrado sin escudo subido son no-ops y no suben la revisión |
 | Crear o borrar un torneo | No aplica: la fila nace con revisión 0 y deja de existir |
 
 El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `startTime`, `location`, `notes`, `articleUrl`, `status`, `completeness`, `championName`, `runnerUpName`, `thirdPlaceMatch`, `knockoutStart`, duraciones ni `breakBetweenMin`: no alteran la clasificación calculada ni el estado en directo. `updated_at` sí cambia en cualquier `PATCH` real que no sea rechazado por el cuadro.
@@ -217,6 +231,7 @@ El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `sta
 - `teams (tournament_id)`, `teams (group_id)`
 - `players (team_id)`
 - `matches (tournament_id, stage, round_number)`
+- `team_crests (tournament_id)`
 - Los índices únicos de §3.
 
 ## 8. Migraciones
@@ -227,6 +242,7 @@ El `PATCH` no sube la revisión por `name`, `editionLabel`, `year`, `date`, `sta
 - Ninguna migración destructiva sin aprobación del propietario.
 - `0001_dear_owl.sql` es aditiva y no destructiva: `ALTER TABLE tournaments ADD tv_display_state ... NOT NULL DEFAULT ...`. No reconstruye la tabla y las filas existentes reciben el valor por defecto.
 - La migración de P2 solo crea `tournament_settings`. Se aplica también sobre una base con ediciones existentes: no modifica ni rellena filas y deja la selección en modo automático.
+- `0003_happy_madelyne_pryor.sql` es aditiva: crea `team_crests` y su índice por `tournament_id`, sin modificar tablas existentes ni rellenar filas (ADR-030). Se aplica después de la copia `before-migrate` del despliegue.
 
 ## 9. Importación desde Google Sheets (CSV)
 

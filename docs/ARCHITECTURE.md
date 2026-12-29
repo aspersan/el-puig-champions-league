@@ -28,7 +28,7 @@ server/
   api/            # rutas públicas y admin/
   database/       # schema.ts, conexión y migrations/
   services/       # standings, fixtures, grupos, calendario, torneos y equipos (lógica de negocio)
-  utils/          # auth, validación HTTP, subida de archivos, sorteo y calendario puros
+  utils/          # auth, validación HTTP, escudos, sorteo y calendario puros
   validation/     # esquemas Zod de las entradas de la API
 shared/           # tipos compartidos entre cliente y servidor
 tests/            # unitarios e integración
@@ -37,7 +37,7 @@ docs/
 
 ## 3. API
 
-**Pública (solo lectura)**, siempre limitada al torneo visible y sin datos privados. Las respuestas llevan `Cache-Control: no-store`.
+**Pública (solo lectura)**, siempre limitada al torneo visible y sin datos privados. Las respuestas llevan `Cache-Control: no-store`, salvo la ruta de escudos por URL inmutable (ver §7 y ADR-030), que sirve también escudos de borradores y ediciones finalizadas.
 
 | Ruta | Contenido | Códigos |
 |---|---|---|
@@ -49,6 +49,7 @@ docs/
 | `GET /api/tournaments/:id/matches` | `{ matches }` con `MatchDto` ordenados por `matchOrder` e `id`; un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `404 not_found` |
 | `GET /api/tournaments/:id/standings` | `TournamentStandingsDto` calculado; `?provisional=true` añade el partido `live` (por defecto `false`). Un borrador responde igual que un torneo inexistente. Sin `captainEmail`, `tiebreakOverride` ni `notes` | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 | `GET /api/tournaments/:id/live` | `{ revision, liveMatch, upcomingMatches, display }`; con `?since=<revision>` igual a la revisión actual responde `{ changed: false }`. Un borrador responde igual que un torneo inexistente | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
+| `GET /api/tournaments/:id/crests/:file` | Sirve el WebP vigente del equipo si `:file` cumple `^([1-9]\d*)-([0-9a-f]{16})\.webp$` y la huella coincide con `team_crests.content_hash`. `Content-Type: image/webp`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: public, max-age=31536000, immutable` y `ETag` de la huella (responde `304` con `If-None-Match`). Sirve también escudos de borradores. Los errores y las respuestas no encontradas llevan `no-store` | `200`, `304`, `400 invalid_id`, `404 not_found` |
 
 **Administración**, todo bajo `/api/admin/**`, protegido por middleware de servidor. La guardia aplica `Cache-Control: no-store`, responde `401 unauthorized` sin sesión y exige `Origin` válido en los métodos que modifican datos (`403 forbidden_origin`). Endpoints implementados: torneos, equipos, grupos, sorteo, calendario, edición manual de partidos, control en directo, clasificación, decisiones manuales de empate, pantalla de TV y eliminatorias:
 
@@ -69,6 +70,8 @@ docs/
 | `PATCH /api/admin/tournaments/:id/teams/:teamId` | Valida con `teamUpdateSchema`; actualización parcial | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
 | `PUT /api/admin/tournaments/:id/teams/:teamId/roster` | Valida con `rosterSchema`; reemplazo completo de la plantilla | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 | `DELETE /api/admin/tournaments/:id/teams/:teamId` | Borra el equipo y su plantilla; si tiene partidos no se borra | `200 { ok: true }`, `400 invalid_id`, `404 not_found`, `409 team_has_matches` |
+| `PUT /api/admin/tournaments/:id/teams/:teamId/crest` | Cuerpo binario crudo (sin `multipart`); `Content-Type` `image/png`, `image/jpeg` o `image/webp` verificado por bytes mágicos y `Content-Length` obligatorio hasta 2 MiB. Reprocesa con `sharp` y guarda el WebP en `team_crests`; actualiza `teams.badge_path` a la URL inmutable y devuelve `TeamDto`. Un equipo de otro torneo responde `404 not_found` | `200` (`TeamDto`), `400 invalid_id`, `400 invalid_image`, `404 not_found`, `413 image_too_large`, `415 unsupported_image_type`, `503 crest_processing_unavailable` |
+| `DELETE /api/admin/tournaments/:id/teams/:teamId/crest` | Borra el escudo subido del equipo; si `badge_path` era una URL subida lo deja en `NULL` (un valor heredado no se toca). Devuelve `TeamDto`. Un equipo de otro torneo responde `404 not_found` | `200` (`TeamDto`), `400 invalid_id`, `404 not_found` |
 | `GET /api/admin/tournaments/:id/groups` | Lista de grupos y equipos sin grupo (`GroupListDto`), incluidos los borradores | `200`, `400 invalid_id`, `404 not_found` |
 | `POST /api/admin/tournaments/:id/groups` | Valida con `groupCreateSchema`; nombre único sin distinguir mayúsculas ni espacios | `201`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
 | `PATCH /api/admin/tournaments/:id/groups/:groupId` | Valida con `groupUpdateSchema`; solo cambia el nombre | `200`, `400 invalid_id`, `400 invalid_request`, `404 not_found`, `409 duplicate_name` |
@@ -99,7 +102,7 @@ docs/
 | `GET /api/admin/tournaments/:id/display` | Estado actual de la pantalla de TV | `200 { display, revision }`, `400 invalid_id`, `404 not_found` |
 | `PUT /api/admin/tournaments/:id/display` | Cuerpo `{ mode, panel, showNextMatchPopup }` con `mode` `full` \| `split` \| `champion`; reemplazo completo; no hay endpoint nuevo; el servidor solo valida el esquema (no exige que exista un campeón); un `PUT` idéntico no sube la revisión | `200 { display, revision }`, `400 invalid_id`, `400 invalid_request`, `404 not_found` |
 
-Los equipos, las plantillas, los grupos, el sorteo, el listado de partidos, la generación, borrado y recálculo de horas del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate, el estado de la pantalla de TV y las eliminatorias (generación, cruces por clasificación o manuales, avance y borrado) también están implementados en el servidor. Quedan pendientes la subida de escudos y el sorteo aleatorio de eliminatorias. Los endpoints de autenticación se describen en §4.
+Los equipos, las plantillas, los escudos, los grupos, el sorteo, el listado de partidos, la generación, borrado y recálculo de horas del calendario, la edición manual de partidos, el control en directo, la clasificación, las decisiones manuales de empate, el estado de la pantalla de TV y las eliminatorias (generación, cruces por clasificación o manuales, avance y borrado) también están implementados en el servidor. Queda pendiente el sorteo aleatorio de eliminatorias. Los endpoints de autenticación se describen en §4.
 
 **Formato de error.** Los errores son JSON `{ error: '<código>' }`; los de validación añaden `issues` como `[{ path, code, message }]`, con la ruta separada por puntos (por ejemplo, `tiebreakers.0`). Los issues no incluyen los valores recibidos y ningún error expone detalles internos ni rutas de archivo.
 
@@ -146,7 +149,7 @@ Se añaden `server/validation/shirt-colors.ts`, `server/validation/team.ts` y `s
 - `cycle`: hasta 80 caracteres; `captainEmail`: hasta 254 caracteres y email válido. Ambos son opcionales y anulables; una cadena vacía o solo espacios se guarda como `NULL`.
 - Plantilla: máximo 12 jugadores contando al capitán; nombres de 1–60 caracteres, sin duplicados ignorando mayúsculas y espacios repetidos. El capitán se guarda primero (`sort_order = 0`) y el resto desde `1`.
 - La actualización es parcial y exige al menos un campo.
-- `groupId`, `badgePath` y `tiebreakOverride` no se aceptan en esta fase.
+- `groupId`, `badgePath` y `tiebreakOverride` no se aceptan en el alta ni en la edición del equipo; `badgePath` solo lo modifican los endpoints de escudo.
 - `captainEmail` solo aparece en los DTOs de administración; los DTOs públicos lo omiten junto con `tiebreakOverride`.
 - `createTeam` con plantilla es atómico: si falla la inserción de los jugadores, no queda el equipo.
 
@@ -158,6 +161,17 @@ Se añaden `server/validation/shirt-colors.ts`, `server/validation/team.ts` y `s
 - `PUT /api/admin/tournaments/:id/teams/:teamId/roster` sustituye la plantilla completa. El capitán se guarda primero (`sortOrder = 0`) y el resto desde `1`; el máximo es 12 jugadores contando al capitán. `{ "captain": null, "players": [] }` vacía la plantilla.
 - Errores: `not_found` → `404 not_found`; `duplicate_name` → `409 duplicate_name`; `has_matches` → `409 team_has_matches`; validación → `400 invalid_request`. El orden es ids, cuerpo y existencia del recurso: un id inválido responde `invalid_id` aunque el cuerpo también sea inválido, y un cuerpo inválido responde `invalid_request` aunque el equipo o el torneo no existan.
 - `DELETE /api/admin/tournaments/:id/teams/:teamId` responde `200 { ok: true }` y borra en cascada la plantilla; no permite borrar un equipo con partidos.
+
+### Escudos de equipo (ADR-030)
+
+Se añaden `server/services/team-crests.ts`, `server/utils/crest-image.ts`, `server/utils/team-crest.ts`, `server/utils/team-crest-http.ts` y los endpoints de administración y público. El escudo pertenece a un equipo de un único torneo: no se comparte entre ediciones y duplicar un torneo no copia escudos porque no copia equipos.
+
+- **Almacenamiento:** tabla `team_crests` (migración `0003`): `team_id` es la clave primaria (un solo escudo vigente por equipo), `tournament_id`, `content_hash` (primeros 16 caracteres hexadecimales del SHA-256 de los bytes WebP almacenados), `data` BLOB con el WebP, `updated_at`; FK compuesta `(tournament_id, team_id) → teams(tournament_id, id)` con `ON DELETE CASCADE` e índice por `tournament_id`. Las copias de SQLite incluyen los escudos; no hay archivos de escudos subidos fuera de la base ni directorio `UPLOADS_DIR`.
+- **Ámbito y acceso:** el torneo y el equipo deben existir y pertenecer el uno al otro; un equipo de otro torneo responde `404 not_found`. Administración aplica la guardia habitual (`403 forbidden_origin` antes de `401 unauthorized`, `Cache-Control: no-store`). Los endpoints funcionan en cualquier estado del torneo, también en borradores y ediciones finalizadas. La ruta pública sirve también escudos de borradores mediante la URL con huella.
+- **Subida (`PUT .../crest`):** cuerpo binario crudo, sin `multipart`. Exige `Content-Length` numérico (si falta o se supera el límite responde `413 image_too_large`) y `Content-Type` `image/png`, `image/jpeg` o `image/webp`; el tipo real se verifica por bytes mágicos y debe coincidir con el declarado (SVG, GIF y demás se rechazan con `415 unsupported_image_type`). Límite de entrada de 2 MiB y 4096 px por lado. `sharp@0.35.6` se carga de forma diferida; se rechazan imágenes animadas, se aplica la rotación EXIF, se ajusta la imagen sin ampliarla dentro de 768 × 768 y se recodifica a WebP calidad 85 sin metadatos. Un fallo de decodificación o unas dimensiones no válidas responden `400 invalid_image`; si falta `sharp` o su binario nativo, `503 crest_processing_unavailable` sin afectar al resto de la aplicación.
+- **Resultado y revisión:** tras una subida o sustitución real se guarda la fila, se fija `teams.badge_path` a `/api/tournaments/<tournamentId>/crests/<teamId>-<hash>.webp` y se sube `tournaments.revision` una vez en la misma transacción `IMMEDIATE`. Una resubida idéntica (misma huella y mismo `badgePath`) es un no-op y no sube la revisión. `DELETE` borra la fila; si `badge_path` era una URL subida la pone a `NULL`, pero un valor heredado `/escudos/<slug>.webp` no se toca. Quitar sin escudo subido es un no-op sin subida de revisión. Ambos endpoints devuelven el `TeamDto` resultante.
+- **URL inmutable y caché:** el nombre público debe cumplir `^([1-9]\d*)-([0-9a-f]{16})\.webp$` y coincidir con el torneo, el equipo y la huella vigente. Se sirve con `Content-Type: image/webp`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: public, max-age=31536000, immutable` y `ETag` `"<hash>"`, con `304` si `If-None-Match` coincide. Un archivo inexistente o con huella antigua responde `404 not_found` con `no-store`. Sustituir el escudo cambia la URL.
+- **`badgePath` y respaldo:** `TeamBadge` usa `badgePath` tal cual si existe (URL subida o ruta heredada `/escudos/<slug>.webp`); si falta, calcula `teamCrestSource`: busca `public/escudos/<slug>.webp` con el nombre del equipo en minúsculas, sin tildes y con las secuencias fuera de `a-z0-9` convertidas en guion; si el archivo no existe o falla, muestra las iniciales con el color de camiseta. Las pantallas públicas y de TV no necesitan cambios: leen `badgePath`.
 
 ### Importación CSV de equipos
 
@@ -395,13 +409,14 @@ Suben la revisión:
 - Calendario: generar o regenerar siempre; borrar el calendario de grupo solo si había partidos.
 - Eliminatorias: generar o regenerar el cuadro siempre que la operación sea correcta; aplicar cruces siempre que se aplican, aunque los equipos sean los mismos; avanzar solo si rellena algún partido (`filledCount > 0`); borrar el cuadro solo si había partidos (`count > 0`).
 - Edición manual de partidos de la fase 8: toda operación correcta, aunque no cambie nada (mismo orden, cero desplazamientos o un `PATCH` con los mismos valores). Es una diferencia deliberada con el display.
+- Escudos: una subida real, una sustitución o un borrado con escudo subido, una vez en la misma transacción. Una resubida idéntica y un borrado sin escudo subido son no-ops y no suben la revisión.
 - `PATCH /api/admin/tournaments/:id`: solo si cambia de forma efectiva `pointsWin`, `pointsDraw`, `pointsLoss`, `tiebreakers` o `qualifiersPerGroup`. Los tiebreakers se comparan como listas ya parseadas, no como texto JSON. Si hay cuadro y el parche cambia de forma efectiva `knockoutStart`, `thirdPlaceMatch` o `qualifiersPerGroup`, se rechaza con `knockout_matches_exist` y no sube nada.
 
 Nunca la suben:
 
 - El resto de campos del torneo: `name`, `editionLabel`, `year`, `date`, `startTime`, `location`, `notes`, `articleUrl`, `status`, `completeness`, `championName`, `runnerUpName`, `thirdPlaceMatch`, `knockoutStart`, duraciones y `breakBetweenMin`. No afectan a la clasificación ni al estado en directo; `updatedAt` sí cambia en cualquier `PATCH` real que no sea rechazado por el cuadro.
 - Un `PATCH` rechazado por el cuadro: no escribe nada, así que no cambia `updatedAt` ni la revisión.
-- La gestión de equipos, jugadores, grupos, asignaciones y sorteo.
+- La gestión de equipos, jugadores, grupos, asignaciones y sorteo (los escudos se rigen por la regla anterior).
 - Crear o borrar un torneo (la fila nace con revisión 0 y deja de existir).
 
 ## 4. Autenticación (ver ADR-014)
@@ -445,18 +460,18 @@ La guardia de `/api` aplica este orden:
 
 La lógica vive en `server/services` como **funciones puras** (entran datos, salen resultados) para poder probarlas sin base de datos. Las reglas están en `BUSINESS_RULES.md`.
 
-## 7. Archivos subidos (escudos)
+## 7. Escudos de equipo (ADR-030)
 
-- Se guardan en `UPLOADS_DIR`, **fuera del repositorio y del directorio de despliegue**.
-- Solo PNG, JPEG y WebP (no SVG), con límite de tamaño (*propuesta: 2 MB*), nombre aleatorio y comprobación del tipo real del archivo.
-- La base de datos guarda solo la ruta relativa. En producción puede servirlos nginx directamente.
+- Los escudos subidos viven en la tabla SQLite `team_crests` (migración `0003`) como BLOB WebP, uno vigente por equipo y torneo; no hay archivos de subida ni directorio `UPLOADS_DIR` que servir con nginx/Apache. Las copias de SQLite incluyen los escudos.
+- El `PUT` de administración recibe el cuerpo binario crudo (sin `multipart`) con `Content-Type` `image/png`, `image/jpeg` o `image/webp` verificado por bytes mágicos, hasta 2 MiB y 4096 px por lado; rechaza imágenes animadas, aplica la rotación EXIF, ajusta sin ampliar dentro de 768 × 768 y recodifica a WebP calidad 85 sin metadatos con `sharp@0.35.6`, cargado de forma diferida.
+- La URL pública inmutable es `/api/tournaments/<tournamentId>/crests/<teamId>-<hash>.webp`, con `<hash>` igual a los primeros 16 caracteres hexadecimales del SHA-256 del WebP almacenado. Nitro la sirve con `Content-Type: image/webp`, ETag de la huella, `Cache-Control: public, max-age=31536000, immutable`, `nosniff`, CSP `default-src 'none'; sandbox` y soporte de `304`; las respuestas de error llevan `no-store`. Sirve también escudos de borradores y ediciones finalizadas. La tabla, el pipeline, los endpoints y el respaldo de `badgePath` se detallan en §3.
+- `teams.badge_path` guarda la URL subida tras subir o cambiar el escudo y vuelve a `NULL` al quitarlo si era una URL subida; los valores heredados `/escudos/<slug>.webp` no se tocan. Si no hay `badge_path`, la aplicación busca `public/escudos/<slug>.webp` y, si no existe, muestra las iniciales. Las pantallas públicas y de TV leen `badgePath` sin cambios.
 
 ## 8. Variables de entorno
 
 | Variable | Uso |
 |---|---|
 | `DATABASE_PATH` | Ruta del archivo SQLite |
-| `UPLOADS_DIR` | Carpeta de archivos subidos |
 | `ADMIN_PASSWORD_HASH` | Hash scrypt de la contraseña de administración |
 | `SESSION_SECRET` | Secreto de la cookie de sesión (mínimo 32 caracteres) |
 | `TRUST_PROXY` | Confiar en las cabeceras del proxy inverso (`X-Forwarded-For`); `true` o `false` (por defecto) |

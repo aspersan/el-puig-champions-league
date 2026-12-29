@@ -40,7 +40,7 @@ El login permite 20 fallos por IP cada 5 minutos. En una red con NAT compartida,
 
 ## 4. Base de datos en local
 
-La ruta del archivo SQLite se configura con `DATABASE_PATH`; su valor por defecto es `./data/puig.db`, una carpeta ignorada por Git. Se recrea con las migraciones y un script de datos de ejemplo (a definir en las fases 2 y 5).
+La ruta del archivo SQLite se configura con `DATABASE_PATH`; su valor por defecto es `./data/puig.db`, una carpeta ignorada por Git. Se recrea con las migraciones y un script de datos de ejemplo (a definir en las fases 2 y 5). Los escudos subidos se guardan en la tabla `team_crests` dentro de ese mismo archivo SQLite (ADR-030); no se usa `UPLOADS_DIR` ni hace falta crear una carpeta de subidas. Los escudos estáticos heredados siguen en `public/escudos`.
 
 Las migraciones se guardan en `server/database/migrations`. `npm run db:migrate` necesita que el journal `server/database/migrations/meta/_journal.json` esté commiteado, aunque todavía esté vacío; drizzle-kit lo usa para localizar y aplicar las migraciones generadas.
 
@@ -88,7 +88,7 @@ El comando muestra la ruta de la base y el torneo, guarda una copia de seguridad
 - `main` siempre debe compilar y pasar los tests.
 - Cada fase se desarrolla en una rama `fase-N-nombre` y se integra en `main` cuando cumple sus criterios de aceptación.
 - Commits pequeños en inglés (`feat:`, `fix:`, `docs:`, `test:`). `.gitattributes` fuerza finales de línea LF.
-- Nunca se suben: `.env`, la base de datos, archivos subidos, `node_modules`.
+- Nunca se suben: `.env`, la base de datos, `node_modules` ni archivos subidos; los escudos propios van dentro de la base SQLite.
 
 ## 6. Pruebas
 
