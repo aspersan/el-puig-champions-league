@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
+  blob,
   check,
   foreignKey,
   index,
@@ -249,6 +250,25 @@ export const matches = sqliteTable(
   ],
 )
 
+export const teamCrests = sqliteTable(
+  'team_crests',
+  {
+    teamId: integer('team_id').primaryKey(),
+    tournamentId: integer('tournament_id').notNull(),
+    contentHash: text('content_hash').notNull(),
+    data: blob('data', { mode: 'buffer' }).notNull(),
+    updatedAt: text('updated_at').notNull().$defaultFn(nowIso),
+  },
+  (table) => [
+    foreignKey({
+      name: 'team_crests_tournament_id_team_id_teams_tournament_id_id_fk',
+      columns: [table.tournamentId, table.teamId],
+      foreignColumns: [teams.tournamentId, teams.id],
+    }).onDelete('cascade'),
+    index('team_crests_tournament_id_idx').on(table.tournamentId),
+  ],
+)
+
 export type Tournament = typeof tournaments.$inferSelect
 export type NewTournament = typeof tournaments.$inferInsert
 export type Group = typeof groups.$inferSelect
@@ -259,3 +279,5 @@ export type Player = typeof players.$inferSelect
 export type NewPlayer = typeof players.$inferInsert
 export type Match = typeof matches.$inferSelect
 export type NewMatch = typeof matches.$inferInsert
+export type TeamCrest = typeof teamCrests.$inferSelect
+export type NewTeamCrest = typeof teamCrests.$inferInsert
