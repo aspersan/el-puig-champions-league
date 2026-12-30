@@ -18,6 +18,7 @@ Disponibles desde la Fase 1:
 |---|---|
 | `npm run dev` | Servidor de desarrollo en `http://localhost:3000` |
 | `npm run build` / `npm run preview` | Compilar y probar la versión de producción |
+| `npm run verify:sharp` | Comprobar tras `npm run build` que `sharp` se carga y codifica WebP desde `.output` |
 | `npm run test` | Ejecutar tests con Vitest |
 | `npm run typecheck` | Comprobar los tipos con `nuxt typecheck` |
 | `npm run db:generate` | Generar una migración a partir del esquema |
