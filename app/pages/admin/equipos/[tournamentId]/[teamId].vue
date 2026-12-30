@@ -194,7 +194,7 @@ async function remove() {
     </div>
     <AdminDialog v-if="removingCrest && team" title="Quitar escudo" :busy="saving" @cancel="closeRemoveCrest">
       <div class="space-y-5">
-        <p>¿Quitar el escudo propio de <strong class="wrap-anywhere">{{ team.name }}</strong>? Se perderá el escudo actual y se usará el escudo automático o las iniciales.</p>
+        <p>¿Quitar el escudo propio de <strong class="wrap-anywhere">{{ team.name }}</strong>? Se eliminará el escudo subido y el equipo mostrará sus iniciales.</p>
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton variant="secondary" icon="x" :disabled="saving" @click="closeRemoveCrest">Cancelar</AppButton>
           <AppButton variant="danger" icon="trash" :disabled="!canCrest" @click="confirmRemoveCrest">

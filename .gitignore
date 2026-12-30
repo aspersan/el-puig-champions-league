@@ -26,8 +26,6 @@ data/
 # Team import files (data/import/ is also covered by data/)
 *.csv
 
-# Uploaded files
-uploads/
 public/brand/portada-lateral.*
 
 # Logs

@@ -1,22 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { initialsForTeam, teamCrestColors, teamCrestSlug, teamCrestSource } from '../../app/utils/team-badge'
+import { initialsForTeam, teamCrestColors, teamCrestSource } from '../../app/utils/team-badge'
 
 describe('team crest assets', () => {
-  it.each([
-    ['Los quesitos', 'los-quesitos'],
-    ['The Last Dance 🕺', 'the-last-dance'],
-    ['  Águilas / de  Ópalo! 24 ', 'aguilas-de-opalo-24'],
-    ['Ñandú\u0301 ___ 🏆', 'nandu'],
-    ['🏆 / !!!', ''],
-  ])('normalizes %s to %s', (name, slug) => {
-    expect(teamCrestSlug(name)).toBe(slug)
+  it('uses only a non-empty badge path as the image source', () => {
+    expect(teamCrestSource('/api/tournaments/1/crests/2-0123456789abcdef.webp'))
+      .toBe('/api/tournaments/1/crests/2-0123456789abcdef.webp')
+    expect(teamCrestSource('/escudos/equipo.webp')).toBe('/escudos/equipo.webp')
+    expect(teamCrestSource(null)).toBeUndefined()
+    expect(teamCrestSource(undefined)).toBeUndefined()
+    expect(teamCrestSource('')).toBeUndefined()
   })
 
-  it('prefers an explicit source and skips empty slugs', () => {
-    expect(teamCrestSource('Equipo A', '/uploads/otro.webp')).toBe('/uploads/otro.webp')
-    expect(teamCrestSource('Equipo A', null)).toBe('/escudos/equipo-a.webp')
-    expect(teamCrestSource('🏆')).toBeUndefined()
+  it('generates initials when there is no crest image', () => {
     expect(initialsForTeam('  Águilas Ópalo Test ')).toBe('ÁÓ')
+    expect(initialsForTeam('Cometas')).toBe('C')
   })
 
   it.each([
