@@ -45,18 +45,6 @@ function dismissMenu() {
     <!-- The header must stay above in-page positioned/sticky content (e.g. standings sticky columns, z-10). -->
     <header class="z-30 border-b border-border bg-surface" :class="stickyHeader ? 'sticky top-0' : 'relative'" @keydown.esc="dismissMenu">
       <div class="mx-auto flex min-h-20 max-w-shell items-center gap-4 px-gutter lg:px-gutter-wide">
-        <button
-          ref="menuButton"
-          type="button"
-          class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-panel border border-border hover:bg-card xl:hidden"
-          :aria-label="menuOpen ? 'Cerrar menú' : 'Abrir menú'"
-          :title="menuOpen ? 'Cerrar menú' : 'Abrir menú'"
-          :aria-expanded="menuOpen"
-          :aria-controls="menuId"
-          @click="menuOpen = !menuOpen"
-        >
-          <AppIcon :name="menuOpen ? 'x' : 'menu'" :size="20" />
-        </button>
         <NuxtLink to="/" class="shrink-0 rounded-panel" @click="menuOpen = false">
           <AppLogo />
         </NuxtLink>
@@ -72,6 +60,18 @@ function dismissMenu() {
             <AppIcon :name="link.icon" :size="16" /> {{ link.label }}
           </NuxtLink>
         </nav>
+        <button
+          ref="menuButton"
+          type="button"
+          class="ml-auto flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-panel border border-border hover:bg-card xl:hidden"
+          :aria-label="menuOpen ? 'Cerrar menú' : 'Abrir menú'"
+          :title="menuOpen ? 'Cerrar menú' : 'Abrir menú'"
+          :aria-expanded="menuOpen"
+          :aria-controls="menuId"
+          @click="menuOpen = !menuOpen"
+        >
+          <AppIcon :name="menuOpen ? 'x' : 'menu'" :size="20" />
+        </button>
       </div>
       <nav
         v-show="menuOpen"
