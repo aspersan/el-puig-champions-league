@@ -42,7 +42,7 @@ Fechas y horas: texto ISO 8601. `tournaments.date` (`YYYY-MM-DD`) y `tournaments
 | `start_time` | TEXT | `HH:MM` |
 | `location` | TEXT | |
 | `notes` | TEXT | |
-| `cover_image_path` | TEXT | ruta relativa en el almacén de subidas |
+| `cover_image_path` | TEXT | no la usa ninguna función de subida; la API no permite escribirla (`coverImagePath` se rechaza en los esquemas estrictos) y duplicar un torneo la deja en `NULL` |
 | `article_url` | TEXT | noticia en la web del instituto |
 | `status` | TEXT NOT NULL | CHECK `draft` \| `in_progress` \| `finished`; por defecto `draft` |
 | `completeness` | TEXT NOT NULL | CHECK `complete` \| `partial` \| `basic`; por defecto `complete` |
@@ -78,7 +78,7 @@ Restricciones: `UNIQUE (tournament_id, name)`, `UNIQUE (tournament_id, id)` (nec
 | `name` | TEXT NOT NULL | |
 | `shirt_color` | TEXT | hexadecimal `#RRGGBB` de la lista cerrada de 14 colores de §9, guardado en mayúsculas |
 | `cycle` | TEXT | ciclo formativo al que pertenece |
-| `badge_path` | TEXT | escudo mostrado: `NULL` (respaldo automático por nombre o iniciales), ruta heredada `/escudos/<slug>.webp` o URL inmutable subida `/api/tournaments/<tournamentId>/crests/<teamId>-<hash>.webp` (ADR-030); solo lo modifican los endpoints de escudo |
+| `badge_path` | TEXT | escudo mostrado: `NULL` (sin imagen: se muestran iniciales), valor heredado `/escudos/<slug>.webp` (no resuelve a imagen y cae a iniciales, ADR-031) o URL inmutable subida `/api/tournaments/<tournamentId>/crests/<teamId>-<hash>.webp` (ADR-030); solo lo modifican los endpoints de escudo |
 | `captain_email` | TEXT | **nunca** se expone en la API pública |
 | `group_id` | INTEGER NULL | NULL = sin grupo asignado |
 | `tiebreak_override` | INTEGER NULL | secuencia de decisión manual (1, 2, 3…); solo se usa como último criterio (ver §5) |
@@ -139,7 +139,7 @@ La ausencia de fila y una referencia nula equivalen a selección automática. La
 | `data` | BLOB NOT NULL | imagen WebP procesada por el servidor (máximo 768 × 768) |
 | `updated_at` | TEXT NOT NULL | instante UTC de la última sustitución |
 
-Cada equipo tiene como máximo un escudo subido, siempre de su propio torneo (ADR-030). No hay escudos compartidos entre ediciones y duplicar un torneo no copia escudos. Los escudos heredados de `public/escudos` no se guardan aquí: `teams.badge_path` los sigue referenciando directamente. Las copias de SQLite incluyen esta tabla y sus BLOB.
+Cada equipo tiene como máximo un escudo subido, siempre de su propio torneo (ADR-030). No hay escudos compartidos entre ediciones y duplicar un torneo no copia escudos. No existe carpeta estática de escudos (ADR-031): el único origen es esta tabla y `teams.badge_path`; los valores heredados `/escudos/<slug>.webp` que queden en `badge_path` no se guardan aquí y no resuelven a imagen. Las copias de SQLite incluyen esta tabla y sus BLOB.
 
 ## 4. Comportamiento de borrado
 
@@ -186,7 +186,7 @@ El servidor no calcula ni guarda un campo de campeón: `champion_name` y `runner
 - Reordenar exige el conjunto completo de ids de los partidos del torneo y mantiene en su `match_order` los partidos no `scheduled`; los `scheduled` se renumeran 1..N de forma atómica.
 - Desplazar horas suma un delta entero de minutos a los partidos `scheduled` con hora no nula desde un partido pivote (incluido), omitiendo los partidos ya iniciados y los que no tienen hora.
 - Si ningún partido está `live`, la pantalla de TV muestra el próximo partido programado. Cuando hay un partido siguiente, un botón o imagen revela un overlay con ese partido al pasar el ratón por encima, y se oculta al retirarlo (en pantallas táctiles, al tocar). Se detallará en `UI_DESIGN.md`.
-- Los escudos subidos se validan y procesan en el servidor (PNG, JPEG o WebP reales, hasta 2 MiB y 4096 px por lado, sin animación; salida WebP de hasta 768 × 768). Una subida o sustitución real guarda la fila de `team_crests`, fija `teams.badge_path` a la URL inmutable con huella y sube `tournaments.revision` una vez; quitar un escudo subido borra la fila y solo pone `badge_path` a `NULL` si era una URL subida, sin tocar un valor heredado. Se detalla en `BUSINESS_RULES.md` §9.
+- Los escudos subidos se validan y procesan en el servidor (PNG, JPEG o WebP reales, hasta 2 MiB y 4096 px por lado, sin animación; salida WebP de hasta 768 × 768). Una subida o sustitución real guarda la fila de `team_crests`, fija `teams.badge_path` a la URL inmutable con huella y sube `tournaments.revision` una vez; quitar un escudo subido borra la fila y solo pone `badge_path` a `NULL` si era una URL subida, sin tocar un valor heredado (que no resuelve a imagen y cae a iniciales, ADR-031). Se detalla en `BUSINESS_RULES.md` §9.
 
 ### Cuadro de eliminatorias
 

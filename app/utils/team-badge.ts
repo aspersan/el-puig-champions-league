@@ -5,15 +5,8 @@ export function initialsForTeam(name: string): string {
     .toLocaleUpperCase('es-ES')
 }
 
-export function teamCrestSlug(name: string): string {
-  return name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-}
-
-export function teamCrestSource(name: string, badgePath?: string | null): string | undefined {
-  if (badgePath) return badgePath
-  const slug = teamCrestSlug(name)
-  return slug ? `/escudos/${slug}.webp` : undefined
+export function teamCrestSource(badgePath?: string | null): string | undefined {
+  return badgePath || undefined
 }
 
 function linearChannel(hex: string, offset: number): number {

@@ -16,7 +16,7 @@ const props = withDefaults(defineProps<{
   lazy?: boolean
 }>(), { size: 'medium' })
 
-const source = computed(() => teamCrestSource(props.name, props.src))
+const source = computed(() => teamCrestSource(props.src))
 const colors = computed(() => teamCrestColors(props.shirtColor))
 
 function markMissing(event: Event) {
