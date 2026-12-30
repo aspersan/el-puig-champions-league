@@ -66,6 +66,9 @@ fi
 NODE_OPTIONS=--max-old-space-size=2560 NITRO_PRESET=node-server npm run build
 [[ -s .output/server/index.mjs ]] || fail 'No se encontró el punto de entrada de Nitro.'
 [[ -s .output/public/brand/portada-lateral.mp4 ]] || fail 'El vídeo no llegó a la compilación.'
+if ! npm run verify:sharp; then
+  printf '\n************************************************************************\nADVERTENCIA: sharp no se carga desde la salida compilada; las subidas de escudos fallarán\n************************************************************************\n\n' >&2
+fi
 
 printf 'Aplicando migraciones versionadas…\n'
 DATABASE_PATH="$database" npm run db:migrate
