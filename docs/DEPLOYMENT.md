@@ -429,7 +429,27 @@ npm ci --include=dev
 
 Debe instalar lo bloqueado en `package-lock.json`. Se incluyen dependencias de desarrollo para compilar y migrar en la VM. No uses `sudo npm` ni copies `node_modules` de Windows.
 
-En el primer despliegue npm avisó `install-scripts not yet covered by allowScripts` para `better-sqlite3` y `esbuild`. En ese caso fue inocuo: cargó el módulo nativo y se completó el build. No cambies la política de scripts solo para silenciar el aviso; comprueba el módulo y el resultado de la compilación.
+Con npm 11 los scripts de instalación están bloqueados por defecto y `npm ci --include=dev` muestra este aviso (no es un error del despliegue):
+
+```text
+4 packages have install scripts not yet covered by allowScripts:
+  better-sqlite3@13.2.0 (install: node-gyp rebuild)
+  esbuild@0.18.20 (postinstall: node install.js)
+  esbuild@0.25.12 (postinstall: node install.js)
+  esbuild@0.28.2 (postinstall: node install.js)
+
+Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+```
+
+Es inocuo porque `better-sqlite3` y `sharp` usan binarios precompilados o paquetes opcionales de plataforma y la compilación se completó sin ejecutar esos scripts. **No apruebes scripts solo para silenciar el aviso**: aprobar la reconstrucción sintética de `better-sqlite3` con `node-gyp` podría lanzar una compilación desde código fuente en la VM de 1 vCPU. No uses `--allow-scripts`, `dangerously-allow-all-scripts`, `allowScripts` ni `--omit=optional` en el despliegue; comprueba el módulo y el resultado de la compilación.
+
+En la VM, antes de desplegar, comprueba que no hay configuración ajena de npm que apruebe scripts:
+
+```bash
+npm config get allow-scripts dangerously-allow-all-scripts strict-allow-scripts ignore-scripts
+```
+
+`dangerously-allow-all-scripts`, `strict-allow-scripts` e `ignore-scripts` deben valer `false`, y `allow-scripts` no debe listar paquetes aprobados ni venir de un `.npmrc` o variable de entorno ajena. Si aparece algo distinto, averigua su origen y retíralo antes de continuar.
 
 ```bash
 node --input-type=module -e 'import Database from "better-sqlite3"; const db = new Database(":memory:"); console.log(db.prepare("SELECT 1 AS ok").get()); db.close()'
@@ -780,7 +800,7 @@ Si falla, detente y revisa la divergencia antes de desplegar. Si termina correct
 bash deploy/deploy.sh
 ```
 
-El [script](../deploy/deploy.sh) detiene el servicio, hace y comprueba una copia previa, anota el commit anterior, ejecuta `git pull --ff-only`, `npm ci --include=dev`, compila, ejecuta `npm run verify:sharp` como aviso no fatal y ejecuta `npm run db:migrate`. Reinicia y consulta `/api/health` y `/api/tournaments` por bucle local. Anota el **par commit anterior + copia previa** y la ruta de la compilación anterior guardada en `.cache/el-puig-anterior.*/.output`. Hay una interrupción durante el build, pero la compilación anterior sigue disponible para recuperarla. Comprueba después el acceso HTTPS (§8). Los cambios de las plantillas de Apache y systemd se revisan y aplican por separado. En el primer despliegue con la subida de escudos (migración `0003`), comprueba que `npm run verify:sharp` termina sin advertencia y repite la subida sintética de §4 antes de dar el despliegue por bueno; la migración se aplica después de la copia `before-migrate` y no modifica tablas existentes.
+El [script](../deploy/deploy.sh) detiene el servicio, hace y comprueba una copia previa, anota el commit anterior, ejecuta `git pull --ff-only`, `npm ci --include=dev`, compila, ejecuta `npm run verify:sharp` como aviso no fatal y ejecuta `npm run db:migrate`. Reinicia y consulta `/api/health` y `/api/tournaments` por bucle local con un máximo de 30 intentos separados por 2 segundos y `--max-time 5` por intento. Los mensajes `Esperando a Nitro (n/30)…` en stderr indican que Nitro todavía no respondía en el intento `n` y que se reintentará; si se agotan los 30 intentos, el script muestra un error y devuelve 1. Anota el **par commit anterior + copia previa** y la ruta de la compilación anterior guardada en `.cache/el-puig-anterior.*/.output`. Hay una interrupción durante el build, pero la compilación anterior sigue disponible para recuperarla. Comprueba después el acceso HTTPS (§8). Los cambios de las plantillas de Apache y systemd se revisan y aplican por separado. En el primer despliegue con la subida de escudos (migración `0003`), comprueba que `npm run verify:sharp` termina sin advertencia y repite la subida sintética de §4 antes de dar el despliegue por bueno; la migración se aplica después de la copia `before-migrate` y no modifica tablas existentes.
 
 ### Reversión
 

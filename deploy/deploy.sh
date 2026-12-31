@@ -17,6 +17,22 @@ fail() {
   exit 1
 }
 
+wait_for_url() {
+  local url=$1
+  local attempt
+  for ((attempt = 1; attempt <= 30; attempt++)); do
+    if curl --noproxy '*' -fsS --max-time 5 "$url" >/dev/null; then
+      return 0
+    fi
+    printf 'Esperando a Nitro (%d/30)…\n' "$attempt" >&2
+    if ((attempt == 30)); then
+      printf 'Error: %s no respondió tras 30 intentos.\n' "$url" >&2
+      return 1
+    fi
+    sleep 2
+  done
+}
+
 [[ $(id -un) == champions ]] || fail 'Ejecuta este script como champions, sin sudo.'
 cd "$app"
 exec 9>>/var/lib/el-puig/deploy.lock
@@ -75,8 +91,7 @@ DATABASE_PATH="$database" npm run db:migrate
 sudo systemctl restart "$service"
 
 printf 'Comprobando Nitro y SQLite en el puerto local…\n'
-curl --noproxy '*' -fsS --retry 5 --retry-connrefused --retry-max-time 30 --max-time 5 \
-  http://127.0.0.1:3000/api/health >/dev/null
-curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:3000/api/tournaments >/dev/null
+wait_for_url http://127.0.0.1:3000/api/health
+wait_for_url http://127.0.0.1:3000/api/tournaments
 finished=true
 printf 'Despliegue correcto: %s. Comprueba ahora el sitio mediante HTTPS.\n' "$(git rev-parse HEAD)"

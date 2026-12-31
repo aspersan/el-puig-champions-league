@@ -26,6 +26,8 @@ Disponibles desde la Fase 1:
 | `npm run auth:hash` | Generar `ADMIN_PASSWORD_HASH` (pide la contraseña sin mostrarla) |
 | `npm run auth:secret` | Generar `SESSION_SECRET` (64 caracteres hexadecimales) |
 
+`npm run build` puede mostrar un aviso de deprecación de Vite sobre `css.devSourcemap`. Procede del constructor de Vite propio de Nuxt 4.7.1 y es ruido esperado de la dependencia; no hace falta cambiar la configuración para ocultarlo.
+
 ### Autenticación en local
 
 Genera el hash y el secreto y pégalos en `.env` (nunca se commitea):
